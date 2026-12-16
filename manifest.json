@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "Free Job Apps",
+  "version": "1.0",
+  "permissions": [
+      "sidePanel",
+      "activeTab",
+      "scripting",
+      "clipboardWrite",
+      "tabs",
+      "storage",
+      "contextMenus"
+  ],
+  "side_panel": {
+      "default_path": "dist/popup.html"
+  },
+  "action": {
+      "default_title": "Free Job Apps"
+  },
+  "icons": {
+      "16": "rsc/icon16.png",
+      "48": "rsc/icon48.png",
+      "128": "rsc/icon128.png"
+  },
+  "content_scripts": [
+      {
+          "matches": ["<all_urls>"],
+          "js": [ 
+            "shared/static_resources.js",
+            "client/components/content/content_getForms.js",
+            "client/components/content/content_fillForms.js",
+            "client/components/content.js",    
+            "client/components/content/content_linkedin_utils.js",
+            "client/components/content/content_linkedin.js"
+        ], 
+          "run_at": "document_idle"
+      }
+  ],
+  "background": { 
+      "service_worker": "client/components/service-worker.js"
+  },
+  "host_permissions": [
+    "https://api.openai.com/v1/chat/completions",
+    "https://api.openai.com/v1/models",
+    "https://chatbot.easyjobapps.com/*"
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; worker-src 'self'"
+  }
+}

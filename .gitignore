@@ -1,0 +1,39 @@
+# The active unpacked extension uses these files locally. Build them from source.
+/dist/
+/output/
+/packages/
+node_modules/
+stats.json
+*.hot-update.*
+
+# Local tools, credentials, and deployment configuration
+.hermes/
+.agents/
+.codex/
+.vscode/
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+*.p12
+*.pfx
+sftp.json
+*.log
+
+# Private profiles, applicants, and retired server data
+free-job-apps-profile*.json
+/rsc/mine/
+/server/
+stripe
+stripe_events*
+user_payments.json
+users.json
+*.sqlite*
+*.db
+*.db-*
+*.pdf
+*.docx
+*.zip
