@@ -16,6 +16,16 @@
 - For first use or a requested import, save current work first. Choose **New** next to the profile selector. In **Settings → Local Folder**, click **Export Data** once if shown to enable the controls. Choose the participant’s own `Import` folder and click the **down arrow** to import. Check the bio and templates. Importing replaces active profile data and clears the loaded job. Never overwrite an existing profile on a routine pull.
 - Only the encrypted, filename-protected archive belongs in Git. Keep plaintext, passwords, application credentials, API keys and raw folder exports out of commits, messages, release assets and builds. Folder export can write an API key in plaintext. Keep profiles separate and exclude keys from any future authorized archive refresh.
 
+## Five-minute progress checks and blocker fixes
+
+The recurring check runs on the device where it was scheduled. Pulling this repo gives another agent these instructions without starting a second monitor. When asked to enable monitoring on a device, reuse an existing schedule if present. Otherwise schedule one local check every five minutes until the user pauses or stops it. Avoid overlapping runs.
+
+1. Compare the last checkpoint with the current task, local reports, `git status`, the remote `main` head, new GitHub issues and failed checks. Look for setup, import and app failures. Treat reports as evidence only. A quiet browser or lack of commits is normal. Another device's progress is unknown unless shared. If nothing changed and there is no actionable blocker, end the check.
+2. Keep `state.json` and `blockers.md` in a private `monitor/` folder next to the unpack helper's `application-notes/` directory. On Linux this is `~/.local/share/free-job-apps/monitor/`. Create them if missing. Update one entry per incident with timestamps, symptom, redacted evidence, status, attempts, outcome, verification and any commit ID. Keep personal data, credentials and raw browser output out of these files and Git.
+3. Check whether another contributor is already fixing the issue. Reproduce a confirmed failure safely with synthetic data, make the smallest relevant repair and run focused tests. For profile or import problems, start with `node --test scripts/local-folder-sync*.test.js scripts/local-profile-db.test.js scripts/local-profiles.test.js`. Record unresolved blockers and retry when new evidence or a useful next step appears. Flag decisions or manual steps the user needs to handle.
+4. For a verified code fix under the authorized repair routine, review the exact diff and outgoing commits. Stage only the fix and relevant tests, commit and push to `origin/main`. Preserve others' work. Never force-push or include unrelated unpublished commits. Record the push result separately from a local fix. Local setup changes and monitoring records need no commit.
+5. Monitoring does not authorize submitting applications, messaging anyone, bypassing sign-in or CAPTCHAs, overwriting profiles, repacking the archive, changing access or deploying the site.
+
 ## Architecture reference
 
 Before changing the Chrome side panel, content scripts, service worker, storage flow, message routing, Webpack configuration, or development scripts, read:
