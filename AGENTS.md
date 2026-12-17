@@ -8,6 +8,14 @@
 - The app remains branded Free Job Apps and has no application backend. GitHub Pages publishes the production `dist/` build at `easyjobapps.com`; deploy that site only when the active task explicitly requires it.
 - Do not restore production API coupling, server routes, JWT/credit flows, Stripe, or remote application persistence.
 
+## Pulling the private application materials
+
+- When a participant asks for the latest repo, preserve local edits and update with `git pull --ff-only` on `main`. Never merge the retired history. If the checkout predates the history cleanup, keep it intact and use a fresh clone of the current repository.
+- After pulling, run `node scripts/unpack-application-notes.js` from the repo root. This uses Node 22 and 7-Zip (`7zz` or `7z`). No npm install is needed for extraction. The helper reads `~/Desktop/<repo-name>pass.txt`, using the lowercase checkout folder name followed by `pass.txt` with no spaces. The file contains just the shared password on one line. With no file, use the hidden terminal prompt. Never pass the password as an argument, print it, request it in chat or store it in Git. For manual extraction, open `docs/application-notes.7z` with 7-Zip and select a private location outside the checkout.
+- The command validates the two import folders, prints the location of `START-HERE.txt` and reuses the existing folder for the same archive. A changed archive goes into a separate directory. Preserve working copies and browser data. If app source or dependencies changed, follow the README for the local build and reload as needed. An archive-only change needs no rebuild.
+- For first use or a requested import, save current work first. Choose **New** next to the profile selector. In **Settings → Local Folder**, click **Export Data** once if shown to enable the controls. Choose the participant’s own `Import` folder and click the **down arrow** to import. Check the bio and templates. Importing replaces active profile data and clears the loaded job. Never overwrite an existing profile on a routine pull.
+- Only the encrypted, filename-protected archive belongs in Git. Keep plaintext, passwords, application credentials, API keys and raw folder exports out of commits, messages, release assets and builds. Folder export can write an API key in plaintext. Keep profiles separate and exclude keys from any future authorized archive refresh.
+
 ## Architecture reference
 
 Before changing the Chrome side panel, content scripts, service worker, storage flow, message routing, Webpack configuration, or development scripts, read:

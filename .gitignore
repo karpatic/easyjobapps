@@ -25,6 +25,8 @@ sftp.json
 
 # Private profiles, applicants, and retired server data
 free-job-apps-profile*.json
+*appspass.txt
+Application-notes/
 /rsc/mine/
 /server/
 stripe
