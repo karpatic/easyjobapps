@@ -53,6 +53,27 @@ window.applicationForm = (() => {
     return el.value === value
   }
 
+  // Rippling can leave a selected file in the input after the upload widget rejects it.
+  // Check only this field's visible confirmation. Never retry or clear the file for the user.
+  const unconfirmedUploads = new WeakSet()
+  function showsUpload(el, name) {
+    const group = el.closest('.field-wrapper,.form-group,[role="group"],fieldset') || el.parentElement
+    const text = group?.innerText || ''
+    if (group?.checkVisibility?.() === false || /\b(?:failed|error|rejected|invalid|uploading|unsupported)\b/i.test(text)) return false
+    return text.split(/\s+/).includes(name) || /\b1 file selected\b/i.test(text)
+  }
+
+  async function verifyUpload(el, file, source) {
+    let stable = 0
+    for (let tick = 0; tick < 20; tick++) {
+      await delay(150)
+      if (!el.isConnected || el.files?.length !== 1 || el.files[0] !== file || !await current(source)) return false
+      stable = showsUpload(el, file.name) ? stable + 1 : 0
+      if (stable === 3) return true
+    }
+    return false
+  }
+
   async function attach(field, source) {
     const type = field.upload
     const cached = source.postData?.[type + '64']
@@ -62,7 +83,14 @@ window.applicationForm = (() => {
     const files = new DataTransfer()
     files.items.add(new File([pdf], type + '.pdf', { type: 'application/pdf' }))
     field.el.files = files.files
+    const file = field.el.files[0]
+    if (!file) return false
+    if (page.site === 'Rippling') unconfirmedUploads.add(file)
     field.el.dispatchEvent(new Event('change', { bubbles: true }))
+    if (page.site === 'Rippling') {
+      if (!await verifyUpload(field.el, file, source)) return false
+      unconfirmedUploads.delete(file)
+    }
     return !!field.el.files?.length
   }
 
@@ -117,7 +145,8 @@ window.applicationForm = (() => {
         : 'No application fields found. Open the application form and try again.'
       return handoff(source, [], 0, message)
     }
-    const unresolved = f => empty(f) || f.el.getAttribute('aria-invalid') === 'true' || f.el.validity?.valid === false
+    const unresolved = f => empty(f) || unconfirmedUploads.has(f.el.files?.[0]) ||
+      f.el.getAttribute('aria-invalid') === 'true' || f.el.validity?.valid === false
     const todo = fields.filter(unresolved).map((field, i) => ({ ...field, id: 'field_' + (i + 1) }))
     if (linkedInFailed && source.uploads && !todo.length) return handoff(source, [], 0, 'Easy Apply paused. Review the current step on LinkedIn.')
     if (!todo.length) return { stage: 'complete', filled: 0, message: 'All recognized fields already have values. Review the page.' }
@@ -129,7 +158,8 @@ window.applicationForm = (() => {
     const unique = new Map()
     for (const answer of proposals) {
       if (typeof answer?.id !== 'string') continue
-      unique.set(answer.id, unique.has(answer.id) ? null : answer.value)
+      const inferred = answer.source !== undefined && answer.source !== 'explicit'
+      unique.set(answer.id, unique.has(answer.id) || inferred ? null : answer.value)
     }
     const filled = new Set()
     for (const field of fresh) {

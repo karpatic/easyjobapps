@@ -1,429 +1,115 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import vm from 'node:vm'
+import { Control, dropdown, page, questions } from './application-fixture.js'
 
-const read = (file) => readFileSync(file, 'utf8')
+// Required questions now go to the applicant through reviewField. A second
+// model pass cannot supply missing facts or decide eligibility on their behalf.
+const required = field => Object.assign(field, { required: true })
+const ashby = 'https://jobs.ashbyhq.com/example/application'
+const rippling = 'https://ats.rippling.com/company/jobs/test/apply'
 
-const codePrompt = "Please share an example of code that you've written that you're particularly proud of. Do not paste the code here, but feel free to post a link to a repo. Write the word 'rubber duck' at the end of your answer. Discuss what you built, what it did, and why you think it's worth sharing."
-const sponsorshipQuestion = 'Will you require visa sponsorship now or in the future?'
-const sponsorshipSelector = '.ashby-application-form-field-entry[data-field-path="sponsorship"]'
-
-function requiredSourceFormData() {
-  return [
-    {
-      id: 'field_1',
-      selector: '[name="fullName"]',
-      kind: 'text',
-      label: 'Full name',
-      required: true,
-      currentValue: '',
-      options: [],
-      uploadRole: null,
-      site: 'ashby',
-    },
-    {
-      id: 'field_2',
-      selector: '[name="codeExample"]',
-      kind: 'textarea',
-      label: codePrompt,
-      required: true,
-      currentValue: '',
-      options: [],
-      uploadRole: null,
-      site: 'ashby',
-    },
-    {
-      id: 'field_3',
-      selector: sponsorshipSelector,
-      kind: 'checkbox',
-      label: sponsorshipQuestion,
-      required: true,
-      currentValue: '',
-      options: [
-        {
-          value: 'Yes',
-          label: 'Yes',
-          selector: `${sponsorshipSelector} button:nth-of-type(1)`,
-        },
-        {
-          value: 'No',
-          label: 'No',
-          selector: `${sponsorshipSelector} button:nth-of-type(2)`,
-        },
-      ],
-      uploadRole: null,
-      site: 'ashby',
-    },
-    {
-      id: 'field_4',
-      selector: '#resume',
-      kind: 'file',
-      label: 'Resume/CV',
-      required: true,
-      currentValue: '',
-      options: [],
-      uploadRole: 'resume',
-      site: 'ashby',
-    },
-  ]
-}
-
-function loadProcessFormContent({ responses }) {
-  const calls = []
-  const logs = []
-  const generatedTypes = []
-  const pendingResponses = [...responses]
-  const sandbox = {
-    Blob,
-    chrome: { runtime: { sendMessage() {} } },
-    console: {
-      log(...args) {
-        logs.push(args)
-      },
-      table(...args) {
-        logs.push(args)
-      },
-      group() {},
-      groupCollapsed() {},
-      groupEnd() {},
-      error(...args) {
-        logs.push(args)
-      },
-    },
-    document: {
-      getElementById() {
-        return null
-      },
-      querySelector() {
-        return null
-      },
-    },
-    localStorage: {
-      getItem() { return '' },
-      setItem() {},
-    },
-    callChatGPT: async (prompt) => {
-      calls.push(prompt)
-      const response = pendingResponses.shift()
-      if (response === undefined) {
-        throw new Error('Unexpected model call')
-      }
-      return typeof response === 'string' ? response : JSON.stringify(response)
-    },
-    generatedTypes,
-    toggleStatusNotification() {},
-  }
-  sandbox.window = sandbox
-  sandbox.globalThis = sandbox
-
-  for (const file of [
-    'client/components/content/form_core.js',
-    'client/components/content/form_sites.js',
-    'client/components/content/form_answers.js',
-  ]) {
-    vm.runInNewContext(read(file), sandbox, { filename: file })
-  }
-  vm.runInNewContext(read('client/components/content/content_fillForms.js'), sandbox, {
-    filename: 'client/components/content/content_fillForms.js',
+test('Only missing ordinary questions go to the catalog, then the applicant can supply their answer', async () => {
+  const name = required(new Control('Full name'))
+  const code = required(new Control('Share a code example with a link', '', 'textarea'))
+  const visa = required(new Control('Will you require visa sponsorship?', '', 'checkbox'))
+  const resume = required(new Control('Resume/CV', '', 'file'))
+  const { apply, review, calls, messages, storage } = page([name, code, visa, resume], {
+    url: ashby, answers: [{ id: 'field_1', value: 'Test Applicant' }, { id: 'field_3', value: 'No' }],
   })
-  vm.runInContext(`
-    generateResume = async () => {
-      generatedTypes.push('resume')
-      return new Blob(['resume-pdf'], { type: 'application/pdf' })
-    }
-    generateCoverLetter = async () => {
-      generatedTypes.push('coverletter')
-      return new Blob(['coverletter-pdf'], { type: 'application/pdf' })
-    }
-  `, sandbox)
-
-  sandbox.window.userData = {
-    resumes: [{ text: JSON.stringify({ text: 'PRIVATE RESUME TEXT' }) }],
-    bio: [{ text: 'PRIVATE BIO TEXT' }],
-    openaikey: [{ text: 'sk-private-test-key' }],
-  }
-  sandbox.window.jobPost = { text: 'PRIVATE JOB POST TEXT' }
-
-  return { sandbox, calls, logs, generatedTypes }
-}
-
-test('processForm repairs omitted required text fields once with only targeted source fields', async () => {
-  const repairedCodeAnswer = 'I built a migration verifier that caught stale writes and made the release safer. rubber duck'
-  const { sandbox, calls, logs, generatedTypes } = loadProcessFormContent({
-    responses: [
-      {
-        answers: {
-          field_1: { value: 'Test Applicant', source: 'explicit' },
-          field_3: { value: '', source: 'inferred' },
-        },
-      },
-      {
-        answers: {
-          field_2: { value: repairedCodeAnswer, source: 'inferred', reason: 'Answered the prompt from saved context.' },
-          field_3: { value: 'No', source: 'explicit' },
-        },
-      },
-    ],
-  })
-
-  const normalizedFields = await sandbox.processForm(requiredSourceFormData())
-
-  assert.equal(calls.length, 2)
-  const repairPrompt = calls[1]
-  const repairSystemText = repairPrompt.map((message) => message.content).join('\n')
-  assert.match(repairSystemText, /Repair omitted required answers/i)
-  assert.match(repairSystemText, /Answer only the required IDs/i)
-  assert.match(repairSystemText, /PRIVATE BIO TEXT/)
-  assert.match(repairSystemText, /PRIVATE RESUME TEXT/)
-  assert.match(repairSystemText, /PRIVATE JOB POST TEXT/)
-
-  const repairPayload = JSON.parse(repairPrompt.at(-1).content)
-  assert.deepEqual(repairPayload.requiredIds, ['field_2', 'field_3'])
-  assert.equal(JSON.stringify(repairPayload).includes('Full name'), false)
-  assert.equal(JSON.stringify(repairPayload).includes('Resume/CV'), false)
-
-  const codeFields = normalizedFields.filter((field) => field.selector === '[name="codeExample"]')
-  const sponsorshipFields = normalizedFields.filter((field) => field.selector === sponsorshipSelector)
-  const resumeFields = normalizedFields.filter((field) => field.selector === '#resume')
-
-  assert.equal(codeFields.length, 1)
-  assert.equal(codeFields[0].answer.value, repairedCodeAnswer)
-  assert.equal(codeFields[0].answer.value.endsWith('rubber duck'), true)
-  assert.equal(sponsorshipFields.length, 1)
-  assert.equal(sponsorshipFields[0].answer.value, 'No')
-  assert.equal(resumeFields.length, 1)
-  assert.equal(resumeFields[0].uploadRole, 'resume')
-  assert.deepEqual(generatedTypes, ['resume'])
-
-  const combinedLogs = JSON.stringify(logs)
-  assert.equal(combinedLogs.includes('PRIVATE BIO TEXT'), false)
-  assert.equal(combinedLogs.includes('PRIVATE RESUME TEXT'), false)
-  assert.equal(combinedLogs.includes('PRIVATE JOB POST TEXT'), false)
-  assert.equal(combinedLogs.includes(repairedCodeAnswer), false)
-})
-
-test('processForm treats placeholder current values as unresolved for answer merge and repair', async () => {
-  const { sandbox, calls } = loadProcessFormContent({
-    responses: [
-      { answers: { field_1: { value: 'Engineering', source: 'explicit' } } },
-      { answers: { field_2: { value: 'Remote', source: 'inferred', reason: 'Matched the role context.' } } },
-    ],
-  })
-  const fields = [
-    {
-      id: 'field_1',
-      selector: '#department',
-      kind: 'select',
-      label: 'Department',
-      required: true,
-      currentValue: 'Select Department',
-      options: [{ value: 'engineering', label: 'Engineering' }],
-      uploadRole: null,
-      site: 'generic',
-    },
-    {
-      id: 'field_2',
-      selector: '#office',
-      kind: 'select',
-      label: 'Office',
-      required: true,
-      currentValue: 'Please choose an office',
-      options: [{ value: 'remote', label: 'Remote' }],
-      uploadRole: null,
-      site: 'generic',
-    },
-  ]
-
-  const processed = await sandbox.processForm(fields)
-
-  assert.equal(calls.length, 2)
-  assert.deepEqual(JSON.parse(calls[1].at(-1).content).requiredIds, ['field_2'])
-  assert.deepEqual(JSON.parse(JSON.stringify(processed.map((field) => [field.id, field.answer.value]))), [
-    ['field_1', 'Engineering'],
-    ['field_2', 'Remote'],
-  ])
-})
-
-test('processForm rejects after one failed repair with a sanitized required-field error', async () => {
-  const { sandbox, calls } = loadProcessFormContent({
-    responses: [
-      {
-        answers: {
-          field_1: { value: 'TOP SECRET EXISTING ANSWER', source: 'explicit' },
-        },
-      },
-      {
-        answers: {
-          field_2: { value: '   ', source: 'inferred' },
-        },
-      },
-    ],
-  })
-
-  await assert.rejects(
-    () => sandbox.processForm(requiredSourceFormData()),
-    (error) => {
-      assert.match(error.message, /required fields/i)
-      assert.match(error.message, new RegExp(codePrompt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-      assert.match(error.message, new RegExp(sponsorshipQuestion.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-      assert.equal(error.message.includes('PRIVATE BIO TEXT'), false)
-      assert.equal(error.message.includes('PRIVATE RESUME TEXT'), false)
-      assert.equal(error.message.includes('PRIVATE JOB POST TEXT'), false)
-      assert.equal(error.message.includes('sk-private-test-key'), false)
-      assert.equal(error.message.includes('TOP SECRET EXISTING ANSWER'), false)
-      return true
-    },
-  )
-
-  assert.equal(calls.length, 2)
-})
-
-test('processForm rejects unresolved required Rippling fields after one failed repair', async () => {
-  const ripplingPrompt = 'Why are you interested in this role?'
-  const fields = [
-    {
-      id: 'field_1',
-      selector: 'input[name="fullName"]',
-      kind: 'text',
-      label: 'Full name',
-      required: true,
-      currentValue: '',
-      options: [],
-      uploadRole: null,
-      site: 'rippling',
-    },
-    {
-      id: 'field_2',
-      selector: 'textarea[name="interest"]',
-      kind: 'textarea',
-      label: ripplingPrompt,
-      required: true,
-      currentValue: '',
-      options: [],
-      uploadRole: null,
-      site: 'rippling',
-    },
-  ]
-  const { sandbox, calls } = loadProcessFormContent({
-    responses: [
-      {
-        answers: {
-          field_1: { value: 'TOP SECRET RIPPLING ANSWER', source: 'explicit' },
-        },
-      },
-      {
-        answers: {
-          field_2: { value: '   ', source: 'inferred' },
-        },
-      },
-    ],
-  })
-
-  await assert.rejects(
-    () => sandbox.processForm(fields),
-    (error) => {
-      assert.match(error.message, /required fields/i)
-      assert.match(error.message, new RegExp(ripplingPrompt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-      assert.equal(error.message.includes('PRIVATE BIO TEXT'), false)
-      assert.equal(error.message.includes('PRIVATE RESUME TEXT'), false)
-      assert.equal(error.message.includes('PRIVATE JOB POST TEXT'), false)
-      assert.equal(error.message.includes('sk-private-test-key'), false)
-      assert.equal(error.message.includes('TOP SECRET RIPPLING ANSWER'), false)
-      return true
-    },
-  )
-
-  assert.equal(calls.length, 2)
-  const repairPayload = JSON.parse(calls[1].at(-1).content)
-  assert.deepEqual(repairPayload.requiredIds, ['field_2'])
-  assert.equal(JSON.stringify(repairPayload).includes('Full name'), false)
-  assert.equal(JSON.stringify(repairPayload).includes(ripplingPrompt), false)
-})
-
-function ripplingRegressionFormData() {
-  const smsSelector = 'input[name="sms_opt_in"]'
-  return [
-    {
-      id: 'field_1',
-      selector: 'input[data-testid="input-cover_letter"]',
-      kind: 'file',
-      label: 'Cover Letter',
-      required: false,
-      currentValue: '',
-      options: [],
-      uploadRole: 'coverLetter',
-      site: 'rippling',
-    },
-    {
-      id: 'field_2',
-      selector: smsSelector,
-      kind: 'radio',
-      label: 'Consent to receive text message updates about this job application',
-      required: false,
-      currentValue: '',
-      options: [
-        { value: 'true', label: 'Yes - I consent to receiving text messages', selector: `${smsSelector}[value="true"]` },
-        { value: 'false', label: 'No - I do not consent to receiving text messages', selector: `${smsSelector}[value="false"]` },
-      ],
-      uploadRole: null,
-      site: 'rippling',
-    },
-    {
-      id: 'field_3',
-      selector: '[data-testid="eeoc.veteranStatus"] [role="combobox"]',
-      kind: 'select',
-      label: 'Veteran Status',
-      required: false,
-      currentValue: '',
-      options: [
-        { value: 'not_veteran', label: 'I am not a protected veteran' },
-        { value: 'decline', label: "I don't wish to answer" },
-      ],
-      uploadRole: null,
-      site: 'rippling',
-    },
-    {
-      id: 'field_4',
-      selector: '[data-testid="eeoc.gender"] [role="combobox"]',
-      kind: 'select',
-      label: 'Gender',
-      required: false,
-      currentValue: '',
-      options: [
-        { value: 'woman', label: 'Woman' },
-        { value: 'decline', label: "I don't wish to answer" },
-      ],
-      uploadRole: null,
-      site: 'rippling',
-    },
-  ]
-}
-
-test('Rippling processing preserves cover letter upload, honors SMS preference, and does not blanket-decline protected fields', async () => {
-  const { sandbox, calls, generatedTypes } = loadProcessFormContent({
-    responses: [
-      {
-        answers: {
-          field_2: { value: 'Yes - I consent to receiving text messages', source: 'inferred' },
-          field_3: { value: 'I am not a protected veteran', source: 'inferred', reason: 'Selected the available veteran-status option.' },
-        },
-      },
-    ],
-  })
-  sandbox.window.userData.bio = [{ text: 'SMS/text message updates: No - I do not consent to receiving text messages.' }]
-
-  const normalizedFields = await sandbox.processForm(ripplingRegressionFormData())
-  const bySelector = new Map(normalizedFields.map((field) => [field.selector, field]))
-
+  storage.postData.resume64 = 'data:application/pdf;base64,' + btoa('Sample PDF')
+  const result = await apply()
+  assert.equal(result.stage, 'review')
+  assert.equal(result.filled, 2)
+  assert.equal(name.value, 'Test Applicant')
+  assert.equal(await resume.files[0].text(), 'Sample PDF')
   assert.equal(calls.length, 1)
-  assert.equal(bySelector.get('input[data-testid="input-cover_letter"]').uploadRole, 'coverLetter')
-  assert.equal(bySelector.get('input[name="sms_opt_in"]').answer.value, 'No - I do not consent to receiving text messages')
-  assert.equal(bySelector.get('input[name="sms_opt_in"]').answerSource, 'explicit')
-  assert.equal(bySelector.get('[data-testid="eeoc.veteranStatus"] [role="combobox"]').answer.value, 'I am not a protected veteran')
-  assert.equal(bySelector.get('[data-testid="eeoc.veteranStatus"] [role="combobox"]').answerSource, 'assumption')
-  assert.equal(bySelector.has('[data-testid="eeoc.gender"] [role="combobox"]'), false)
-  assert.equal(normalizedFields.some((field) => field.answer?.value === "I don't wish to answer"), false)
-  assert.deepEqual(generatedTypes, ['coverletter'])
-  assert.equal(sandbox.window.freeJobAppsAssumptions.some((field) => field.selector === '[data-testid="eeoc.veteranStatus"] [role="combobox"]'), true)
+  const asked = questions(calls[0])
+  assert.deepEqual(asked.map(q => q.label), [name.name, code.name])
+  const catalog = messages.filter(m => m.toAppAction === 'catalogApplicantInfo')
+  assert.equal(catalog.length, 1)
+  assert.equal(catalog[0].data.profileId, 'sample')
+  assert.equal(catalog[0].data.profileSession, 10)
+  assert.deepEqual(JSON.parse(JSON.stringify(catalog[0].data.context.formFields)), [asked[1]])
+  const [ordinary, protectedField] = result.review.fields
+  assert.equal(ordinary.required, true)
+  assert.equal(protectedField.editable, false)
+  const ownAnswer = 'I wrote a tool to check a migration. https://example.invalid/code'
+  assert.equal((await review(result.review, { fieldId: ordinary.id, value: ownAnswer })).ok, true)
+  assert.equal(code.value, ownAnswer)
+  assert.equal((await review(result.review, { fieldId: protectedField.id, value: 'No' })).ok, false)
+  assert.deepEqual(visa.events, [])
+  assert.equal(calls.length, 1)
+})
+
+test('A required select with a placeholder remains open for an exact, user-supplied option', async () => {
+  const department = required(dropdown('Department', { none: 'Select Department', eng: 'Engineering' }, 'none'))
+  const office = required(dropdown('Office', { none: 'Please choose an office', home: 'Remote' }, 'none'))
+  const { apply, review, calls } = page([department, office], {
+    answers: [{ id: 'field_1', value: 'Engineering' }, { id: 'field_2', value: 'Remote', source: 'inferred' }],
+  })
+  const result = await apply()
+  assert.equal(calls.length, 1)
+  assert.deepEqual(questions(calls[0]).map(q => q.id), ['field_1', 'field_2'])
+  assert.equal(department.value, 'eng')
+  assert.equal(office.value, 'none')
+  assert.deepEqual(office.events, [])
+  assert.equal(result.review.fields.length, 1)
+  const field = result.review.fields[0]
+  assert.equal(field.label, 'Office')
+  assert.equal((await review(result.review, { fieldId: field.id, value: 'Remote' })).ok, true)
+  assert.equal(office.value, 'home')
+})
+
+for (const [site, url, prompt] of [
+  ['Ashby', ashby, 'Tell us about a code project'],
+  ['Rippling', rippling, 'Why are you interested in this role?'],
+]) {
+  test(site + ' reports a required field without leaking other answers, job data or profile secrets', async () => {
+    const name = required(new Control('Full name'))
+    const interest = required(new Control(prompt, '', 'textarea'))
+    const { apply, calls, storage, context } = page([name, interest], {
+      url, answers: [{ id: 'field_1', value: 'PRIVATE ANSWER' }, { id: 'field_2', value: '   ' }],
+    })
+    const logs = []
+    context.console = { log: (...args) => logs.push(args), error: (...args) => logs.push(args), warn: (...args) => logs.push(args) }
+    storage.userData.bio = [{ text: 'PRIVATE BIO' }]
+    storage.userData.editorData = { resume: { text: 'PRIVATE RESUME' } }
+    storage.postData.text = 'PRIVATE JOB'
+    const result = await apply()
+    assert.equal(calls.length, 1)
+    assert.equal(name.value, 'PRIVATE ANSWER')
+    assert.equal(interest.value, '')
+    assert.deepEqual(interest.events, [])
+    assert.equal(result.stage, 'review')
+    assert.equal(result.review.site, site)
+    assert.equal(result.review.fields.length, 1)
+    assert.equal(result.review.fields[0].label, prompt)
+    assert.equal(result.review.fields[0].required, true)
+    assert.doesNotMatch(JSON.stringify([result, logs]), /PRIVATE|fixture-cloud-key|fixture-custom-key/)
+  })
+}
+
+test('Rippling attaches only the supplied cover letter and leaves SMS, veteran and gender choices manual', async () => {
+  const letter = required(new Control('Cover Letter', '', 'file'))
+  const group = { innerText: 'coverletter.pdf', getAttribute: () => null, querySelector: () => null }
+  letter.closest = selector => selector.includes('.field-wrapper') ? group : null
+  const manual = [
+    new Control('Consent to SMS updates', '', 'checkbox'),
+    dropdown('Veteran status', { '': 'Select', yes: 'Yes', no: 'No' }),
+    dropdown('Gender', { '': 'Select', skip: 'Prefer not to say' }),
+  ].map(required)
+  const { apply, review, calls, storage } = page([letter, ...manual], { url: rippling })
+  storage.userData.bio = [{ text: 'SMS text updates: No' }]
+  storage.postData.coverletter64 = 'data:application/pdf;base64,' + btoa('Private letter')
+  const result = await apply()
+  assert.equal(calls.length, 0)
+  assert.equal(result.filled, 1)
+  assert.equal(letter.files[0].name, 'coverletter.pdf')
+  assert.equal(await letter.files[0].text(), 'Private letter')
+  assert.equal(result.review.fields.length, 3)
+  for (const [i, field] of result.review.fields.entries()) {
+    assert.equal(field.editable, false)
+    assert.equal((await review(result.review, { fieldId: field.id, value: 'No' })).ok, false)
+    assert.deepEqual(manual[i].events, [])
+  }
 })
