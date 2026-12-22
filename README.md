@@ -10,7 +10,7 @@ A Chrome side panel for loading job descriptions, drafting résumés and cover l
 2. Extract the whole ZIP to a permanent folder. Consider using a separate Chrome profile because the extension requests access to all sites.
 3. Go to `chrome://extensions`, enable **Developer mode**, and click **Load unpacked**.
 4. Choose the extracted folder containing `manifest.json` and `dist/`. Pin Free Job Apps and click its icon to open the side panel.
-5. Add your own résumé and bio. Under **Settings → AI provider**, choose **OpenAI** and select **Set/Edit** for your key, or use a local server as described below. [API usage is billed separately from ChatGPT](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform).
+5. Add your own résumé and bio. Under **Settings → AI provider**, choose **OpenAI** and select **Set/Edit** for your key, or use a custom server as described below. [API usage is billed separately from ChatGPT](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform).
 
 No application server, Telegram setup or GitHub account is required to use the extension. Distribution is by ZIP. There is no planned app store release.
 
@@ -20,7 +20,7 @@ No application server, Telegram setup or GitHub account is required to use the e
 - AI operations send relevant résumé, profile, job or form content to your selected AI provider. Loading jobs and processing forms can update the active profile’s AI notes. Use sample data for testing.
 - PDF conversion runs locally with the bundled Pandoc and SwiftLaTeX WebAssembly runtimes.
 - Optional Telegram chat connects directly to the Telegram Bot API. Telegram receives your messages and replies, which may contain profile information. Chrome keeps the bot token and local Telegram history separately from folder exports. Keep pairing links private.
-- Optional folder sync excludes local server settings and writes the hosted OpenAI key in plain text in `free-job-apps-profile.json`. Keep that folder outside the repository and any shared location.
+- Optional folder sync excludes custom server settings and keys. It writes the hosted OpenAI key in plain text in `free-job-apps-profile.json`. Keep that folder outside the repository and any shared location.
 
 ## Applications and model choices
 
@@ -28,9 +28,11 @@ Open the job description and choose **Load Job**. On a separate application page
 
 For unresolved questions, use **Show on page** or type an answer and choose **Fill**. **Ask assistant** optionally drafts answers and next steps using your profile's AI provider. Review and edit each draft before choosing **Fill**. Complete sensitive questions and custom controls on the site. The assistant cannot submit or message anyone.
 
-For a local OpenAI-compatible server, choose **Settings → AI provider → Local**. Enter its base URL (for example, `http://127.0.0.1:8081/v1`) and a separate key only if required. Use **Test and list models** to choose a model, or type its ID under **Local models**. Click **Save**. The server must support Chat Completions and structured JSON answers. Only localhost and 127.0.0.1 are supported. The model list check makes no inference request.
+For an OpenAI-compatible server, choose **Settings → AI provider → Custom server (local or HTTPS)**. Enter a trusted HTTPS base URL or a loopback address such as `http://127.0.0.1:8081/v1`. Plain HTTP works only with localhost or 127.0.0.1. Enter a dedicated server key if required. Changing the URL clears that key.
 
-Under **OpenAI models** or **Local models**, enter up to five Chat Completions model IDs in priority order. Choose a first model per task and save. On a timeout, rate limit, unavailable model or server failure, the remaining models are tried in order on the same provider. A local failure never switches to OpenAI. Retries can incur charges. Authentication failures, refusals and cancellation stop the request.
+Choose **Test and list models** to see the available models, or type an ID under **Server models**. Click **Save**. On the first test or save, Chrome may ask for access to the selected server. Check the host before allowing access. Listing models sends no application data and runs no inference. The server must support Chat Completions and structured JSON answers.
+
+Under **OpenAI models** or **Server models**, enter up to five Chat Completions model IDs in priority order. Choose a first model per task and save. On a timeout, rate limit, unavailable model or server failure, the remaining models are tried in order on the same provider. A custom server failure never switches to OpenAI. Retries can incur charges. Authentication failures, refusals and cancellation stop the request.
 
 ## Optional Telegram chat
 

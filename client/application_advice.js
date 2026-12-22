@@ -14,7 +14,7 @@ function clean(value, max, key) {
 
 export async function getApplicationAdvice({ fields, note, userData, postData, site, status, signal }) {
   const { key, ready } = globalThis.FreeJobModels.connection(userData)
-  if (!ready) throw new Error('Set up a local model or OpenAI key in Settings.')
+  if (!ready) throw new Error('Set up a server model or OpenAI key in Settings.')
   const eligible = fields.filter(canSuggest).slice(0, 24)
   const questions = eligible.map(field => ({
     id: field.id, label: clean(field.label, 350, key), kind: field.kind, required: !!field.required,

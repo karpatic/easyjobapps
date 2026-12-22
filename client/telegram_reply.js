@@ -23,7 +23,7 @@ export async function telegramReply({ storage, profileId, message, messages = []
   if (!workspace) throw new Error('Open Free Job Apps and check the linked profile.')
   const { userData, postData } = workspace
   const ai = globalThis.FreeJobModels.connection(userData)
-  if (!ai.ready) throw new Error('Choose a local model or add an OpenAI API key in this profile’s Settings.')
+  if (!ai.ready) throw new Error('Choose a server model or add an OpenAI API key in this profile’s Settings.')
 
   // Leave time to record a retry before Chrome's 30-second service worker fetch limit.
   const timeout = AbortSignal.timeout(25_000)
@@ -45,7 +45,7 @@ export async function telegramReply({ storage, profileId, message, messages = []
   if (signal?.aborted) throw new DOMException('Chat request cancelled.', 'AbortError')
   if (timeout.aborted) throw new Error('The AI server took too long to respond.')
   if (!chat || chat.error || (!chat.reply && !chat.proposedUpdates.length)) {
-    throw new Error(ai.local ? 'Check the local AI server and model in Settings.' : 'Unable to get a reply from OpenAI. Check the API key and try again.')
+    throw new Error(ai.local ? 'Check the selected AI server and model in Settings.' : 'Unable to get a reply from OpenAI. Check the API key and try again.')
   }
   return {
     reply: chat.reply || 'Review the proposed changes in Free Job Apps.',

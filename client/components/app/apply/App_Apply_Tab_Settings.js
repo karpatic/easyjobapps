@@ -145,6 +145,11 @@ function SettingsTab({ storage, userData, setUserData, getProfileSession }) {
   const handleSave = async () => {
     if (!valid) return
     const session = currentSession()
+    if (local) {
+      const allowed = await globalThis.FreeJobModels.serverAccess(base, true)
+      if (session !== currentSession()) return
+      if (!allowed) return setSaved('Allow access to this server in Chrome to save settings.')
+    }
     const applySettings = {
       ...settings,
       models,
@@ -354,7 +359,7 @@ function SettingsTab({ storage, userData, setUserData, getProfileSession }) {
         <select style={{ display: 'block', width: '100%', padding: 6, marginTop: 4, fontSize: 14 }}
           value={local ? 'local' : 'openai'} onChange={e => setLocal(e.target.value === 'local')}>
           <option value="openai">OpenAI</option>
-          <option value="local">Local (OpenAI-compatible)</option>
+          <option value="local">Custom server (local or HTTPS)</option>
         </select>
       </label>
       {local ? <LocalEndpoint base={endpoint.base} apiKey={endpoint.key} onChange={setEndpoint}

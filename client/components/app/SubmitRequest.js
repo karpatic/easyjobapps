@@ -87,7 +87,7 @@ function RequestDialog({ profile, onClose }) {
           <p className="requestEnvironment">{environment}</p>
           <p>GitHub issues are public. Leave out names, keys, resumes and application details.</p>
           <p>{ai.ready
-            ? 'Draft with AI sends this form and version details to ' + (ai.local ? 'your local AI server.' : 'OpenAI using your key. API charges apply.')
+            ? 'Draft with AI sends this form and version details to ' + (ai.local ? 'your selected AI server. API charges may apply.' : 'OpenAI using your key. API charges apply.')
             : 'You can report an issue without AI. To use AI, choose a provider in Settings.'}</p>
           <div className="requestActions">
             {ai.ready && <button type="button" className="requestPrimary" disabled={disabled} onClick={() => review(true)}>

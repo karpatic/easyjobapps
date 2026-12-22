@@ -176,8 +176,6 @@ function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenera
         ]
       } 
 
-      console.log('New UserData:', newUserData)
-
       setUserData(newUserData);
       setFormData(newFormData)
       setIsEdited(false); // Reset edited flag when form is saved

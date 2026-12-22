@@ -17,6 +17,7 @@ test('manifest network permissions are standalone and narrowly scoped', () => {
     'https://127.0.0.1/*',
     'https://api.telegram.org/*',
   ].toSorted())
+  assert.deepEqual(manifest.optional_host_permissions, ['https://*/*'])
   assert.equal(
     manifest.host_permissions
       .some((host) => legacyApiHostPattern.test(host) || /localhost:3002|staging|trogdor/i.test(host)),

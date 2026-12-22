@@ -20,9 +20,9 @@ export default function ModelChoices({ draft, choices, onChange, local }) {
   const field = { display: 'block', width: '100%', boxSizing: 'border-box', padding: 5, marginTop: 3, fontSize: 14 }
   return (
     <details open={local || undefined} style={{ marginBottom: '1em' }}>
-      <summary><b>{local ? 'Local models' : 'OpenAI models'}</b><u style={{ float: 'right', fontSize: 16 }}>{local ? '' : choices ? 'Edit' : 'Check IDs'}</u></summary>
+      <summary><b>{local ? 'Server models' : 'OpenAI models'}</b><u style={{ float: 'right', fontSize: 16 }}>{local ? '' : choices ? 'Edit' : 'Check IDs'}</u></summary>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10, marginTop: 8, fontSize: 14 }}>
-        Enter up to five model IDs, one per line. Each task tries its selected model first, then the others in list order.{!local && ' Retries may cost extra.'}
+        Enter up to five model IDs, one per line. Each task tries its selected model first, then the others in list order. Retries may cost extra.
         <label style={{ fontSize: 14 }}>Model priority
           <textarea style={field} spellCheck={false} value={draft.text} placeholder={local ? 'Model ID' : defaultModel}
             onChange={e => onChange({ ...draft, text: e.target.value })} />

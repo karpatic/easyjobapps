@@ -214,7 +214,7 @@ function ProfileChat({ profileId, userData, setUserData, postData, setPostData, 
       const normalized = normalizeChatResponse(response)
 
       if (normalized.type === 'noGptKey' || normalized.error) {
-        throw new Error(normalized.error || 'Choose a local model or add an OpenAI API key in Settings to chat.')
+        throw new Error(normalized.error || 'Choose a server model or add an OpenAI API key in Settings to chat.')
       }
 
       const assistantEvent = createRelayMessage({
@@ -251,7 +251,7 @@ function ProfileChat({ profileId, userData, setUserData, postData, setPostData, 
     if (!text || busy || !chatStateReady) return
 
     if (!aiReady) {
-      setStatus({ type: 'error', message: 'Choose a local model or add an OpenAI API key in Settings to chat.' })
+      setStatus({ type: 'error', message: 'Choose a server model or add an OpenAI API key in Settings to chat.' })
       return
     }
 
@@ -384,7 +384,7 @@ function ProfileChat({ profileId, userData, setUserData, postData, setPostData, 
   const regenerateDocument = async (type) => {
     if (busy) return
     if (!aiReady) {
-      setStatus({ type: 'error', message: 'Choose a local model or add an OpenAI API key in Settings before regenerating documents.' })
+      setStatus({ type: 'error', message: 'Choose a server model or add an OpenAI API key in Settings before regenerating documents.' })
       return
     }
     if (!hasLoadedJob) {

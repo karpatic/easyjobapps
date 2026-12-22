@@ -68,7 +68,7 @@ async function routeToClient(route, body, lsKey) {
           status: 'success',
           data: {
             type: 'noGptKey',
-            error: 'Choose a local model or add an OpenAI API key in Settings.',
+            error: 'Choose a server model or add an OpenAI API key in Settings.',
           },
         }
       }

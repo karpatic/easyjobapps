@@ -169,7 +169,7 @@ function Apply({ showToast, postData, setPostData, userData, setUserData, active
     }
     const text = resp_text?.['yamlContent']
     if (!text) {
-      if(resp_text?.type == "noGptKey") window.alert('Choose a local model or add an OpenAI API key in Settings.')
+      if(resp_text?.type == "noGptKey") window.alert('Choose a server model or add an OpenAI API key in Settings.')
       const error = resp_text?.error || `No ${documentType} content received`
       console.log(error, { resp_text })
       console.groupEnd()

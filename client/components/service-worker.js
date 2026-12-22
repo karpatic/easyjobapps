@@ -180,6 +180,9 @@ const fetchData = async (req) => {
     if (!ai.ready || url !== ai.base + '/chat/completions' || fetchOptions.method !== 'POST') {
       return { error: 'Check the profile AI settings.' }
     }
+    if (ai.local && !await FreeJobModels.serverAccess(ai.base)) {
+      return { error: 'Allow access to the selected AI server in Settings.' }
+    }
     fetchOptions.redirect = 'error'
     fetchOptions.credentials = 'omit'
     fetchOptions.signal = AbortSignal.timeout(req.hasFallback ? 16000 : 28000)

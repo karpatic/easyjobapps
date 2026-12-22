@@ -10,7 +10,7 @@ async function callChatGPT(
   const source = typeof oaikey === 'object' && oaikey ? oaikey : profile
   const user = !user_id || user_id === (source?.profileId || source?.username) ? source : null
   const ai = models.connection(user, typeof oaikey === 'string' && oaikey)
-  if (!ai.ready) return false
+  if (!ai.ready || (ai.local && !await models.serverAccess(ai.base))) return false
   return models.run(user, task, type, async (model, hasFallback) => {
     const data = models.payload(model, post, maxTokens, tools, chat, ai.local)
     const timeout = AbortSignal.timeout(hasFallback ? 15000 : 60000)

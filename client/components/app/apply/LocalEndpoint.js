@@ -1,7 +1,7 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import '../../../../shared/model_choices.js'
 
-const { localBase, headers, normalize } = globalThis.FreeJobModels
+const { localBase, remoteOrigin, serverAccess, headers, normalize } = globalThis.FreeJobModels
 const field = { display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 3, padding: 6, fontSize: 14 }
 
 export default function LocalEndpoint({ base, apiKey, onChange, draft, setDraft }) {
@@ -9,7 +9,9 @@ export default function LocalEndpoint({ base, apiKey, onChange, draft, setDraft 
   const [ids, setIds] = useState([])
   const test = useRef(0)
   const url = localBase(base)
+  const remote = url && remoteOrigin(url)
   const first = draft.text.split('\n')[0]
+  useEffect(() => () => { test.current++ }, [])
   function edit(value) {
     test.current++
     setIds([])
@@ -22,11 +24,14 @@ export default function LocalEndpoint({ base, apiKey, onChange, draft, setDraft 
     setStatus('Checking…')
     setIds([])
     try {
+      const allowed = await serverAccess(url, true)
+      if (id !== test.current) return
+      if (!allowed) return setStatus('Allow access to this server in Chrome to list models.')
       const response = await fetch(url + '/models', {
         headers: headers(apiKey.trim()), redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(8000),
       })
       if (id !== test.current) return
-      if ([401, 403].includes(response.status)) return setStatus('Check the key for this local server.')
+      if ([401, 403].includes(response.status)) return setStatus('Check the key for this server.')
       if (!response.ok) throw new Error()
       const { data } = await response.json()
       const list = [...new Set(data.map(m => normalize([m.id], true)[0]).filter(Boolean))]
@@ -46,8 +51,11 @@ export default function LocalEndpoint({ base, apiKey, onChange, draft, setDraft 
         <input style={field} type="url" spellCheck={false} value={base}
           onChange={e => edit({ base: e.target.value, key: '' })} />
       </label>
-      {!url && <span role="alert">Use http or https with localhost or 127.0.0.1 and the server port.</span>}
-      <label style={{ fontSize: 14 }}>Local API key (optional)
+      {!url && <span role="alert">Use an HTTPS base URL. HTTP is allowed only for localhost or 127.0.0.1. Leave out login details, queries and fragments.</span>}
+      {remote && <span style={{ overflowWrap: 'anywhere' }}>
+        Test or Save requests Chrome access to <b>{remote}</b>. AI requests can send profile, job and form content to this server. Use a server you trust.
+      </span>}
+      <label style={{ fontSize: 14 }}>Server API key (optional)
         <input style={field} type="password" autoComplete="off" value={apiKey}
           onChange={e => edit({ base, key: e.target.value })} />
       </label>

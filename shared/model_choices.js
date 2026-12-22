@@ -27,10 +27,37 @@
     (status === 400 && (error?.param === 'model' ||
       ['model_not_found', 'unsupported_model', 'unsupported_parameter', 'unsupported_value'].includes(error?.code)))
 
+  // Keep the existing localAI profile field for both loopback and user-selected HTTPS servers.
+  const loopback = host => host === 'localhost' || host === '127.0.0.1'
   function localBase(value) {
-    const url = String(value || '').trim().replace(/\/+$/, '').replace(/\/v1\/(?:chat\/completions|models)$/, '/v1')
-    if (!/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?(?:\/[\w-]+)*$/i.test(url) || !URL.canParse(url)) return ''
-    return url.endsWith('/v1') ? url : url + '/v1'
+    const raw = String(value || '').trim().replace(/\/+$/, '').replace(/\/v1\/(?:chat\/completions|models)$/, '/v1')
+    // Only simple server paths. Exclude URL credentials, query strings, fragments and wildcards.
+    const match = /^https?:\/\/([a-z0-9.-]+)(?::\d{1,5})?(?:\/[\w-]+)*$/i.exec(raw)
+    if (!match || !URL.canParse(raw)) return ''
+    const url = new URL(raw)
+    if (url.hostname !== match[1].toLowerCase() || url.hostname.split('.').some(part => !part || /^-|-$/.test(part))) return ''
+    if (url.protocol !== 'https:' && !loopback(url.hostname)) return ''
+    return url.pathname.endsWith('/v1') ? url.href : url.href.replace(/\/$/, '') + '/v1'
+  }
+
+  function remoteOrigin(base) {
+    const url = new URL(base)
+    return loopback(url.hostname) ? '' : url.origin
+  }
+
+  // Only Settings clicks may request access. Inference, including background work, only checks it.
+  async function serverAccess(base, request = false) {
+    const url = localBase(base)
+    if (!url) return false
+    const origin = remoteOrigin(url)
+    if (!origin) return true
+    const permission = { origins: [origin + (new URL(url).port ? '/*' : ':443/*')] }
+    try {
+      const { permissions } = globalThis.chrome
+      return request ? await permissions.request(permission) : await permissions.contains(permission)
+    } catch {
+      return false
+    }
   }
 
   function config(user) {
@@ -92,5 +119,5 @@
     return false
   }
 
-  globalThis.FreeJobModels = { defaultModel, normalize, settings, options, retryable, run, connection, localBase, headers, pageProfile, payload }
+  globalThis.FreeJobModels = { defaultModel, normalize, settings, options, retryable, run, connection, localBase, remoteOrigin, serverAccess, headers, pageProfile, payload }
 })()

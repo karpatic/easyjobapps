@@ -69,7 +69,7 @@ export async function draftRequest({ kind, area, description, environment }, { a
   const warning = privacyWarning([kind, area, description, environment].join('\n'), keys)
   if (warning) throw new Error(warning)
   if (!useAI) return report(input)
-  if (!ai.ready) throw new Error('Choose a local model or add an OpenAI key in Settings or review without AI.')
+  if (!ai.ready) throw new Error('Choose a server model or add an OpenAI key in Settings or review without AI.')
 
   const instructions = [
     'Help a Free Job Apps user prepare a GitHub issue. The app is a Chrome extension that loads jobs, drafts documents with AI, generates PDFs locally, fills forms and optionally uses a personal Telegram bot.',

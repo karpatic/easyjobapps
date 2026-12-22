@@ -74,7 +74,7 @@ export default function ApplicationAssistant({ review, profileId, session, sourc
               placeholder="Describe what you see. Leave out sensitive details."
               onChange={event => setNote(event.target.value)} />
           </label>
-          <p>Asking sends the site name, form status, your note and job text{fields.some(canSuggest) ? ', eligible questions, bio and selected resume' : ''} to {ai.local ? 'your local AI server.' : 'OpenAI using your key. API charges apply.'}</p>
+          <p>Asking sends the site name, form status, your note and job text{fields.some(canSuggest) ? ', eligible questions, bio and selected resume' : ''} to {ai.local ? 'your selected AI server. API charges may apply.' : 'OpenAI using your key. API charges apply.'}</p>
           <button type="button" className="applicationAdvice__primary" disabled={!!busy} onClick={() => run('ask')}>
             {busy === 'ask' ? 'Asking…' : guidance ? 'Ask again' : 'Ask assistant'}
           </button>

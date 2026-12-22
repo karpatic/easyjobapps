@@ -151,7 +151,7 @@ async function requestAssistantReply({
 
   const normalized = normalizeChatResponse(response)
   if (normalized.type === 'noGptKey' || normalized.error) {
-    throw new Error(normalized.error || 'Choose a local model or add an OpenAI API key in Settings to chat.')
+    throw new Error(normalized.error || 'Choose a server model or add an OpenAI API key in Settings to chat.')
   }
 
   const assistantEvent = createRelayMessage({
@@ -188,7 +188,7 @@ async function processProfileBrowserChat({
   if (!globalThis.FreeJobModels.connection(workspace.userData).ready) {
     const state = await saveProfileChatState(storage, profileId, {
       ...await loadProfileChatState(storage, profileId),
-      status: { type: 'error', message: 'Choose a local model or add an OpenAI API key in Settings to chat.' },
+      status: { type: 'error', message: 'Choose a server model or add an OpenAI API key in Settings to chat.' },
     })
     notifyVisibleProfile({ profileId, state, getActiveProfileId, isProfileVisible, onVisibleProfileChatState })
     return state
