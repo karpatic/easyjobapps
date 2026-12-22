@@ -29,9 +29,12 @@ window.applicationForm = (() => {
     const now = page.describe(field.el)
     return now.label === field.label && now.kind === field.kind && now.editable === field.editable && now.upload === field.upload
   }
-  const current = async source => {
+  const current = async (source, listing) => {
     const [id, post] = await Promise.all([getChromeStorage('freeJobAppsActiveProfileId'), getChromeStorage('postData')])
-    return id === source.profileId && source.postIdentity === applicationPostIdentity(post) &&
+    // Saving a Greenhouse preview changes the panel job. Allow only its read-only link check.
+    const preview = listing && post?.link ===
+      'https://job-boards' + (listing.eu ? '.eu' : '') + '.greenhouse.io/' + listing.board + '/jobs/' + listing.id
+    return id === source.profileId && (source.postIdentity === applicationPostIdentity(post) || preview) &&
       source.url === location.href && !document.hidden && !page.blocked()
   }
 
@@ -198,7 +201,7 @@ window.applicationForm = (() => {
     if (action === 'checkGreenhouse') {
       const expected = state?.greenhouse
       if (!expected || state.id !== reviewId || profileId !== state.profileId ||
-          profileSession !== state.profileSession || !(await current(state)) || review !== state) return { ok: false }
+          profileSession !== state.profileSession || !(await current(state, expected)) || review !== state) return { ok: false }
       const fresh = page.embeddedApplication()?.greenhouse
       if (!fresh || fresh.id !== expected.id || fresh.board !== expected.board || fresh.eu !== expected.eu) return { ok: false }
       return { ok: true, greenhouse: fresh }

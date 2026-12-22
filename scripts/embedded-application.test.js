@@ -102,6 +102,11 @@ test('Only a current review on the same page, session and embedded job can open 
   const ok = await confirm(first)
   assert.equal(ok.ok, true)
   assert.equal(ok.greenhouse.board, 'acme')
+  // Saving the exact public listing from the preview should keep the Open Form action usable.
+  storage.postData = { link: 'https://job-boards.greenhouse.io/acme/jobs/1234', text: 'Preview' }
+  assert.equal((await confirm(first)).ok, true)
+  storage.postData = { link: 'https://job-boards.greenhouse.io/acme/jobs/12345', text: 'Different listing' }
+  assert.equal((await confirm(first)).ok, false)
   assert.equal((await confirm(first, {profileSession: 11})).ok, false)
   const second = (await apply()).review
   assert.equal((await confirm(first)).ok, false)
