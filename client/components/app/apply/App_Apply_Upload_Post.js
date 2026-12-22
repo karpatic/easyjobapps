@@ -96,14 +96,15 @@ const ManualPostPopover = React.memo(({
     return (
       <Popover id="loadpostcontainer" title="Review job" onClose={saving ? undefined : onClose}>
         {job ? (
-          <div style={{ overflowWrap: 'anywhere' }}>
-            <p><b>Employer</b> {job.companyName}</p>
-            <p><b>Job title</b> {job.jobTitle}</p>
-            <p><b>Link</b> {job.link}</p>
-            <details><summary>Job description</summary><p style={{ whiteSpace: 'pre-wrap' }}>{job.text}</p></details>
-            <p>This replaces the current job shared across profiles and clears its active drafts.
-              It saves a new job in this profile. Your saved jobs and applicant details stay unchanged.</p>
-            <button type="button" disabled={saving} onClick={useJob}>Use job</button>
+          <div className="applicationReview jobFileReview">
+            <p className="jobFileReview__employer">{job.companyName}</p>
+            <h3>{job.jobTitle}</h3>
+            <p className="jobFileReview__url">{job.link}</p>
+            <details><summary>Job description</summary><p>{job.text}</p></details>
+            <p>This replaces the current job across profiles and clears its active drafts. Saved jobs stay in place.</p>
+            <p>Only this profile gets the new saved job. Nothing is submitted.</p>
+            {fileError && <p role="alert">{fileError}</p>}
+            <button type="button" className="applicationAdvice__primary" disabled={saving} onClick={useJob}>Use job</button>
             <button type="button" disabled={saving} onClick={onClose}>Cancel</button>
           </div>
         ) : <p role="status">Reading job file…</p>}
@@ -119,8 +120,10 @@ const ManualPostPopover = React.memo(({
 
   return (
     <Popover id="loadpostcontainer" title="Load Post" onClose={onClose}>
-      <label htmlFor="job-file">Job file (.json)</label>
-      <input id="job-file" type="file" accept=".json,application/json" onChange={readJobFile} />
+      <div className="applicationReview jobFilePicker">
+        <label htmlFor="job-file">Job file (.json)</label>
+        <input id="job-file" type="file" accept=".json,application/json" onChange={readJobFile} />
+      </div>
       {fileError && <p role="alert">{fileError}</p>}
       <div style={{ margin: '15px', background: '#eee' }}>
         <small>
