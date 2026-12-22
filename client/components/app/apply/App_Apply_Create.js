@@ -6,11 +6,11 @@ let isChromeExt = window.origin.startsWith('chrome-extension')
 pdfjsLib.GlobalWorkerOptions.workerSrc = `${isChromeExt ? '/dist' : ''}/pdf.worker.mjs`
 
 let capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1)
-function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenerateDocument, onDocumentRemoved  }) {
+function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenerateDocument, generating, onDocumentRemoved  }) {
 
   let defaultResumeText = `Use the job applicants ResumeText as a reference, customizing it for the JobDescription without lying. Ensure to:
     - Do not confuse the job description as a part of the resume.
-    - Make educated guesses about the applicant’s experiences, qualifications and non-technical skills based on the JobDescription.
+    - Use only experience and qualifications supported by the applicant’s own information. Leave unsupported claims out.
     - Integrate the applicant’s qualifications, skills, and experience based on the JobDescription.
     - Optimize the Summary of Experience using keywords and highlighting the most relevant qualifications.
     - Include the job title and company name where appropriate.
@@ -50,18 +50,19 @@ function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenera
 
   // Retrieve the selected document data or create a newForm
   const handleSelectDocument = (e) => {
-    const docName = e.target.value
-    console.log('handleSelectDocument id:',docName) 
+    const docId = e.target.value
+
     if (fileInputRef.current) { fileInputRef.current.value = '' } 
-    if (docName == 'new') { 
+    if (docId === 'new') {
       console.log('New Form Selected'); 
       setFormData(newForm);  
     }else{ 
       let documents = userData?.[activeTab + 's'] || [] 
-      let selectedDoc = documents.find((doc) => doc.title == docName)  
+      const selectedDoc = documents.find(doc => String(doc.id) === docId)
+      if (!selectedDoc) return
       let parsedDoc = JSON.parse(selectedDoc.text)
       // if (Object.keys(parsedDoc).length == 0) { parsedDoc = newForm }
-      parsedDoc.title = docName
+      parsedDoc.title = selectedDoc.title
       parsedDoc.id = selectedDoc.id 
       setFormData(parsedDoc)
       setIsEdited(false);
@@ -236,7 +237,7 @@ function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenera
           return a.title.localeCompare(b.title); // Alphabetical sort for the rest
         })
         .map((doc) => (
-          <option key={doc.id} value={doc.title}>
+          <option key={doc.id} value={doc.id}>
             {doc.title}
           </option>
         ))
@@ -455,13 +456,13 @@ function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenera
         </p>
         <select
           name="template"
-          value={formData.template}
+          value={activeTab === 'coverletter' && formData.template === 'Double' ? 'Expanded' : formData.template}
           onChange={handleInputChange}
           style={{ width: '100%', padding: '8px', marginBottom: '10px' }}
         >
           <option value="Expanded">Expanded</option>
           <option value="Compressed">Compressed</option>
-          <option value="Double">Two Column</option>
+          {activeTab === 'resume' && <option value="Double">Two Column</option>}
           <option value="Advanced">Advanced</option>
         </select>
         {formData.template === 'Advanced' && (
@@ -522,6 +523,7 @@ function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenera
     <button
       type="button"
       name={`generate${activeTab.toLowerCase()}`}
+      disabled={!!generating}
       onClick={() => handleGenerateDocument()}
       style={{
         padding: '8px 16px',
@@ -533,7 +535,7 @@ function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenera
         opacity: formData.id && formData.title ? 1 : 0.6,
       }}
     >
-      Create PDF
+      {generating ? 'Creating PDF…' : 'Create PDF'}
     </button>
   </> 
   )

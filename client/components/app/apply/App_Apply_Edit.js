@@ -1,194 +1,137 @@
-import React, { useState, useEffect } from 'react';
-import { Popover } from '../App_Popover.js';
-import { route } from '../../../router.js';
-    // 
-    // 
-    // ai_restyle => (UserMessage + Latex => Regenerate Latex) then (LATEX => Generate PDF)
-    // ai_retext => ( UserMessage + newText => Regenerate NewText) then (NewText => Generate Latex) then (LATEX => Generate PDF)
-    // UserText => (NewText => Generate Latex) then (LATEX => Generate PDF)
-    // UserManual:: (LATEX => Generate PDF)
-    // 
-    // 
-const UpdateDocumentPopover = ({ onClose, activeTab, postData, setPostData, generatePdf, showToast, resumeId, coverletterId, userData }) => {
-  const [editMode, setEditMode] = useState('text');
-  const [localDocument, setLocalDocument] = useState(postData[activeTab] || '');
-  const [localMessage, setLocalMessage] = useState('');
-  const [localText, setLocalText] = useState(postData[activeTab + 'Text'] || '');
+import React, { useEffect, useRef, useState } from 'react'
+import { Popover } from '../App_Popover.js'
 
-  useEffect(() => {
-    const storedMessage = window.getLS(`updatePopover${activeTab}Message`);
-    setLocalMessage(storedMessage || '');
-     
-    setLocalDocument(postData[activeTab] || '');
-  }, [activeTab, postData]);
+const editorStyle = { height: 'clamp(150px, 34vh, 360px)', fontFamily: 'monospace', lineHeight: 1.45 }
 
-  const handleEditModeChange = (e) => {
-    setEditMode(e.target.value);
-  };
+export default function UpdateDocumentPopover({
+  onClose, activeTab: type, postData, defaultLatex, saveEditedDocument, suggestDocument,
+}) {
+  const [mode, setMode] = useState('text')
+  const [text, setText] = useState(postData[type + 'Text'] || '')
+  const [latex, setLatex] = useState(postData[type] || null)
+  const [message, setMessage] = useState('')
+  const [suggestion, setSuggestion] = useState('')
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const pending = useRef(false)
+  const source = useRef(postData)
+  const style = mode === 'manual' || mode === 'ai_restyle'
+  const ai = mode === 'ai_retext' || mode === 'ai_restyle'
+  const fieldId = type + (style ? 'Update' : 'Text')
+  const messageId = type + (style ? 'AiStyleMessage' : 'AiMessage')
 
-  const handleDocumentChange = (e) => {
-    setLocalDocument(e.target.value);
-  };
+  useEffect(() => () => { pending.current = false }, [])
 
-  const handleMessageChange = (e) => {
-    const newMessage = e.target.value;
-    setLocalMessage(newMessage);
-    localStorage.setItem(`updatePopover${activeTab}Message`, newMessage);
-  };
+  const close = () => {
+    if (busy === 'save') return
+    pending.current = false
+    onClose()
+  }
 
-  const handleTextChange = (e) => {
-    setLocalText(e.target.value);
-  };
-
-  const handleSaveUpdate = async (updateType) => {
-    console.group(`handleSaveUpdate ${activeTab}`);
-    
-    if (updateType == 'user_manual'){
-      // Do nothing send directly to generate pdf  w body.latex 
-      let base64EncodedData = await generatePdf(localDocument);
-      let obj = {
-        ...postData, 
-        [activeTab]: localDocument, // resume: latex
-        ...(base64EncodedData ? { [activeTab + '64']: base64EncodedData } : {}),
-      } 
-      setPostData(prevPostData => obj);
-  
-      showToast();
-      onClose();
-   
-      console.groupEnd();
-      return
+  const run = async (action, nextMode) => {
+    if (pending.current || source.current !== postData) return
+    setError('')
+    if (action !== 'load' && !text.trim()) return setError('Enter document text before continuing.')
+    if (action !== 'load' && (style || latex !== null) && !latex?.trim()) return setError('Enter a layout template before continuing.')
+    if (action === 'suggest' && !message.trim()) return setError('Describe the change you want.')
+    pending.current = true
+    setBusy(action)
+    try {
+      if (action === 'load') {
+        const template = await defaultLatex()
+        if (!pending.current) return
+        if (typeof template !== 'string' || !template.trim()) throw new Error()
+        setLatex(template)
+        setMode(nextMode)
+      } else if (action === 'suggest') {
+        const draft = await suggestDocument({ type, text, latex: latex || '', message: message.trim(), style })
+        if (!pending.current) return
+        if (typeof draft !== 'string' || !draft.trim()) throw new Error()
+        setSuggestion(draft)
+      } else {
+        const result = await saveEditedDocument({ type, text, latex: latex || '' })
+        if (!pending.current) return
+        if (!result?.ok) throw new Error()
+        onClose()
+      }
+    } catch {
+      if (pending.current) setError({
+        load: 'Could not load the selected layout. Choose a template and try again.',
+        suggest: 'No suggestion received. Check your AI provider or edit manually.',
+        save: 'Could not save the PDF. Check the text and layout. Your previous PDF is unchanged.',
+      }[action])
+    } finally {
+      if (pending.current) setBusy('')
+      pending.current = false
     }
+  }
 
-    let endpoint = '/edit';
-    const body = {
-      type: activeTab,
-      companyid: postData.company_id || '',
-      postid: postData.id || '',
-      resumeid: resumeId,
-      coverletterid: coverletterId, 
-      oldLatex: postData[activeTab] || '',
-      oldText: postData[activeTab + 'Text'] || '',
-      updateType: updateType,
-      message: localMessage,
+  const switchMode = next => {
+    setError('')
+    setMessage('')
+    setSuggestion('')
+    if ((next === 'manual' || next === 'ai_restyle') && !latex) return run('load', next)
+    setMode(next)
+  }
 
-    }; 
-    body[`new${activeTab}`] = localDocument;
-    body[`new${activeTab}Text`] = localText;
- 
-    let startTime = new Date().getTime();
-    console.log('sending', { body });
-    let resp = await route(body, endpoint);
-    let closeout = (msg) => { console.error(msg); console.groupEnd(); }
-    let endTime = new Date().getTime();
-    let lapseInSeconds = ((endTime - startTime) / 1000).toFixed(2);
-    console.log(`Operation took ${lapseInSeconds} seconds`);
-    if (!resp) return closeout('No response from handleSaveUpdate'); 
+  const useSuggestion = () => {
+    if (style) setLatex(suggestion)
+    else setText(suggestion)
+    switchMode(style ? 'manual' : 'text')
+  }
 
-    let finalText = {}
-
-    // GRAB UPDATE TEXT DIRECTLY 
-    if (updateType === 'user_text'){ finalText[activeTab+'Text'] = localText }
-    
-    // GRAB UPDATE TEXT FROM CHATGPT > SECOND CALL TO GET LATEX.
-    if(updateType === 'ai_retext'){ 
-      finalText[activeTab+'Text'] = resp[activeTab+'Text']
-      updateType = body.updateType = 'user_text'
-      startTime = new Date().getTime();
-      body.message = 'No special instructions.'
-      console.log('sending second', { body });
-      resp = await route(body, endpoint);
-      endTime = new Date().getTime();
-      lapseInSeconds = ((endTime - startTime) / 1000).toFixed(2);
-      console.log(`ai_retext: Operation took ${lapseInSeconds} seconds`);
-      if (!resp) return closeout('No response from handleSaveUpdate');  
-    } 
-    
-    const newDoc = resp[`new${activeTab}`]; 
-    console.log('FINISHIFASDF JASODFIJA GOTBACK', {updateType}, newDoc )
-    if(updateType === 'ai_retext'){ } // Grab from Callback
-    let base64EncodedData = await generatePdf(newDoc);
-    let obj = {
-      ...postData,
-      ...finalText,      // resumeText: latex
-      [activeTab]: newDoc, // resume: latex
-      ...(base64EncodedData ? { [activeTab + '64']: base64EncodedData } : {}),
-    } 
-    setPostData(prevPostData => obj);
-
-    showToast();
-    onClose();
- 
-    console.groupEnd();
-  };
-
+  const title = type === 'resume' ? 'Edit resume' : 'Edit cover letter'
   return (
-    <Popover id={`viewedit${activeTab.toLowerCase()}container`} title={`Edit ${activeTab}`} onClose={onClose}>
-      <div>
-        <select value={editMode} onChange={handleEditModeChange}>
-          <option value="text">Update Text</option>
-          <option value="ai_retext">AI Edit (Text)</option>
-          <option value="ai_restyle">AI Edit (Style)</option>
-          <option value="manual">Manual Edit</option> 
-        </select>
+    <Popover id={`viewedit${type}container`} title={title} onClose={close}>
+      <div className="applicationReview">
+        {source.current !== postData ? (
+          <p role="alert">The job or draft changed. Close this window and reopen the document.</p>
+        ) : (
+          <>
+            <label htmlFor="document-edit-mode">Editing mode</label>
+            <select id="document-edit-mode" value={mode} disabled={!!busy} onChange={e => switchMode(e.target.value)}>
+              <option value="text">Edit text</option>
+              <option value="manual">Edit layout (LaTeX)</option>
+              <option value="ai_retext">AI edit (text)</option>
+              <option value="ai_restyle">AI edit (layout)</option>
+            </select>
+            {ai ? (
+              <>
+                <p>Your selected AI provider receives this request. You can review the result before saving.</p>
+                <label htmlFor={messageId}>What should change?</label>
+                <textarea id={messageId} value={message} disabled={!!busy || !!suggestion} onChange={e => setMessage(e.target.value)} />
+                {suggestion ? (
+                  <>
+                    <details>
+                      <summary>Before edits</summary>
+                      <pre style={{ whiteSpace: 'pre-wrap' }}>{style ? latex : text}</pre>
+                    </details>
+                    <label htmlFor="document-suggestion">Suggested {style ? 'layout' : 'text'}</label>
+                    <textarea id="document-suggestion" value={suggestion} readOnly style={editorStyle} />
+                    <button type="button" className="applicationAdvice__primary" onClick={useSuggestion}>Use suggestion</button>
+                    <button type="button" onClick={() => setSuggestion('')}>Discard</button>
+                  </>
+                ) : (
+                  <button type="button" className="applicationAdvice__primary" disabled={!!busy}
+                    onClick={() => run('suggest')}>Suggest changes</button>
+                )}
+              </>
+            ) : (
+              <>
+                <p>{style ? 'Keep the template placeholders for the document fields.' : 'Keep the YAML field names and indentation.'} Saving builds the PDF on this device.</p>
+                <label htmlFor={fieldId}>{style ? 'LaTeX template' : 'Document text (YAML)'}</label>
+                <textarea id={fieldId} style={editorStyle} spellCheck={false} value={style ? latex : text}
+                  disabled={!!busy} onChange={e => (style ? setLatex : setText)(e.target.value)} />
+                <button type="button" className="applicationAdvice__primary" disabled={!!busy}
+                  onClick={() => run('save')}>Save Changes</button>
+              </>
+            )}
+            {busy && <p role="status">{{ load: 'Loading layout…', suggest: 'Requesting a suggestion…', save: 'Building PDF…' }[busy]}</p>}
+            {error && <p role="alert">{error}</p>}
+          </>
+        )}
+        <button type="button" disabled={busy === 'save'} onClick={close}>Cancel</button>
       </div>
-
-      {editMode === 'text' && (
-        <>
-          <p>Manually update the raw Latex Code used to create your resume.</p>
-          <textarea
-            id={`${activeTab}Text`}
-            style={{ height: '100px', width: '100%' }}
-            placeholder={`Edit text`}
-            value={localText}
-            onChange={handleTextChange}
-          />
-          <button onClick={() => handleSaveUpdate('user_text')}>Save Changes</button>
-        </>
-      )}
-
-      {editMode === 'ai_retext' && (
-        <>
-          <p>Give instructions for the AI to update your text.</p>
-          <textarea
-            id={`${activeTab}AiMessage`}
-            style={{ height: '100px', width: '100%' }}
-            placeholder={`Enter a message for the AI`}
-            value={localMessage}
-            onChange={handleMessageChange}
-          />
-          <button onClick={() => handleSaveUpdate('ai_retext')}>Apply Changes</button> 
-        </>
-      )}
-
-      {editMode === 'ai_restyle' && (
-        <>
-          <p>Give instructions for the AI to update the style and formatting of your document.</p>
-          <textarea
-            id={`${activeTab}AiStyleMessage`}
-            style={{ height: '100px', width: '100%' }}
-            placeholder={`Enter a message for the AI`}
-            value={localMessage}
-            onChange={handleMessageChange}
-          />
-          <button onClick={() => handleSaveUpdate('ai_restyle')}>Apply Changes</button> 
-        </>
-      )}
-
-      {editMode === 'manual' && (
-        <>
-          <p>Update the text used in your resume.</p>
-          <textarea
-            id={`${activeTab}Update`}
-            style={{ height: '300px', width: '100%' }}
-            value={localDocument}
-            onChange={handleDocumentChange}
-          />
-          <button onClick={() => handleSaveUpdate('user_manual')}>Save Manual Changes</button> 
-        </>
-      )} 
     </Popover>
-  );
-};
-
-export default UpdateDocumentPopover;
+  )
+}

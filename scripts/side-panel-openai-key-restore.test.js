@@ -99,7 +99,7 @@ test('reopened side panel restores the OpenAI key from IndexedDB before GPT rout
   globalThis.fetch = async (url, options = {}) => {
     requests.push({ url: String(url), options })
     if (String(url).endsWith('/rsc/compressed.txt')) {
-      return { text: async () => 'Applicant: $applicant$' }
+      return new Response('Applicant: $applicant$')
     }
     if (String(url) === 'https://api.openai.com/v1/chat/completions') {
       return {

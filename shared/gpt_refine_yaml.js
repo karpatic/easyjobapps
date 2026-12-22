@@ -1,4 +1,5 @@
 // console.log("gptroutes.js: Loaded"); 
+import { documentLayout } from './document_layout.js'
 import { db } from './db.js'
 import { callChatGPT } from './gpt_call.js'
 import { static_resource_endpoint } from './endpoints.js'
@@ -140,8 +141,8 @@ async function refine_yaml(body) {
   console.group('shared:gpt:refine_yaml:', type)
 
   // Retrieve content from the params
-  const resObj = editorData.resume
-  const covObj = editorData.coverletter
+  const resObj = editorData?.resume
+  const covObj = editorData?.coverletter
   const docObj = type === 'resume' ? resObj : covObj 
 
   // Retrieve content from the database
@@ -150,17 +151,11 @@ async function refine_yaml(body) {
 
   // Retrieve the template
   const domain = static_resource_endpoint()
-  const cl = type === 'coverletter' ? '_cl' : '' 
-  const useCompressed = (docObj.template === 'None' || docObj.template === 'Compressed') && (await fetch(`${domain}/compressed${cl}.txt`).then((response) => response.text()))
-  const useExpanded = docObj.template === 'Expanded' && (await fetch(`${domain}/expanded${cl}.txt`).then((response) => response.text()))
-  const useAdvanced = docObj.template == 'Advanced' && docObj.latexText
-
-  // Get Content
+  const templateContent = await documentLayout(type, docObj, domain)
   const instructions = docObj.tailorText || ''
-  const templateContent = useCompressed || useExpanded || useAdvanced
   const applicantText = docObj.text
-  const resumeText = type != 'coverletter' ? false : resObj.text
-  const jobDescription = post?.text || postData?.text || body.jobDescription || ''
+  const resumeText = type != 'coverletter' ? false : resObj?.text
+  const jobDescription = postData?.text || post?.text || body.jobDescription || ''
   const bio = defaultBio || ''
   
   let content = {
@@ -178,7 +173,7 @@ async function refine_yaml(body) {
   let prompt = generatePrompt( content )
 
   const message = await callChatGPT(prompt, 'gpt-5.6-terra', 4096, false, true, user_id, oaikey, undefined, 'docs')
-  if (!message) {
+  if (typeof message !== 'string' || !message.trim()) {
     return {
       status: 'error',
       message: 'Error Calling ChatGPT',

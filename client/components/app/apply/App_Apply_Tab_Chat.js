@@ -396,7 +396,6 @@ function ProfileChat({ profileId, userData, setUserData, postData, setPostData, 
     try {
       const result = await onRegenerateDocument?.(type)
       if (!result?.ok) throw new Error(result?.error || `Unable to regenerate the ${documentLabel(type).toLowerCase()}.`)
-      setPostData?.(result.postData)
       setStatus({ type: 'success', message: `${documentLabel(type)} regenerated.` })
       showToast?.(`${documentLabel(type)} regenerated`)
       appendAssistantMessage(`${documentLabel(type)} regenerated for ${context.currentJob.jobTitle || 'the loaded role'}. Review it in the ${documentLabel(type)} tab before using it.`)
