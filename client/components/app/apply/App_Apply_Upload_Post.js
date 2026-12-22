@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import ApplicationAssistant from './ApplicationAssistant.js';
 import { route } from '../../../router.js';
+import { readGreenhouseJob } from '../../../greenhouse.js';
 import { ACTIVE_PROFILE_KEY } from '../../../profile_storage.js';
 import { JOB_FILE_BYTES, parseJobFile } from '../../../../shared/job_transfer.js';
 import { saveImportedJob } from '../../../../shared/queryDb.js';
@@ -39,10 +40,37 @@ const ManualPostPopover = React.memo(({
   currentSession,
   isCurrentSession,
   onImported,
+  initialPreview,
 }) => {
-  const [preview, setPreview] = useState(null)
+  const [preview, setPreview] = useState(initialPreview || null)
   const [fileError, setFileError] = useState('')
   const [saving, setSaving] = useState(false)
+
+  const pending = useRef(null)
+  useEffect(() => () => pending.current?.abort(), [])
+
+  const readListing = async event => {
+    event.preventDefault()
+    if (pending.current) return
+    const link = event.currentTarget.elements.listing.value.trim()
+    const session = currentSession()
+    const controller = new AbortController()
+    pending.current = controller
+    setFileError('')
+    setPreview({ session, loading: 'Reading public listing…' })
+    try {
+      const job = await readGreenhouseJob(link, controller.signal)
+      if (controller.signal.aborted) return
+      if (!isCurrentSession(session)) throw new Error('The active profile changed. Review the link again.')
+      setPreview({ session, job })
+    } catch (error) {
+      if (controller.signal.aborted) return
+      setPreview(null)
+      setFileError(error.message)
+    } finally {
+      pending.current = null
+    }
+  }
 
   const readJobFile = async (event) => {
     const file = event.currentTarget.files?.[0]
@@ -107,7 +135,12 @@ const ManualPostPopover = React.memo(({
             <button type="button" className="applicationAdvice__primary" disabled={saving} onClick={useJob}>Use job</button>
             <button type="button" disabled={saving} onClick={onClose}>Cancel</button>
           </div>
-        ) : <p role="status">Reading job file…</p>}
+        ) : (
+          <div className="applicationReview">
+            <p role="status">{preview.loading || 'Reading job file…'}</p>
+            <button type="button" onClick={onClose}>Cancel</button>
+          </div>
+        )}
       </Popover>
     )
   }
@@ -119,18 +152,20 @@ const ManualPostPopover = React.memo(({
   };
 
   return (
-    <Popover id="loadpostcontainer" title="Load Post" onClose={onClose}>
+    <Popover id="loadpostcontainer" title="Load job" onClose={onClose}>
+      <form className="applicationReview jobLinkPicker" onSubmit={readListing}>
+        <label htmlFor="job-link">Public Greenhouse link</label>
+        <input name="listing" id="job-link" type="url" required maxLength={8192} autoComplete="off"
+          placeholder="https://job-boards.greenhouse.io/…" />
+        <p>Only the board and job number go to Greenhouse. No AI key needed.</p>
+        <button type="submit" className="applicationAdvice__primary">Preview job</button>
+      </form>
+      {fileError && <p role="alert">{fileError}</p>}
       <div className="applicationReview jobFilePicker">
         <label htmlFor="job-file">Job file (.json)</label>
         <input id="job-file" type="file" accept=".json,application/json" onChange={readJobFile} />
       </div>
-      {fileError && <p role="alert">{fileError}</p>}
-      <div style={{ margin: '15px', background: '#eee' }}>
-        <small>
-          <b>Either:</b>
-          <code>'Search'</code> past uploads by company name, or enter the company for this upload.
-        </small>
-      </div>
+      <p>Or search saved jobs by company or paste a description below.</p>
       <label style={{ display: 'block', marginBottom: '.5rem' }}>Company Name:</label>
       <div style={{ marginBottom: '1rem' }}>
         <input
@@ -462,6 +497,7 @@ function UploadPostComponent({
           <div className="applicationReview">
             <p role="status">{outcome.message}</p>
             {outcome.review && <ApplicationAssistant key={outcome.review.id} review={outcome.review} profileId={profileId}
+              onPreview={job => setActivePopover({ kind: 'listing', preview: { job, session: outcome.session } })}
               session={outcome.session} sourceSession={outcome.sourceSession} userData={userData} postData={postData} isCurrent={isCurrentSession} />}
             <button type="button" onClick={() => setOutcome(null)}>Dismiss</button>
           </div>
@@ -486,8 +522,9 @@ function UploadPostComponent({
         </div>
       )}
 
-      {activePopover === 'load' && (
+      {(activePopover === 'load' || activePopover?.kind === 'listing') && (
           <ManualPostPopover
+            key={profileId} initialPreview={activePopover?.preview}
             companies={companies}
             postText={postText}
             setpostText={setpostText}
@@ -501,7 +538,7 @@ function UploadPostComponent({
             currentSession={currentSession}
             isCurrentSession={isCurrentSession}
             onImported={(post) => {
-              setOutcome(null)
+              if (activePopover?.kind !== 'listing') setOutcome(null)
               setManualCompanyName('')
               setCompanies([])
               setLoadPostMessage('')

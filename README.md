@@ -24,6 +24,8 @@ No application server, Telegram setup or GitHub account is required to use the e
 
 ## Applications and model choices
 
+For a public Greenhouse posting, choose **Manually Load**, paste a link like `https://job-boards.greenhouse.io/example/jobs/1234` and choose **Preview job**. If a company embeds a supported Greenhouse form, choose **Apply** on that page to see **Preview job** beside **Open Greenhouse form**. Preview sends the board and job number to [Greenhouse's public Job Board API](https://docs.greenhouse.io/job-board.html#retrieve-a-job) without the original tracking parameters, cookies, profile or AI key. Check the listing and choose **Use job** to save it, or **Cancel** to leave the current job alone. Keep the original employer link for referrals.
+
 If you have a Free Job Apps job file, choose **Manually Load → Job file (.json)**. Check the employer, title, link and description. **Cancel** leaves the current job in place. **Use job** saves a new record for the active profile and replaces the current posting shared across profiles. Save any drafts you need first. Importing a job does not send it to a model or apply for you.
 
 Job files are UTF-8 JSON up to 256 KiB. Use exactly these fields. The link must use HTTPS, with no credentials, fragment or tracking parameters. A numeric `gh_jid` is allowed.

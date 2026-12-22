@@ -12,12 +12,12 @@ const job = { companyName: 'A & B', jobTitle: 'Tester', text: '<b>Review</b>', l
 const file = new Blob([JSON.stringify({ format: 'free-job-apps-job', version: 1, job })])
 
 // Keep the real click/change handlers and rendered React markup between steps.
-function panel() {
+function panel(readGreenhouseJob) {
   const values = [], effects = [], ui = {}, controls = {}
   const state = { session: 1, active: 'sample' }
   let cursor = 0
   runInNewContext(component, {
-    exports: ui, TextDecoder, localStorage: {},
+    exports: ui, TextDecoder, AbortController, localStorage: {},
     window: { activeProfileId: 'sample', catalogApplicantInfoForActiveProfile: () => effects.push('AI') },
     chrome: { storage: { local: { get: async key => ({ [key]: state.active }) } } },
     require(path) {
@@ -30,10 +30,12 @@ function panel() {
         },
         createElement(type, props, ...children) {
           if (type === 'button') controls[children[0]?.props?.children || children[0]] = props.onClick
+          if (type === 'form' && props?.onSubmit) controls.lookup = props.onSubmit
           if (props?.id === 'job-file') controls.pick = props.onChange
           return React.createElement(type, props, ...children)
         },
       }
+      if (path.endsWith('/greenhouse.js')) return { readGreenhouseJob }
       if (path.endsWith('/job_transfer.js')) return transfer
       if (path.endsWith('/profile_storage.js')) return { ACTIVE_PROFILE_KEY }
       if (path.endsWith('/queryDb.js')) return {
@@ -89,6 +91,32 @@ test('Use job commits only the reviewed job to the same active profile and sessi
     } else {
       assert.deepEqual(effects, [['save', job, 'sample'], { ...job, id: 13 }])
       assert.doesNotMatch(render(), /Review job/)
+    }
+  }
+})
+
+test('public lookup previews without saving and rejects a session change during the request', async () => {
+  const link = 'https://job-boards.greenhouse.io/example/jobs/123'
+  for (const change of [true, false]) {
+    let finish
+    const { controls, effects, state, render } = panel((url, signal) => {
+      assert.equal(url, link)
+      assert.equal(signal.aborted, false)
+      return new Promise(resolve => { finish = resolve })
+    })
+    const lookup = controls.lookup({ preventDefault() {}, currentTarget: { elements: { listing: { value: link } } } })
+    assert.match(render(), /Reading public listing/)
+    if (change) state.session++
+    finish({ ...job, link })
+    await lookup
+    assert.deepEqual(effects, [])
+    if (change) {
+      assert.match(render(), /active profile changed/)
+      assert.doesNotMatch(render(), /Use job/)
+    } else {
+      assert.match(render(), /Review job.*A &amp; B.*Use job/)
+      await controls['Use job']()
+      assert.deepEqual(effects, [['save', { ...job, link }, 'sample'], { ...job, link, id: 13 }])
     }
   }
 })

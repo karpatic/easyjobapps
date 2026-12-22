@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { canSuggest, getApplicationAdvice } from '../../../application_advice.js'
-import { greenhouseForm } from '../../../greenhouse.js'
+import { greenhouseForm, readGreenhouseJob } from '../../../greenhouse.js'
 import './application_assistant.css'
 
-export default function ApplicationAssistant({ review, profileId, session, sourceSession, userData, postData, isCurrent }) {
+export default function ApplicationAssistant({ review, onPreview, profileId, session, sourceSession, userData, postData, isCurrent }) {
   const pending = useRef(null)
   const [busy, setBusy] = useState('')
   const [note, setNote] = useState('')
@@ -31,7 +31,7 @@ export default function ApplicationAssistant({ review, profileId, session, sourc
     setError('')
     setFeedback(null)
     try {
-      if (action === 'greenhouse') {
+      if (action === 'greenhouse' || action === 'listing') {
         const url = greenhouseForm(review.greenhouse)
         const confirmed = await window.passToContent('reviewField', {
           reviewId: review.id, profileId, profileSession: sourceSession, action: 'checkGreenhouse',
@@ -40,7 +40,12 @@ export default function ApplicationAssistant({ review, profileId, session, sourc
         if (!url || !confirmed?.ok || url !== greenhouseForm(confirmed.greenhouse)) {
           return setError('The page or application changed. Choose Apply again on the original posting.')
         }
-        await globalThis.chrome.tabs.create({ url })
+        if (action === 'listing') {
+          const job = await readGreenhouseJob(url, controller.signal)
+          if (!controller.signal.aborted && active()) onPreview(job)
+        } else {
+          await globalThis.chrome.tabs.create({ url })
+        }
       } else if (action === 'ask') {
         const result = await getApplicationAdvice({
           fields, note, userData, postData, site: review.site, status: review.status,
@@ -62,6 +67,7 @@ export default function ApplicationAssistant({ review, profileId, session, sourc
       }
     } catch {
       if (!controller.signal.aborted && active()) {
+        if (action === 'listing') return setError('Unable to preview this posting. Check the job on the original page.')
         if (action === 'greenhouse') return setError('Could not check the form. Return to the job page and choose Apply again.')
         setError(action === 'ask'
           ? 'Could not get advice. Check your key and connection, or continue manually.'
@@ -78,7 +84,10 @@ export default function ApplicationAssistant({ review, profileId, session, sourc
     return (
       <section aria-label="Greenhouse application">
         <p><b>Board</b> {review.greenhouse.board} · <b>Job</b> {review.greenhouse.id}</p>
-        <p>Opens a new tab. Check the employer and title there, then choose Apply again. Nothing has been filled or submitted.</p>
+        <p>Preview the public listing from Greenhouse, or open the form in a new tab. Check the employer and title before choosing Apply again.</p>
+        <button type="button" disabled={!!busy} onClick={() => run('listing')}>
+          {busy === 'listing' ? 'Reading…' : 'Preview job'}
+        </button>
         <button type="button" className="applicationAdvice__primary" disabled={!!busy} onClick={() => run('greenhouse')}>
           {busy ? 'Checking form…' : 'Open Greenhouse form'}
         </button>
