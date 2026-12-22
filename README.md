@@ -57,7 +57,9 @@ For unresolved questions, use **Show on page** or type an answer and choose **Fi
 
 For an OpenAI-compatible server, choose **Settings → AI provider → Custom server (local or HTTPS)**. Enter a trusted HTTPS base URL or a loopback address such as `http://127.0.0.1:8081/v1`. Plain HTTP works only with localhost or 127.0.0.1. Enter a dedicated server key if required. Editing the URL clears that key. Switching to a different endpoint also clears the previous server’s models and task priorities. Changing just the key keeps your model choices.
 
-Choose **Test and list models** to see the available models, or type an ID under **Server models**. Click **Save**. On the first test or save, Chrome may ask for access to the selected server. Check the host before allowing access. Listing models sends no application data and runs no inference. The server must support Chat Completions and structured JSON answers.
+Choose **List models** or type an ID under **Server models**. Listing models runs no inference. Check the host when Chrome asks for access.
+
+**Test first model** sends the first model in the list a short math question and checks for the correct JSON answer. The optional test uses your current URL and key, even before you save. It makes one Chat Completions request, which may cost money. It sends no application or profile data and never tries a backup model. You can run this test even if the server has no model list. Click **Save** to keep the settings.
 
 Under **OpenAI models** or **Server models**, enter up to five Chat Completions model IDs in priority order. Choose a first model per task and save. On a timeout, rate limit, unavailable model or server failure, the remaining models are tried in order on the same provider. A custom server failure never switches to OpenAI. Retries can incur charges. Authentication failures, refusals and cancellation stop the request.
 

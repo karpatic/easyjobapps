@@ -129,7 +129,7 @@ test('switching servers clears the old models and task priorities before discove
     require: name => name === 'react' ? {
       ...React,
       createElement(type, props, ...children) {
-        if (props?.onChange || props?.onClick) controls[props.type] = props
+        if (props?.onChange || props?.onClick) controls[props.onClick ? children[0] : props.type] = props
         return React.createElement(type, props, ...children)
       },
     } : {},
@@ -149,7 +149,7 @@ test('switching servers clears the old models and task priorities before discove
   render()
   controls.password.onChange({ target: { value: 'new-key' } })
   render()
-  await controls.button.onClick()
+  await controls['List models'].onClick()
   assert.deepEqual(permissions, [{ origins: ['https://new.example.org:443/*'] }])
   assert.equal(draft.text, 'new-model')
   const localAI = { ...endpoint, models: { order: draft.text.split('\n'), primary: draft.primary } }
@@ -158,4 +158,78 @@ test('switching servers clears the old models and task priorities before discove
   assert.deepEqual(fetch.mock.calls.map(c => c.arguments[0]), [base + '/models', base + '/chat/completions'])
   for (const { arguments: [, options] } of fetch.mock.calls) assert.equal(options.headers.Authorization, 'Bearer new-key')
   assert.equal(JSON.parse(fetch.mock.calls[1].arguments[1].body).model, 'new-model')
+})
+
+function modelTest(t, send, allow = async () => true) {
+  globalThis.chrome = { permissions: { request: allow } }
+  t.after(() => { delete globalThis.chrome })
+  const ui = {}
+  const fetch = t.mock.fn(send)
+  runInNewContext(transformFileSync('client/components/app/apply/LocalEndpoint.js').code, {
+    exports: ui, FreeJobModels: globalThis.FreeJobModels, fetch, AbortSignal,
+    require: name => name === 'react' ? React : {},
+    window: { userData: { bio: 'private-bio', openaikey: [{ text: 'hosted-key' }] } },
+  })
+  const test = (signal = new AbortController().signal, base = 'https://example.org/team/v1', id = 'my-model') =>
+    ui.testModel(base, '  draft-key ', id, signal)
+  return { test, fetch }
+}
+
+test('the custom server test checks one structured answer using the unsaved key and no profile', async t => {
+  const permissions = []
+  const { fetch, test } = modelTest(t, async () => Response.json({
+    choices: [{ message: { content: '{"total":5}' } }],
+  }), async request => { permissions.push(request); return true })
+  assert.match(await test(), /Test passed/)
+  assert.deepEqual(permissions, [{ origins: ['https://example.org:443/*'] }])
+  assert.equal(fetch.mock.callCount(), 1)
+  const [url, options] = fetch.mock.calls[0].arguments
+  assert.equal(url, 'https://example.org/team/v1/chat/completions')
+  assert.equal(options.method, 'POST')
+  assert.equal(options.redirect, 'error')
+  assert.equal(options.referrerPolicy, 'no-referrer')
+  assert.equal(options.credentials, 'omit')
+  assert.equal(options.headers.Authorization, 'Bearer draft-key')
+  assert.deepEqual(JSON.parse(options.body), {
+    model: 'my-model', max_tokens: 256, response_format: { type: 'json_object' },
+    messages: [{ role: 'user', content: 'What is 2 plus 3? Return only a JSON object with the number in a field named total.' }],
+  })
+})
+
+test('no model check leaves the browser after rejection, cancellation or invalid input', async t => {
+  const stop = new AbortController()
+  const { fetch, test } = modelTest(t, undefined, async () => {
+    if (!stop.signal.aborted) { stop.abort(); return true }
+    return false
+  })
+  assert.equal(await test(stop.signal), undefined)
+  assert.match(await test(), /Allow access/)
+  assert.match(await test(undefined, 'http://example.org'), /Check the URL/)
+  assert.match(await test(undefined, undefined, 'invalid input'), /Check the URL/)
+  assert.equal(fetch.mock.callCount(), 0)
+})
+
+test('a failed model check never retries or shows provider output', async t => {
+  let reply
+  const { fetch, test } = modelTest(t, async () => reply())
+  const message = (content, extra = {}) => Response.json({ choices: [{ message: { content, ...extra } }] })
+  const cases = [
+    [() => new Response('draft-key', { status: 401 }), /Check this key/],
+    [() => new Response('draft-key', { status: 403 }), /Check this key/],
+    [() => new Response('draft-key', { status: 429 }), /limit/],
+    [() => new Response('draft-key', { status: 404 }), /model ID/],
+    [() => new Response('draft-key', { status: 503 }), /Server error/],
+    [() => { throw Error('draft-key') }, /reach the server/],
+    [() => Response.json({ error: 'draft-key' }), /declined/],
+    [() => message('{"total":5}', { refusal: 'draft-key' }), /declined/],
+    [() => message('draft-key'), /expected JSON/],
+    [() => message('{"total":4}'), /expected JSON/],
+  ]
+  for (const [send, expected] of cases) {
+    reply = send
+    const result = await test()
+    assert.match(result, expected)
+    assert.doesNotMatch(result, /draft-key/)
+  }
+  assert.equal(fetch.mock.callCount(), cases.length)
 })

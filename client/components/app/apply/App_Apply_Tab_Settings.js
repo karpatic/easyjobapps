@@ -363,7 +363,7 @@ function SettingsTab({ storage, userData, setUserData, getProfileSession }) {
         </select>
       </label>
       {local ? <LocalEndpoint base={endpoint.base} apiKey={endpoint.key} onChange={setEndpoint}
-        draft={localDraft} setDraft={setLocalDraft} /> : viewOpenAiKey}
+        draft={localDraft} setDraft={setLocalDraft} choices={localModels} /> : viewOpenAiKey}
       <ModelChoices key={local} local={local} draft={local ? localDraft : draft} choices={local ? localModels : models}
         onChange={local ? setLocalDraft : setDraft} />
       {viewFormInstructions}
