@@ -1,0 +1,91 @@
+# Free Job Apps
+
+A Chrome side panel for loading job descriptions, drafting résumés and cover letters, generating PDFs locally, and filling supported forms. This is a preview. Job boards change often, and form filling can miss answers or file uploads.
+
+**On LinkedIn, Apply can submit a real application after a 20-second delay, even when Continuous Mode is off.** Try Manually Load with a sample job first. Review everything the AI writes and verify attachments yourself.
+
+## Install the preview
+
+1. Download the extension ZIP from the preview on the [`easyjobapps` releases page](https://github.com/karpatic/easyjobapps/releases). The automatic source downloads require a build.
+2. Extract the whole ZIP to a permanent folder. Consider using a separate Chrome profile because the extension requests access to all sites.
+3. Go to `chrome://extensions`, enable **Developer mode**, and click **Load unpacked**.
+4. Choose the extracted folder containing `manifest.json` and `dist/`. Pin Free Job Apps and click its icon to open the side panel.
+5. Add your own résumé and bio. Under **Settings → AI provider**, choose **OpenAI** and select **Set/Edit** for your key, or use a local server as described below. [API usage is billed separately from ChatGPT](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform).
+
+No application server, Telegram setup or GitHub account is required to use the extension. Distribution is by ZIP. There is no planned app store release.
+
+## Privacy
+
+- Profiles, templates, applications and generated documents are stored in Chrome storage and IndexedDB. The API key is also stored locally. Keep the browser profile private.
+- AI operations send relevant résumé, profile, job or form content to your selected AI provider. Loading jobs and processing forms can update the active profile’s AI notes. Use sample data for testing.
+- PDF conversion runs locally with the bundled Pandoc and SwiftLaTeX WebAssembly runtimes.
+- Optional Telegram chat connects directly to the Telegram Bot API. Telegram receives your messages and replies, which may contain profile information. Chrome keeps the bot token and local Telegram history separately from folder exports. Keep pairing links private.
+- Optional folder sync excludes local server settings and writes the hosted OpenAI key in plain text in `free-job-apps-profile.json`. Keep that folder outside the repository and any shared location.
+
+## Applications and model choices
+
+Open the job description and choose **Load Job**. On a separate application page, choose **Apply**. The extension looks for the site's application first, then checks ordinary form controls. It leaves existing answers in place. Verify every field and attachment. LinkedIn Easy Apply can still submit after the delay described above. If **Message Recruiter** is enabled, it can send a message after confirmation.
+
+For unresolved questions, use **Show on page** or type an answer and choose **Fill**. **Ask assistant** optionally drafts answers and next steps using your profile's AI provider. Review and edit each draft before choosing **Fill**. Complete sensitive questions and custom controls on the site. The assistant cannot submit or message anyone.
+
+For a local OpenAI-compatible server, choose **Settings → AI provider → Local**. Enter its base URL (for example, `http://127.0.0.1:8081/v1`) and a separate key only if required. Use **Test and list models** to choose a model, or type its ID under **Local models**. Click **Save**. The server must support Chat Completions and structured JSON answers. Only localhost and 127.0.0.1 are supported. The model list check makes no inference request.
+
+Under **OpenAI models** or **Local models**, enter up to five Chat Completions model IDs in priority order. Choose a first model per task and save. On a timeout, rate limit, unavailable model or server failure, the remaining models are tried in order on the same provider. A local failure never switches to OpenAI. Retries can incur charges. Authentication failures, refusals and cancellation stop the request.
+
+## Optional Telegram chat
+
+1. In Chrome 120 or newer, select the Free Job Apps profile you want to use. Configure its AI provider in **Settings**. If Chrome is still using older permissions, choose **Reload extension** and reopen the panel.
+2. Send `/newbot` to [@BotFather](https://t.me/BotFather) in Telegram. Create a dedicated bot for this profile. Sharing a bot with another device or service can interrupt delivery. Existing webhooks block setup.
+3. In **Chat → Telegram**, paste the bot token and click **Connect**. Use **Open Telegram** or **Copy link** to open the private link in your own account. Tap **Start** within 10 minutes. The first account to use the link is paired.
+4. Send a private text message to your bot. You can close the side panel. Keep the computer awake, Chrome running and the extension enabled. There is no helper to install. The extension sends recent conversation and relevant job and applicant context to this profile's AI provider. Review proposed edits in **Chat → Telegram**. Chat cannot submit applications.
+
+**Pause** stops polling until you resume. Telegram keeps undelivered updates for up to 24 hours. If a reply fails, check the status in **Chat → Telegram**. **Retry** resumes queued work or renews an expired pairing link. An interruption after Telegram accepts a message but before Chrome records delivery can cause a duplicate reply.
+
+**Reset** clears this profile's local Telegram conversation, suggestions and queued replies. **Disconnect** also removes the saved token and pairing. Neither deletes messages from Telegram or the former relay. Use BotFather to revoke a leaked token.
+
+## Telegram Mini App preview
+
+Run `npm run build:miniapp` after installing dependencies. Open `packages/miniapp/offline.html` to try the sample profile, job tracker and editable documents. The pay-per-use examples run locally and cannot charge you. The separate `index.html` build supports Telegram’s Mini App interface.
+
+To transfer data, choose **Settings → Local Folder → Download profile for Telegram Mini App** in the matching extension build. This file excludes saved credentials and contains personal information in plain text. In the Mini App choose **Transfer**. See the [Mini App guide](miniapp/README.md) for export limits and how to import back into a fresh Chrome profile.
+
+## Report a bug or request a feature
+
+In the extension, select **Submit Request**. Choose the affected area and describe the steps, what happened and what you expected. Use sample data. Keep names, resumes, keys and private links out of the report.
+
+**Draft with AI** uses the selected profile’s AI provider. Hosted API charges may apply. The provider receives the report fields, extension version, Chrome major version and operating system. A proposed cause is a hypothesis for the maintainer to check. **Review without AI** works without a key.
+
+Edit the title and description before choosing **Review on GitHub**. That link includes the text in the URL, which can stay in browser history. Sign in to GitHub to submit the public issue. Closing the request dialog discards the local draft. No code changes are made on the reporting device.
+
+## Build from source
+
+Use Node.js 22 and npm. From the repository root, run
+
+```sh
+npm ci
+npm run package
+```
+
+The installable folder is `output/` and the extension ZIP is under `packages/`. To build without making a ZIP, use `npm run build`. The ZIP includes the license and corresponding source under `SOURCE/`. See [SOURCE.md](SOURCE.md) for rebuild instructions and third-party notices.
+
+## Develop and contribute
+
+For live development, build once and load the repository root as the unpacked extension. Run `npm run start` for Webpack Dev Server on port `3011`. It writes to `dist/` and can reload the extension and the active tab. Avoid testing against live applications.
+
+Run `npm test` after building. Some older form, document-state and chat tests still refer to removed modules or previous behavior. For targeted checks, run
+
+```sh
+npm run test:package
+npm run test:static-resources
+npm run test:folder-sync
+npm run test:model
+npm run test:yaml
+```
+
+Commit source and tests. Keep generated builds, personal data and credentials out of commits. Build releases from a clean checkout. If you have a clone from before the history cleanup, clone again and reapply only reviewed changes. Merging the old history would restore files that were removed for privacy.
+
+Pushing to `main` updates the code on GitHub. Publishing the static site is a separate manual action in the Deploy GitHub Pages workflow.
+
+## License
+
+[GPL-3.0-or-later](LICENSE). See [third-party notices](client/pdf/vendor/THIRD_PARTY_NOTICES.md) for the PDF runtime.

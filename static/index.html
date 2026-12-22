@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Free Job Apps is a free online job application helper for resume tailoring, cover letter drafts, application answers, and repetitive form work.">
+    <meta name="robots" content="index,follow">
+    <link rel="canonical" href="https://easyjobapps.com/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Easy Job Apps">
+    <meta property="og:title" content="Easy Job Apps | Free Online Job Application Helper">
+    <meta property="og:description" content="Use Free Job Apps from Easy Job Apps to tailor resume and cover letter drafts, answer job application questions, and stay local-first while you review every submission.">
+    <meta property="og:url" content="https://easyjobapps.com/">
+    <meta property="og:image" content="https://easyjobapps.com/rsc/template_resume_expanded.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Easy Job Apps | Free Online Job Application Helper">
+    <meta name="twitter:description" content="A local-first job application helper for resume tailoring, cover letter drafts, application answers, and supported form help.">
+    <meta name="twitter:image" content="https://easyjobapps.com/rsc/template_resume_expanded.png">
+    <title>Easy Job Apps | Free Online Job Application Helper</title>
+    <link rel="icon" type="image/x-icon" href="/freejobapps.ico">
+    <script type="application/ld+json">
+        {
+            "@context": "https://schema.org",
+            "@graph": [
+                {
+                    "@type": ["WebApplication", "SoftwareApplication"],
+                    "@id": "https://easyjobapps.com/#free-job-apps",
+                    "name": "Free Job Apps",
+                    "alternateName": "Easy Job Apps",
+                    "url": "https://easyjobapps.com/",
+                    "downloadUrl": "https://easyjobapps.com/freejobapps-chrome-extension-1.0.0.zip",
+                    "applicationCategory": "BusinessApplication",
+                    "operatingSystem": "Web browser, Chrome",
+                    "browserRequirements": "Chrome for extension side panel features; a modern browser for the web app.",
+                    "license": "https://www.gnu.org/licenses/gpl-3.0-standalone.html",
+                    "description": "Free Job Apps is a local-first job application helper from Easy Job Apps. It helps job seekers tailor resume and cover letter drafts, answer job application questions, and reduce repetitive form work while reviewing results before submitting.",
+                    "featureList": [
+                        "Store profile details, resumes, cover-letter templates, and job details locally",
+                        "Tailor resume and cover-letter drafts to a job description",
+                        "Draft answers to application questions using profile and job context",
+                        "Assist with supported application forms in the Chrome extension"
+                    ]
+                },
+                {
+                    "@type": "FAQPage",
+                    "@id": "https://easyjobapps.com/#faq",
+                    "mainEntity": [
+                        {
+                            "@type": "Question",
+                            "name": "How does Free Job Apps help with online job applications?",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": "Free Job Apps helps with online job applications by keeping profile details local, tailoring resume and cover letter drafts, drafting application answers, and assisting supported forms while you review everything before submitting."
+                            }
+                        },
+                        {
+                            "@type": "Question",
+                            "name": "Is Easy Job Apps a job application autofill tool?",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": "Free Job Apps can help with autofill-style work in supported Chrome extension contexts. It can fill known fields and draft answers on supported forms, but you should review every field and it does not claim support for every job site."
+                            }
+                        },
+                        {
+                            "@type": "Question",
+                            "name": "Can Free Job Apps tailor my resume and cover letter to a job description?",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": "Yes. You can paste or load a job description, then use your saved profile, resume, and cover-letter materials to create job-specific drafts. The drafts are meant for review and editing before you download or submit anything."
+                            }
+                        },
+                        {
+                            "@type": "Question",
+                            "name": "Does Easy Job Apps store my job applications online?",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": "No. Free Job Apps is local-first and has no application backend for profile or application records. Your browser stores the main profile and application data, and optional local-folder sync writes to a folder you choose."
+                            }
+                        },
+                        {
+                            "@type": "Question",
+                            "name": "Do I need the Chrome extension to use Easy Job Apps?",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": "You can open the Free Job Apps web app in a browser for local profile setup, job details, resume drafts, cover letter drafts, and application answer drafts. The Chrome extension adds the side panel and supported job-page form help."
+                            }
+                        },
+                        {
+                            "@type": "Question",
+                            "name": "Which job sites and application forms does Free Job Apps support?",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": "The extension includes dedicated handling for LinkedIn job pages, Greenhouse, and Ashby, plus generic support for common application fields. Support can vary by page and form."
+                            }
+                        },
+                        {
+                            "@type": "Question",
+                            "name": "Can it answer job application questions?",
+                            "acceptedAnswer": {
+                                "@type": "Answer",
+                                "text": "Free Job Apps can draft job application answers using your profile and the job description as context. Treat those answers as starting points, then edit them so the final application sounds accurate and genuinely yours."
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    </script>
+    <style>
+        :root {
+            --ink: #1d261f;
+            --muted: #56645a;
+            --line: #dce6de;
+            --paper: #fbfdfb;
+            --green: #28a745;
+            --green-dark: #1f8238;
+            --teal: #1f8ea8;
+            --gold: #f2b84b;
+            --red: #d85b5b;
+            --navy: #17231b;
+            --white: #ffffff;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            margin: 0;
+            background: var(--paper);
+            color: var(--ink);
+            font-family: Arial, Helvetica, sans-serif;
+            line-height: 1.5;
+        }
+
+        a {
+            color: inherit;
+        }
+
+        .siteHero {
+            min-height: 82vh;
+            color: var(--white);
+            background:
+                linear-gradient(90deg, rgba(23, 35, 27, 0.94) 0%, rgba(23, 35, 27, 0.82) 44%, rgba(23, 35, 27, 0.38) 100%),
+                url("/rsc/template_resume_expanded.png") center right / cover no-repeat;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .topbar {
+            width: min(1120px, calc(100% - 32px));
+            margin: 0 auto;
+            padding: 18px 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 1.05rem;
+            font-weight: 800;
+            text-decoration: none;
+        }
+
+        .brand img {
+            width: 36px;
+            height: 36px;
+        }
+
+        .navLinks {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+            font-size: 0.92rem;
+        }
+
+        .navLinks a {
+            color: rgba(255, 255, 255, 0.88);
+            text-decoration: none;
+        }
+
+        .navLinks a:hover {
+            color: var(--white);
+            text-decoration: underline;
+        }
+
+        .heroInner {
+            width: min(1120px, calc(100% - 32px));
+            margin: auto;
+            padding: 42px 0 74px;
+        }
+
+        .eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            width: fit-content;
+            color: #dff5e6;
+            background: rgba(40, 167, 69, 0.18);
+            border: 1px solid rgba(223, 245, 230, 0.36);
+            border-radius: 999px;
+            padding: 6px 10px;
+            font-size: 0.85rem;
+            font-weight: 700;
+        }
+
+        .siteHero h1 {
+            max-width: 700px;
+            margin: 18px 0 10px;
+            font-size: clamp(3rem, 7vw, 5.8rem);
+            line-height: 0.95;
+            letter-spacing: 0;
+        }
+
+        .lede {
+            max-width: 690px;
+            margin: 0;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: clamp(1.08rem, 2.2vw, 1.45rem);
+        }
+
+        .heroActions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 28px;
+        }
+
+        .button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 46px;
+            padding: 12px 18px;
+            border: 1px solid rgba(255, 255, 255, 0.32);
+            border-radius: 8px;
+            font-weight: 800;
+            text-decoration: none;
+        }
+
+        .buttonPrimary {
+            background: var(--green);
+            border-color: var(--green);
+            color: var(--white);
+        }
+
+        .buttonPrimary:hover {
+            background: var(--green-dark);
+        }
+
+        .buttonSecondary {
+            background: rgba(255, 255, 255, 0.12);
+            color: var(--white);
+        }
+
+        .buttonSecondary:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .heroWorkflow {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 30px;
+            max-width: 760px;
+        }
+
+        .heroWorkflow span {
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            border-radius: 8px;
+            color: rgba(255, 255, 255, 0.9);
+            padding: 8px 10px;
+            font-size: 0.92rem;
+            font-weight: 700;
+        }
+
+        main {
+            background: var(--paper);
+        }
+
+        .section {
+            width: min(1120px, calc(100% - 32px));
+            margin: 0 auto;
+            padding: 68px 0;
+        }
+
+        .sectionIntro {
+            max-width: 760px;
+        }
+
+        .sectionIntro h2 {
+            margin: 0 0 10px;
+            font-size: clamp(2rem, 4vw, 3.1rem);
+            line-height: 1.05;
+            letter-spacing: 0;
+        }
+
+        .sectionIntro p {
+            margin: 0;
+            color: var(--muted);
+            font-size: 1.08rem;
+        }
+
+        .workflowGrid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
+            gap: 34px;
+            align-items: center;
+            margin-top: 34px;
+        }
+
+        .steps {
+            display: grid;
+            gap: 12px;
+        }
+
+        .step {
+            display: grid;
+            grid-template-columns: 42px minmax(0, 1fr);
+            gap: 14px;
+            align-items: start;
+            border-left: 5px solid var(--green);
+            background: var(--white);
+            border-radius: 8px;
+            padding: 16px;
+            box-shadow: 0 10px 24px rgba(29, 38, 31, 0.08);
+        }
+
+        .step:nth-child(2) {
+            border-left-color: var(--teal);
+        }
+
+        .step:nth-child(3) {
+            border-left-color: var(--gold);
+        }
+
+        .stepNumber {
+            width: 42px;
+            height: 42px;
+            display: inline-grid;
+            place-items: center;
+            border-radius: 8px;
+            background: #edf7f0;
+            color: var(--green-dark);
+            font-weight: 900;
+        }
+
+        .step h3 {
+            margin: 0 0 4px;
+            font-size: 1.1rem;
+        }
+
+        .step p {
+            margin: 0;
+            color: var(--muted);
+        }
+
+        .productMock {
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--white);
+            box-shadow: 0 18px 42px rgba(29, 38, 31, 0.12);
+            overflow: hidden;
+        }
+
+        .mockBar {
+            display: flex;
+            gap: 6px;
+            padding: 12px;
+            border-bottom: 1px solid var(--line);
+            background: #eff4f0;
+        }
+
+        .mockBar span {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: var(--red);
+        }
+
+        .mockBar span:nth-child(2) {
+            background: var(--gold);
+        }
+
+        .mockBar span:nth-child(3) {
+            background: var(--green);
+        }
+
+        .mockBody {
+            display: grid;
+            grid-template-columns: 1fr 170px;
+            min-height: 330px;
+        }
+
+        .mockPage {
+            padding: 18px;
+            background: #fbfbf8;
+        }
+
+        .mockPage img {
+            width: 52px;
+            height: 52px;
+        }
+
+        .mockLines {
+            display: grid;
+            gap: 8px;
+            margin-top: 18px;
+        }
+
+        .mockLines span {
+            display: block;
+            height: 10px;
+            border-radius: 999px;
+            background: #d7dfd8;
+        }
+
+        .mockLines span:nth-child(1) {
+            width: 85%;
+        }
+
+        .mockLines span:nth-child(2) {
+            width: 68%;
+        }
+
+        .mockLines span:nth-child(3) {
+            width: 74%;
+        }
+
+        .mockForm {
+            margin-top: 24px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--white);
+            padding: 14px;
+        }
+
+        .mockField {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            border-bottom: 1px solid #edf1ee;
+            padding: 9px 0;
+            color: var(--muted);
+            font-size: 0.9rem;
+        }
+
+        .mockField:last-child {
+            border-bottom: 0;
+        }
+
+        .mockFill {
+            width: 48px;
+            height: 8px;
+            border-radius: 999px;
+            background: var(--teal);
+        }
+
+        .mockPanel {
+            border-left: 1px solid var(--line);
+            background: #f4faf6;
+            padding: 14px;
+        }
+
+        .mockPanelHeader {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 900;
+            margin-bottom: 14px;
+        }
+
+        .mockPanelHeader img {
+            width: 26px;
+            height: 26px;
+        }
+
+        .mockButton {
+            display: block;
+            width: 100%;
+            margin: 8px 0;
+            border-radius: 8px;
+            background: var(--green);
+            color: var(--white);
+            text-align: center;
+            padding: 10px;
+            font-weight: 900;
+        }
+
+        .mockButton.alt {
+            background: var(--teal);
+        }
+
+        .mockNote {
+            margin-top: 14px;
+            color: var(--muted);
+            font-size: 0.86rem;
+        }
+
+        .band {
+            background: #eef6f0;
+            border-top: 1px solid var(--line);
+            border-bottom: 1px solid var(--line);
+        }
+
+        .capabilities {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px;
+            margin-top: 28px;
+        }
+
+        .capability {
+            background: var(--white);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 18px;
+        }
+
+        .capability img {
+            width: 42px;
+            height: 42px;
+            margin-bottom: 12px;
+        }
+
+        .capability h3 {
+            margin: 0 0 8px;
+        }
+
+        .capability p {
+            margin: 0;
+            color: var(--muted);
+        }
+
+        .supported {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .supported span {
+            border: 1px solid var(--line);
+            background: var(--white);
+            border-radius: 999px;
+            padding: 7px 11px;
+            color: var(--muted);
+            font-weight: 700;
+            font-size: 0.9rem;
+        }
+
+        .privacyGrid,
+        .faqGrid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 14px;
+            margin-top: 28px;
+        }
+
+        .privacyItem,
+        .faqItem {
+            background: var(--white);
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 18px;
+        }
+
+        .privacyItem h3,
+        .faqItem h3 {
+            margin: 0 0 8px;
+            font-size: 1.08rem;
+        }
+
+        .privacyItem p,
+        .faqItem p {
+            margin: 0;
+            color: var(--muted);
+        }
+
+        .faqItem:first-child {
+            grid-column: 1 / -1;
+        }
+
+        .finalCta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+            background: var(--navy);
+            color: var(--white);
+            border-radius: 8px;
+            padding: 28px;
+        }
+
+        .finalCta h2 {
+            margin: 0 0 6px;
+        }
+
+        .finalCta p {
+            margin: 0;
+            color: rgba(255, 255, 255, 0.78);
+        }
+
+        footer {
+            border-top: 1px solid var(--line);
+            color: var(--muted);
+            padding: 24px 16px;
+            text-align: center;
+            font-size: 0.9rem;
+        }
+
+        button {
+            font: inherit;
+        }
+
+        .navButton {
+            border: 0;
+            padding: 0;
+            color: rgba(255, 255, 255, 0.88);
+            background: transparent;
+            cursor: pointer;
+            font-weight: inherit;
+        }
+
+        .navButton:hover {
+            color: var(--white);
+            text-decoration: underline;
+        }
+
+        .finalActions {
+            flex: 0 0 auto;
+            margin-top: 0;
+        }
+
+        .downloadDialog {
+            width: min(700px, calc(100% - 28px));
+            max-height: min(86vh, 760px);
+            margin: auto;
+            padding: 0;
+            overflow-y: auto;
+            border: 1px solid var(--line);
+            border-radius: 10px;
+            color: var(--ink);
+            background: var(--white);
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.34);
+        }
+
+        .downloadDialog::backdrop {
+            background: rgba(12, 20, 15, 0.76);
+        }
+
+        .dialogInner {
+            position: relative;
+            padding: 28px;
+        }
+
+        .dialogClose {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            width: 36px;
+            height: 36px;
+            border: 0;
+            border-radius: 8px;
+            color: var(--white);
+            background: #647169;
+            cursor: pointer;
+            font-size: 1.35rem;
+        }
+
+        .downloadDialog h2 {
+            margin: 0 48px 8px 0;
+            font-size: clamp(1.75rem, 4vw, 2.4rem);
+        }
+
+        .downloadDialog h3 {
+            margin: 22px 0 8px;
+        }
+
+        .downloadDialog p,
+        .downloadDialog li {
+            color: var(--muted);
+        }
+
+        .downloadDialog ol {
+            padding-left: 1.4rem;
+        }
+
+        .downloadDialog li {
+            margin: 8px 0;
+        }
+
+        .licenseNotice,
+        .storeNotice {
+            margin-top: 18px;
+            padding: 12px 14px;
+            border-left: 5px solid var(--green);
+            background: #f4faf6;
+        }
+
+        .storeNotice {
+            border-left-color: var(--teal);
+            background: #f2f9fb;
+        }
+
+        .referenceLinks {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+            margin-top: 16px;
+        }
+
+        .referenceLinks a {
+            padding: 9px 10px;
+            border: 1px solid var(--line);
+            border-radius: 7px;
+            color: var(--green-dark);
+            background: var(--paper);
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        .referenceLinks a:hover {
+            text-decoration: underline;
+        }
+
+        @media (max-width: 820px) {
+            .siteHero {
+                min-height: 88vh;
+                background:
+                    linear-gradient(180deg, rgba(23, 35, 27, 0.96) 0%, rgba(23, 35, 27, 0.78) 72%, rgba(23, 35, 27, 0.54) 100%),
+                    url("/rsc/template_resume_expanded.png") center bottom / cover no-repeat;
+            }
+
+            .topbar {
+                align-items: flex-start;
+                flex-direction: column;
+            }
+
+            .navLinks {
+                flex-wrap: wrap;
+                gap: 12px;
+            }
+
+            .workflowGrid,
+            .capabilities,
+            .privacyGrid,
+            .faqGrid {
+                grid-template-columns: 1fr;
+            }
+
+            .faqItem:first-child {
+                grid-column: auto;
+            }
+
+            .mockBody {
+                grid-template-columns: 1fr;
+            }
+
+            .mockPanel {
+                border-left: 0;
+                border-top: 1px solid var(--line);
+            }
+
+            .finalCta {
+                align-items: stretch;
+                flex-direction: column;
+            }
+
+            .referenceLinks {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .siteHero {
+                min-height: 92vh;
+            }
+
+            .topbar,
+            .heroInner,
+            .section {
+                width: min(100% - 22px, 1120px);
+            }
+
+            .heroInner {
+                padding-bottom: 46px;
+            }
+
+            .button,
+            .heroActions {
+                width: 100%;
+            }
+
+            .step {
+                grid-template-columns: 1fr;
+            }
+
+            .finalCta {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="siteHero">
+        <nav class="topbar" aria-label="Primary navigation">
+            <a class="brand" href="/">
+                <img src="/rsc/image.png" alt="">
+                <span>Easy Job Apps</span>
+            </a>
+            <div class="navLinks">
+                <a href="/popup.html">Open App</a>
+                <a href="#workflow">How It Helps</a>
+                <a href="#faq">FAQ</a>
+                <button class="navButton" type="button" data-download-open>Download Extension</button>
+            </div>
+        </nav>
+
+        <div class="heroInner">
+            <span class="eyebrow">Free online job application helper</span>
+            <h1>Easy Job Apps</h1>
+            <p class="lede">
+                Easy Job Apps is the home of Free Job Apps, a local-first AI job application assistant for resume
+                tailoring, cover letter drafts, application question answers, and repetitive form work you review
+                before submitting.
+            </p>
+            <div class="heroActions">
+                <a class="button buttonPrimary" href="/popup.html">Open Free Job Apps</a>
+                <button class="button buttonSecondary" type="button" data-download-open>Download Extension</button>
+                <a class="button buttonSecondary" href="#workflow">See How It Helps</a>
+            </div>
+            <div class="heroWorkflow" aria-label="Workflow summary">
+                <span>Job application helper</span>
+                <span>Resume tailoring tool</span>
+                <span>Cover letter draft helper</span>
+                <span>Application autofill assist</span>
+                <span>Review before submitting</span>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <section class="section" id="workflow">
+            <div class="sectionIntro">
+                <h2>A free job application helper for resumes, cover letters, and forms.</h2>
+                <p>
+                    Keep your profile, resume, cover-letter templates, application history, and job details in one
+                    local workspace. Open Free Job Apps in your browser to prepare drafts, or install the Chrome
+                    extension for on-page job application autofill help on supported job sites.
+                </p>
+            </div>
+
+            <div class="workflowGrid">
+                <div class="steps">
+                    <article class="step">
+                        <span class="stepNumber">1</span>
+                        <div>
+                            <h3>Build your local job profile</h3>
+                            <p>Save your resume, bio, cover-letter starting points, and preferences on your device so each application has a useful foundation.</p>
+                        </div>
+                    </article>
+                    <article class="step">
+                        <span class="stepNumber">2</span>
+                        <div>
+                            <h3>Tailor resumes and cover letters</h3>
+                            <p>Paste or load a job description, then create resume and cover-letter drafts that reflect the role and your saved materials.</p>
+                        </div>
+                    </article>
+                    <article class="step">
+                        <span class="stepNumber">3</span>
+                        <div>
+                            <h3>Use job application autofill help</h3>
+                            <p>On supported forms, get suggested answers, fill known fields, and prepare generated PDFs while you review the results.</p>
+                        </div>
+                    </article>
+                </div>
+
+                <div class="productMock" aria-label="Browser page with Free Job Apps side panel">
+                    <div class="mockBar" aria-hidden="true">
+                        <span></span><span></span><span></span>
+                    </div>
+                    <div class="mockBody">
+                        <div class="mockPage">
+                            <img src="/rsc/image.png" alt="">
+                            <div class="mockLines" aria-hidden="true">
+                                <span></span>
+                                <span></span>
+                                <span></span>
+                            </div>
+                            <div class="mockForm">
+                                <div class="mockField">Name <span class="mockFill"></span></div>
+                                <div class="mockField">Resume <span class="mockFill"></span></div>
+                                <div class="mockField">Question <span class="mockFill"></span></div>
+                            </div>
+                        </div>
+                        <aside class="mockPanel">
+                            <div class="mockPanelHeader">
+                                <img src="/rsc/icon48.png" alt="">
+                                <span>Side Panel</span>
+                            </div>
+                            <span class="mockButton">Load Job</span>
+                            <span class="mockButton alt">Apply</span>
+                            <p class="mockNote">You stay in control of what gets used and submitted.</p>
+                        </aside>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="band">
+            <div class="section">
+                <div class="sectionIntro">
+                    <h2>Job application tools for the repetitive parts of applying.</h2>
+                    <p>
+                        Whether you think of it as a job application helper, resume tailoring tool, cover letter draft
+                        assistant, or application autofill helper, Free Job Apps focuses on the repeatable work around
+                        each application. It assists your workflow without promising interviews, offers, or support for
+                        every job site.
+                    </p>
+                </div>
+
+                <div class="capabilities">
+                    <article class="capability">
+                        <img src="/rsc/image.png" alt="">
+                        <h3>Job application autofill helper</h3>
+                        <p>Keep common profile details and documents ready so familiar application fields are easier to complete on supported forms.</p>
+                    </article>
+                    <article class="capability">
+                        <img src="/rsc/template_resume_compressed.png" alt="">
+                        <h3>Resume and cover letter tailoring</h3>
+                        <p>Create resume and cover-letter drafts for a specific role, then edit them before downloading or using them.</p>
+                    </article>
+                    <article class="capability">
+                        <img src="/rsc/icon128.png" alt="">
+                        <h3>Application question answer drafts</h3>
+                        <p>Draft responses to application questions using your profile and the job description as context.</p>
+                    </article>
+                </div>
+
+                <div class="supported" aria-label="Supported application contexts">
+                    <span>LinkedIn job pages</span>
+                    <span>Greenhouse</span>
+                    <span>Ashby</span>
+                    <span>Common form fields</span>
+                    <span>Review before submit</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" id="local-first">
+            <div class="sectionIntro">
+                <h2>Local-first job application help, with no app backend.</h2>
+                <p>
+                    Free Job Apps stores your main profile and application records in your browser. The Easy Job Apps
+                    website does not run an application server for profiles, application history, credits, or payments.
+                    When you use AI, the extension sends the information needed for the task to the provider you chose for that profile.
+                    PDF generation stays in your browser and uses compiler files packaged with Free Job Apps.
+                </p>
+            </div>
+
+            <div class="privacyGrid">
+                <article class="privacyItem">
+                    <h3>Your job search workspace stays local</h3>
+                    <p>Profile details, saved resumes, cover-letter templates, job details, and application records are kept in browser storage by default.</p>
+                </article>
+                <article class="privacyItem">
+                    <h3>You decide when outside services run</h3>
+                    <p>Choose OpenAI or your own compatible local server for AI drafting. If you connect a Telegram bot, messages pass through Telegram. PDF generation runs in your browser.</p>
+                </article>
+            </div>
+        </section>
+
+        <section class="band" id="faq">
+            <div class="section">
+                <div class="sectionIntro">
+                    <h2>FAQ about Free Job Apps and online job applications.</h2>
+                    <p>
+                        Straight answers for job seekers comparing free online job application helpers, resume tailoring
+                        tools, cover letter draft helpers, and job application autofill options.
+                    </p>
+                </div>
+
+                <div class="faqGrid">
+                    <article class="faqItem">
+                        <h3>How does Free Job Apps help with online job applications?</h3>
+                        <p>Free Job Apps helps with online job applications by keeping profile details local, tailoring resume and cover letter drafts, drafting application answers, and assisting supported forms while you review everything before submitting.</p>
+                    </article>
+                    <article class="faqItem">
+                        <h3>Is Easy Job Apps a job application autofill tool?</h3>
+                        <p>Free Job Apps can help with autofill-style work in supported Chrome extension contexts. It can fill known fields and draft answers on supported forms, but you should review every field and it does not claim support for every job site.</p>
+                    </article>
+                    <article class="faqItem">
+                        <h3>Can Free Job Apps tailor my resume and cover letter to a job description?</h3>
+                        <p>Yes. You can paste or load a job description, then use your saved profile, resume, and cover-letter materials to create job-specific drafts. The drafts are meant for review and editing before you download or submit anything.</p>
+                    </article>
+                    <article class="faqItem">
+                        <h3>Does Easy Job Apps store my job applications online?</h3>
+                        <p>No. Free Job Apps is local-first and has no application backend for profile or application records. Your browser stores the main profile and application data, and optional local-folder sync writes to a folder you choose.</p>
+                    </article>
+                    <article class="faqItem">
+                        <h3>Do I need the Chrome extension to use Easy Job Apps?</h3>
+                        <p>You can open the Free Job Apps web app in a browser for local profile setup, job details, resume drafts, cover letter drafts, and application answer drafts. The Chrome extension adds the side panel and supported job-page form help.</p>
+                    </article>
+                    <article class="faqItem">
+                        <h3>Which job sites and application forms does Free Job Apps support?</h3>
+                        <p>The extension includes dedicated handling for LinkedIn job pages, Greenhouse, and Ashby, plus generic support for common application fields. Support can vary by page and form.</p>
+                    </article>
+                    <article class="faqItem">
+                        <h3>Can it answer job application questions?</h3>
+                        <p>Free Job Apps can draft job application answers using your profile and the job description as context. Treat those answers as starting points, then edit them so the final application sounds accurate and genuinely yours.</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <section class="section">
+            <div class="finalCta">
+                <div>
+                    <h2>Ready to make the next job application easier?</h2>
+                    <p>Open Free Job Apps, add your materials, and keep final review in your hands.</p>
+                </div>
+                <div class="heroActions finalActions">
+                    <a class="button buttonPrimary" href="/popup.html">Open Free Job Apps</a>
+                    <button class="button buttonSecondary" type="button" data-download-open>Download Extension</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        Easy Job Apps &copy; 2026 &middot; Free Job Apps is GPL-3.0-or-later software
+    </footer>
+
+    <dialog class="downloadDialog" id="download-extension" aria-labelledby="download-title">
+        <div class="dialogInner">
+            <button class="dialogClose" type="button" data-download-close aria-label="Close download instructions">&times;</button>
+            <h2 id="download-title">Download Free Job Apps</h2>
+            <p>Install the extension locally in Chrome. Official distribution is the direct ZIP; no app-store account is required.</p>
+            <a class="button buttonPrimary" href="/freejobapps-chrome-extension-1.0.0.zip?v=1.0.0-preview-20261222" download>Download extension ZIP</a>
+
+            <h3>Install and pin it</h3>
+            <ol>
+                <li>Download the ZIP and extract it to a folder you plan to keep.</li>
+                <li>Open <a href="chrome://extensions">chrome://extensions</a>. If Chrome blocks that link, paste it into the address bar.</li>
+                <li>Turn on <strong>Developer mode</strong>.</li>
+                <li>Select <strong>Load unpacked</strong> and choose the extracted folder.</li>
+                <li>Open Chrome's puzzle-piece toolbar menu and pin <strong>Free Job Apps</strong>.</li>
+            </ol>
+
+            <div class="licenseNotice">
+                <strong>Free and copyleft.</strong> Free Job Apps is GPL-3.0-or-later software. You may use, study,
+                and modify it privately. If you redistribute it, keep applicable attribution and copyright notices,
+                provide corresponding source, and use the same license. The ZIP includes its source. It comes with
+                no warranty to the extent permitted by law.
+            </div>
+
+            <div class="storeNotice">
+                <strong>No app-store release is planned.</strong> Plans for Chrome Web Store, Apple App Store, and
+                other app-store listings or submissions are officially retired. Direct ZIP distribution is the
+                supported path. We do not support Google's direction for browser extensions or the Android ecosystem;
+                that is a project position, and the links below provide independent reporting and commentary.
+            </div>
+
+            <div class="referenceLinks" aria-label="Related policies and commentary">
+                <a href="https://arstechnica.com/gadgets/2026/03/with-developer-verification-googles-apple-envy-threatens-to-dismantle-androids-open-legacy/" target="_blank" rel="noopener noreferrer">Ars Technica on Android developer verification</a>
+                <a href="https://www.eff.org/deeplinks/2021/12/chrome-users-beware-manifest-v3-deceitful-and-threatening" target="_blank" rel="noopener noreferrer">EFF's Manifest V3 critique</a>
+            </div>
+        </div>
+    </dialog>
+
+    <script>
+        const downloadDialog = document.getElementById('download-extension');
+        document.querySelectorAll('[data-download-open]').forEach((button) => {
+            button.addEventListener('click', () => downloadDialog.showModal());
+        });
+        document.querySelector('[data-download-close]').addEventListener('click', () => downloadDialog.close());
+        downloadDialog.addEventListener('click', (event) => {
+            if (event.target === downloadDialog) downloadDialog.close();
+        });
+    </script>
+</body>
+</html>

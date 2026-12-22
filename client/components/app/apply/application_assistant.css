@@ -1,0 +1,44 @@
+#autoload:disabled, #freejobapps:disabled, .applicationAdvice button:disabled {
+  opacity: .6;
+  cursor: default;
+}
+.applicationReview {
+  padding: 12px;
+  margin: 10px 0 0;
+  color: #203946;
+  background: white;
+  border: 1px solid #c3d2d9;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.applicationReview p, .applicationReview label, .applicationReview button {
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: pre-line;
+}
+.applicationReview p { margin: 5px 0; }
+.applicationReview h3 { font-size: 15px; margin: 12px 0 6px; }
+.applicationReview article { border-top: 1px solid #d5dfe4; margin-top: 10px; padding-top: 10px; }
+.applicationReview label { display: block; font-weight: 600; }
+.applicationReview textarea, .applicationReview select {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 4px 0;
+  display: block;
+  border: 1px solid #9aafb9;
+  border-radius: 4px;
+  font-size: 14px;
+  padding: 7px;
+}
+.applicationReview textarea { height: 62px; resize: vertical; }
+.applicationReview button {
+  margin: 4px 6px 0 0;
+  background: white;
+  border: 1px solid #94aab5;
+  color: #25455a;
+  border-radius: 5px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.applicationReview .applicationAdvice__primary { background: #187739; color: white; border-color: #187739; }
+.applicationReview [role="alert"] { color: #922d21; }

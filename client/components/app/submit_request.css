@@ -1,0 +1,75 @@
+.requestBar, .requestDialog header, .requestActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.requestBar {
+  width: 100%;
+  padding-right: 12px !important;
+  box-sizing: border-box;
+}
+.requestTrigger, .requestDialog button, .requestDialog a {
+  padding: 7px 10px;
+  border: 1px solid #b9c9cf;
+  border-radius: 5px;
+  background: white;
+  color: #204453;
+  font-size: 13px;
+  line-height: 1.25;
+  font-weight: 600;
+  cursor: pointer;
+}
+.requestTrigger:hover, .requestDialog button:hover { background: #eff6f8; }
+.requestDialog {
+  color: #172d36;
+  font-weight: normal;
+  width: min(94vw, 470px);
+  max-height: 92vh;
+  box-sizing: border-box;
+  padding: 18px;
+  border: 1px solid #cfdbdf;
+  border-radius: 12px;
+  box-shadow: 0 10px 44px #10293630;
+  overflow-y: auto;
+}
+.requestDialog::backdrop { background: #10293666; }
+.requestDialog h2 { margin: 0; font-size: 20px; }
+.requestDialog label, .requestDialog p {
+  display: block;
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.requestDialog label { font-weight: 600; }
+.requestDialog input, .requestDialog textarea, .requestDialog select {
+  width: 100%;
+  box-sizing: border-box;
+  font-size: 14px;
+  line-height: 1.4;
+  padding: 7px;
+  margin-top: 5px;
+  color: #132832;
+  border: 1px solid #91a8b2;
+  background: white;
+  border-radius: 5px;
+}
+.requestFields {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+.requestDialog textarea { height: clamp(105px, 20vh, 180px); resize: vertical; }
+.requestDialog #requestBody { height: clamp(150px, 39vh, 410px); }
+.requestDialog .requestEnvironment { color: #46606b; margin-top: 4px; }
+.requestDialog [role="alert"] { color: #992e22; }
+.requestActions { margin-top: 16px; }
+.requestDialog .requestPrimary {
+  background: #187739;
+  color: white;
+  text-decoration: none;
+  border-color: transparent;
+}
+.requestDialog .requestPrimary:hover { background: #105d2b; }
+.requestDialog button:disabled { opacity: .55; cursor: default; }

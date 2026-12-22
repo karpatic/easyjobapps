@@ -1,0 +1,99 @@
+window.delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+window.devSettings = { message: true, submit: true, submitDelay: true }
+
+// Keep the message channel open until a slow page or model finishes.
+let applying = false
+chrome.runtime.onMessage.addListener((request, sender, respond) => {
+  const action = request?.toContentAction
+  if (!action || sender.id !== chrome.runtime.id) return
+  handlePageAction(action, request.data || {}).then(respond).catch(() => {
+    respond({ error: 'page', message: 'Check the current application page. Refresh it if the form has changed.' })
+  })
+  return true
+})
+
+const getChromeStorage = async key => (await chrome.storage.local.get(key))[key]
+
+async function handlePageAction(action, data) {
+  if (action === 'getPost') return getPost(data)
+  if (action === 'postDataUpdated') {
+    window.postData = data.postData
+    return { updated: 'postData' }
+  }
+  if (action === 'reviewField') return window.applicationForm.reviewField(data)
+  if (action === 'applyAssumptionCorrection') return window.applyAssumptionCorrection?.({ data })
+  if (action === 'askQuestion') return window.askQuestion?.({ data })
+  if (action !== 'apply') return { error: 'Unknown page action.' }
+  if (applying) return { message: 'An application is already in progress.' }
+  applying = true
+  try {
+    const profile = data.userData || await getChromeStorage('userData')
+    if (!profile) return { message: 'Open your profile in Free Job Apps first.' }
+    const user = FreeJobModels.pageProfile(profile)
+    const profileId = data.profileId || user.profileId
+    if (profileId !== user.profileId || profileId !== await getChromeStorage('freeJobAppsActiveProfileId')) {
+      return { type: 'staleProfile', message: 'Check the active profile before applying.' }
+    }
+    const postData = data.postData ?? await getChromeStorage('postData')
+    const hasKey = data.hasKey ?? FreeJobModels.connection(profile).ready
+    const source = { userData: user, postData, profileId, profileSession: data.profileSession, url: location.href, hasKey }
+    window.userData = user
+    window.editorData = user.editorData || {}
+    window.postData = postData
+    window.jobPost = postData?.text ? { text: postData.text } : window.jobPage.posting() || {}
+    const settings = user.applySettings?.[0]?.text
+    window.applySettings = typeof settings === 'string' ? JSON.parse(settings || '{}') : settings || {}
+    if (jobPage.blocked()) return { stage: 'blocked', message: jobPage.missing() }
+    const linkedin = jobPage.site === 'LinkedIn' && location.pathname.startsWith('/jobs/')
+    if (linkedin && hasKey && !document.querySelector(jobPage.application)) {
+      const result = await linkedInAutoApply(source).catch(() => null)
+      if (result) return { ...result, profileId, profileSession: source.profileSession }
+      if (source.submitted) return { message: 'Check the application status on LinkedIn before retrying.' }
+    }
+    const result = await window.applicationForm.apply(source, linkedin)
+    return { ...result, profileId, profileSession: source.profileSession }
+  } finally {
+    applying = false
+    window.toggleStatusNotification(false)
+  }
+}
+
+async function callChatGPT(post, type = FreeJobModels.defaultModel, max_tokens = 4096, tools = false, chat = false, task = 'forms') {
+  const user = window.userData
+  const ai = FreeJobModels.connection(user)
+  return FreeJobModels.run(user, task, type, async (model, hasFallback) => {
+    const data = FreeJobModels.payload(model, post, max_tokens, tools, chat, ai.local)
+    const response = await chrome.runtime.sendMessage({
+      toSwAction: 'fetchData', url: ai.base + '/chat/completions',
+      profileId: user.profileId, hasFallback,
+      options: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) },
+    }).catch(() => null)
+    if (!response || response.networkError) return null
+    if (!response.ok) return FreeJobModels.retryable(response.status, response.content?.error) ? null : false
+    const message = response.content?.choices?.[0]?.message
+    if (!message || message.refusal) return false
+    return (tools ? message.tool_calls?.[0] : message.content) || false
+  })
+}
+
+if (jobPage.site && (jobPage.site !== 'LinkedIn' || location.pathname.startsWith('/jobs/'))) {
+  const open = document.createElement('button')
+  open.id = 'freejobapps-button'
+  open.type = 'button'
+  open.textContent = 'Free Job Apps'
+  open.style.cssText = 'position:fixed;bottom:10px;left:10px;z-index:9999;padding:10px;background:#187739;color:white;border:0;border-radius:4px;cursor:pointer'
+  open.onclick = () => chrome.runtime.sendMessage({ toSwAction: 'openSidepanel' })
+  document.body.appendChild(open)
+}
+
+let notice
+function toggleStatusNotification(show, text) {
+  notice?.remove()
+  if (!show) return
+  notice = document.createElement('div')
+  notice.id = 'status-toast-outer'
+  notice.setAttribute('role', 'status')
+  notice.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;padding:14px;background:#942b18;color:white;border-radius:6px;pointer-events:none'
+  notice.textContent = text
+  document.body.appendChild(notice)
+}
