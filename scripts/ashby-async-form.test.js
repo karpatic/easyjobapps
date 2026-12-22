@@ -1,420 +1,177 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import vm from 'node:vm'
+import { Control, page } from './application-fixture.js'
 
-const read = (file) => readFileSync(file, 'utf8')
+const url = 'https://jobs.ashbyhq.com/sample/opening'
+const authorization = 'Are you legally authorized to work in the United States?'
+const sponsorship = 'Will you require visa sponsorship now or in the future?'
 
-function textElement(innerText, { className = '', attributes = {} } = {}) {
-  return {
-    innerText,
-    textContent: innerText,
-    className,
-    getAttribute(attribute) {
-      if (attribute === 'class') return className || null
-      return Object.prototype.hasOwnProperty.call(attributes, attribute) ? attributes[attribute] : null
-    },
-    hasAttribute(attribute) {
-      if (attribute === 'class') return Boolean(className)
-      return Object.prototype.hasOwnProperty.call(attributes, attribute)
-    },
+function ashby(fields, { legacy = false, render = true } = {}) {
+  const fixture = page(fields, { url })
+  const { context, document, form, location } = fixture
+  const clicks = []
+  let ticks = 0
+  const tab = {
+    tagName: 'A', href: url + '/application',
+    click() { clicks.push('application'); location.href = this.href },
   }
+  const overview = { click() { clicks.push('overview') } }
+  const selector = legacy ? '.application--container' : '.ashby-application-form-container'
+  const mounted = () => ticks >= 1 && location.href === tab.href
+  document.querySelector = query => {
+    if (query === '#overview' || query === '#job-overview') return overview
+    if (query === '#job-application-form') return tab
+    return mounted() && query.split(',').includes(selector) ? form : null
+  }
+  document.querySelectorAll = query => !legacy && mounted() && query.split(',').includes('form') ? [form] : []
+  document.body = { ...form, id: 'body', querySelectorAll: () => [] }
+  form.className = selector.slice(1)
+  if (legacy) {
+    form.tagName = 'DIV'
+    form.id = ''
+    for (const field of fields) field.form = null
+  }
+  form.querySelectorAll = query => {
+    if (!render || ticks < 2) return []
+    if (query === 'input[type="radio"]:checked') return fields.filter(el => el.type === 'radio' && el.checked)
+    return query.split(',').includes('input') ? fields : []
+  }
+  // The wrapper mounts before the actual controls. No timeouts or external tabs.
+  context.delay = async () => { ticks++ }
+  return { ...fixture, clicks, tab }
 }
 
-function ashbyField({ id, name, label, description = null, instructions = null }) {
-  const input = { id, name, type: 'text', innerText: '' }
-
-  return {
-    querySelector(selector) {
-      if (selector === 'input, textarea, select') return input
-      if (selector === 'label') return textElement(label)
-      if (selector === '._description_hkyf8_49') return description ? textElement(description) : null
-      if (selector === '._instructions_6k3nb_34') return instructions ? textElement(instructions) : null
-      return null
-    },
-    querySelectorAll() {
-      return []
-    },
-  }
+for (const [name, legacy] of [['current', false], ['legacy', true]]) {
+  test('Ashby waits for the ' + name + ' form and delayed fields, leaving both authorization choices manual', async () => {
+    const text = Array.from({ length: 9 }, (_, i) => new Control(i ? 'Question ' + (i + 1) : 'Full Name *'))
+    const legend = { textContent: authorization + ' *' }
+    const group = {
+      getAttribute: () => null,
+      querySelector: selector => selector.split(',').includes('legend') ? legend : null,
+    }
+    const radios = ['Yes', 'No'].map(answer => {
+      const el = new Control('authorized', answer.toLowerCase(), 'radio')
+      el.id = 'authorized-' + el.value
+      el.checked = false
+      el.getAttribute = attr => attr === 'aria-label' ? answer : null
+      el.closest = selector => selector.split(',').includes('fieldset') ? group : null
+      return el
+    })
+    const { apply, clicks, calls, location } = ashby([...text, ...radios], { legacy })
+    const result = await apply()
+    assert.deepEqual(clicks, ['application'])
+    assert.equal(location.href, url + '/application')
+    assert.equal(result.stage, 'review')
+    assert.equal(result.review.site, 'Ashby')
+    const fields = result.review.fields
+    assert.equal(fields.length, 11)
+    assert.deepEqual({ ...fields[0], options: [...fields[0].options] }, {
+      id: 'review_1', label: 'Full Name *', kind: 'text', required: true, editable: true, options: [],
+    })
+    assert.deepEqual(Array.from(fields.slice(0, 9), field => field.label), text.map(el => el.name))
+    assert.deepEqual(Array.from(fields.slice(-2), field => field.label), ['Yes', 'No'].map(s => authorization + ' * / ' + s))
+    assert.ok(fields.slice(-2).every(field => field.kind === 'radio' && !field.editable && field.required))
+    assert.equal(calls.length, 1)
+    assert.doesNotMatch(calls[0].options.body, /authorized/i)
+    assert.ok(radios.every(el => !el.checked && !el.events.length))
+  })
 }
 
-function ashbyTextareaField({ id, name, label, required = false }) {
-  const textarea = {
-    id,
-    name,
-    type: 'textarea',
-    tagName: 'TEXTAREA',
-    innerText: '',
-    textContent: '',
-    required,
-    getAttribute(attribute) {
-      if (attribute === 'required') return required ? '' : null
-      return null
-    },
-    hasAttribute(attribute) {
-      return attribute === 'required' && required
-    },
-  }
-
-  return {
-    querySelector(selector) {
-      if (selector === 'input, textarea, select') return textarea
-      if (selector === 'label' || selector === 'label.ashby-application-form-question-title') return textElement(label)
-      if (selector === '._description_hkyf8_49') return null
-      if (selector === '._instructions_6k3nb_34') return null
-      return null
-    },
-    querySelectorAll() {
-      return []
-    },
-  }
-}
-
-function ashbyRadioFieldset() {
-  const inputs = [
-    { id: 'authorized-yes', type: 'radio', checked: false },
-    { id: 'authorized-no', type: 'radio', checked: false },
-  ]
-  const labels = {
-    'authorized-yes': 'Yes',
-    'authorized-no': 'No',
-  }
-
-  return {
-    querySelector(selector) {
-      if (selector === 'label') return textElement('Are you authorized to work in the United States? *')
-      if (selector === 'input[type="checkbox"]') return null
-      if (selector === 'input[type="radio"]') return inputs[0]
-      const labelMatch = selector.match(/^label\[for="(.+)"\]$/)
-      if (labelMatch) return textElement(labels[labelMatch[1]])
-      return null
-    },
-    querySelectorAll(selector) {
-      return selector === 'input' ? inputs : []
-    },
-  }
-}
-
-function ashbyCurrentBinaryField({ fieldPath, label, labelOptions = {}, overlapHiddenSelectors = false }) {
-  const yesButton = {
-    tagName: 'BUTTON',
-    innerText: 'Yes',
-    textContent: 'Yes',
-  }
-  const noButton = {
-    tagName: 'BUTTON',
-    innerText: 'No',
-    textContent: 'No',
-  }
-  const hiddenCheckbox = {
-    id: '',
-    name: fieldPath,
-    type: 'checkbox',
-    innerText: '',
-    textContent: '',
-    getAttribute(attribute) {
-      if (attribute === 'tabindex') return '-1'
-      return null
-    },
-  }
-
-  return {
-    getAttribute(attribute) {
-      if (attribute === 'data-field-path') return fieldPath
-      return null
-    },
-    querySelector(selector) {
-      if (selector === 'input, textarea, select') return hiddenCheckbox
-      if (selector === 'label' || selector === 'label.ashby-application-form-question-title') return textElement(label, labelOptions)
-      if (selector === '._description_hkyf8_49') return null
-      if (selector === '._instructions_6k3nb_34') return null
-      return null
-    },
-    querySelectorAll(selector) {
-      if (selector === 'button') return [yesButton, noButton]
-      if (overlapHiddenSelectors && selector === 'input[type="checkbox"]') return [hiddenCheckbox]
-      if (selector === 'input[type="radio"], input[type="checkbox"]') return [hiddenCheckbox]
-      return []
-    },
-  }
-}
-
-function createAshbyDocument({
-  applicationContainer = 'current',
-  renderOverview = true,
-  renderApplication = true,
-  renderApplicationFields = renderApplication,
-  fields: providedFields = null,
-  includeFieldset = true,
-} = {}) {
-  const state = {
-    overviewVisible: false,
-    applicationVisible: false,
-    applicationFieldsVisible: false,
-    clicks: [],
-  }
-  const fields = providedFields || Array.from({ length: 9 }, (_, index) => ashbyField({
-    id: `ashby-field-${index + 1}`,
-    name: `ashbyField${index + 1}`,
-    label: index === 0 ? 'Full Name *' : `Question ${index + 1}`,
+function binary(question, signal = null, overlap = false) {
+  const checkbox = new Control('1d1f1ab4-c0fb-4a31-bd1d-choice', 'on', 'checkbox')
+  checkbox.checkVisibility = () => false
+  checkbox.checked = false
+  const buttons = ['Yes', 'No'].map(textContent => ({
+    textContent, tagName: 'BUTTON', type: 'button', checkVisibility: () => true,
+    getAttribute: attr => attr === 'aria-pressed' ? 'false' : null,
+    click() { assert.fail('The applicant must choose on Ashby') },
   }))
-  const fieldset = ashbyRadioFieldset()
-
-  const overviewButton = {
-    click() {
-      state.clicks.push('overview')
-      if (renderOverview) {
-        setTimeout(() => {
-          state.overviewVisible = true
-        }, 5)
-      }
-    },
+  const title = { textContent: question, ...signal }
+  const entry = new Control('', '', '')
+  entry.tagName = 'DIV'
+  entry.dataset.fieldPath = checkbox.name
+  entry.getAttribute = attr => attr === 'data-field-path' ? checkbox.name : null
+  entry.closest = checkbox.closest = query => query.includes('.ashby-application-form-field-entry') ? entry : null
+  entry.querySelector = query => {
+    if (query.split(',').includes('label')) return title
+    if (query.includes('label[class*="required" i]') && title.className?.includes('required')) return title
+    if (query.includes('label[aria-required="true"]') && title['aria-required'] === 'true') return title
+    if (query.includes('label[required]') && 'required' in title) return title
+    return null
   }
-  const applicationButton = {
-    click() {
-      state.clicks.push('application')
-      if (renderApplication) {
-        setTimeout(() => {
-          state.applicationVisible = true
-          state.applicationFieldsVisible = renderApplicationFields
-        }, 5)
-      }
-    },
+  entry.querySelectorAll = query => {
+    if (query === 'button') return buttons
+    if (query === 'input[type="checkbox"]') return [checkbox]
+    return []
   }
-
-  const document = {
-    getElementById(id) {
-      if (id === 'job-overview') return overviewButton
-      if (id === 'job-application-form') return applicationButton
-      return null
-    },
-    querySelector(selector) {
-      if (selector === '#overview') return state.overviewVisible ? textElement('Axle Energy overview') : null
-      if (selector === '.ashby-job-posting-left-pane') return textElement('Finance Function Lead')
-      if (selector === '.ashby-application-form-container') {
-        return state.applicationVisible && applicationContainer === 'current'
-          ? textElement('Current application form')
-          : null
-      }
-      if (selector === '.application--container') {
-        return state.applicationVisible && applicationContainer === 'legacy'
-          ? textElement('Legacy application form')
-          : null
-      }
-      if (selector === '.ashby-survey-form-container') return state.applicationVisible ? textElement('Survey form') : null
-      return null
-    },
-    querySelectorAll(selector) {
-      if (selector === 'div.ashby-application-form-field-entry' || selector === '.ashby-application-form-field-entry') {
-        return state.applicationFieldsVisible ? fields : []
-      }
-      if (selector === 'fieldset') {
-        return state.applicationFieldsVisible && includeFieldset ? [fieldset] : []
-      }
-      return []
-    },
-  }
-
-  return { document, state }
+  const fields = overlap ? [checkbox, checkbox] : [checkbox]
+  return { ...ashby(fields), checkbox, entry, buttons }
 }
 
-function loadAshbyContent(document) {
-  const sandbox = {
-    chrome: { runtime: { sendMessage() {} } },
-    console: {
-      log() {},
-      table() {},
-      groupCollapsed() {},
-      groupEnd() {},
-    },
-    document,
-    location: {
-      hostname: 'jobs.ashbyhq.com',
-      href: 'https://jobs.ashbyhq.com/axle-careers/example/application',
-    },
-    setTimeout,
-    clearTimeout,
-  }
-  sandbox.window = sandbox
-  sandbox.globalThis = sandbox
-
-  for (const file of [
-    'client/components/content/form_core.js',
-    'client/components/content/form_sites.js',
-  ]) {
-    vm.runInNewContext(read(file), sandbox, { filename: file })
-  }
-  vm.runInNewContext(read('client/components/content/content_getForms.js'), sandbox, {
-    filename: 'client/components/content/content_getForms.js',
-  })
-  return sandbox
-}
-
-function assertExtractedAshbyFields(formFields) {
-  assert.equal(formFields.length, 10)
-  assert.deepEqual(Object.keys(formFields[0]), ['id', 'selector', 'kind', 'label', 'required', 'currentValue', 'options', 'uploadRole', 'site'])
-  assert.deepEqual(JSON.parse(JSON.stringify(formFields[0])), {
-    id: 'field_1',
-    selector: '#ashby-field-1',
-    kind: 'text',
-    label: 'Full Name *',
-    required: true,
-    currentValue: '',
-    options: [],
-    uploadRole: null,
-    site: 'ashby',
-  })
-  assert.equal(formFields.at(-1).kind, 'radio')
-  assert.equal(formFields.at(-1).label, 'Are you authorized to work in the United States? *')
-  assert.deepEqual(JSON.parse(JSON.stringify(formFields.at(-1).options.map((option) => [option.selector, option.label]))), [
-    ['#authorized-yes', 'Yes'],
-    ['#authorized-no', 'No'],
-  ])
-}
-
-test('Ashby form extraction waits for current application container and fields', async () => {
-  const { document, state } = createAshbyDocument()
-  const ashby = loadAshbyContent(document)
-
-  const formFields = await ashby.getAshbyHqForm({
-    ashbyWaitOptions: { timeoutMs: 200, intervalMs: 1 },
-  })
-
-  assert.deepEqual(state.clicks, ['overview', 'application'])
-  assertExtractedAshbyFields(formFields)
-})
-
-test('Ashby form extraction still supports the legacy application container', async () => {
-  const { document, state } = createAshbyDocument({ applicationContainer: 'legacy' })
-  const ashby = loadAshbyContent(document)
-
-  const formFields = await ashby.getAshbyHqForm({
-    ashbyWaitOptions: { timeoutMs: 200, intervalMs: 1 },
-  })
-
-  assert.deepEqual(state.clicks, ['overview', 'application'])
-  assertExtractedAshbyFields(formFields)
-})
-
-test('Ashby current Yes/No button controls extract as one semantic binary group', async () => {
-  const fieldPath = '1d1f1ab4-c0fb-4a31-bd1d-sponsorship'
-  const question = 'Will you require visa sponsorship now or in the future? *'
-  const { document } = createAshbyDocument({
-    fields: [ashbyCurrentBinaryField({ fieldPath, label: question })],
-    includeFieldset: false,
-  })
-  const ashby = loadAshbyContent(document)
-
-  const formFields = await ashby.getAshbyHqForm({
-    ashbyWaitOptions: { timeoutMs: 200, intervalMs: 1 },
-  })
-
-  assert.equal(formFields.length, 1)
-  assert.deepEqual(JSON.parse(JSON.stringify(formFields[0])), {
-    id: 'field_1',
-    selector: `.ashby-application-form-field-entry[data-field-path="${fieldPath}"]`,
-    kind: 'checkbox',
-    label: question,
-    required: true,
-    currentValue: '',
-    options: [
-      {
-        value: 'Yes',
-        label: 'Yes',
-        selector: `.ashby-application-form-field-entry[data-field-path="${fieldPath}"] button:nth-of-type(1)`,
-      },
-      {
-        value: 'No',
-        label: 'No',
-        selector: `.ashby-application-form-field-entry[data-field-path="${fieldPath}"] button:nth-of-type(2)`,
-      },
-    ],
-    uploadRole: null,
-    site: 'ashby',
-  })
-  assert.equal(
-    formFields.some((field) => field.options?.some((option) => option.querySelector === `input[name='${fieldPath}']`)),
-    false,
-  )
-  assert.equal(
-    formFields.some((field) => field.options?.some((option) => option.displayText === '' || option.value === '')),
-    false,
-  )
-})
-
-test('Ashby current Yes/No hidden checkbox is deduped across overlapping selectors', async () => {
-  const fieldPath = '1d1f1ab4-c0fb-4a31-bd1d-overlap'
-  const question = 'Are you legally authorized to work in the United States? *'
-  const { document } = createAshbyDocument({
-    fields: [ashbyCurrentBinaryField({ fieldPath, label: question, overlapHiddenSelectors: true })],
-    includeFieldset: false,
-  })
-  const ashby = loadAshbyContent(document)
-
-  const formFields = await ashby.getAshbyHqForm({
-    ashbyWaitOptions: { timeoutMs: 200, intervalMs: 1 },
-  })
-
-  assert.equal(formFields.length, 1)
-  assert.equal(formFields[0].label, question)
-  assert.deepEqual(JSON.parse(JSON.stringify(formFields[0].options.map((option) => option.label))), ['Yes', 'No'])
-})
-
-test('Ashby textarea requiredness is detected from the DOM control when the label omits a star', async () => {
-  const codePrompt = "Please share an example of code that you've written that you're particularly proud of. Do not paste the code here, but feel free to post a link to a repo. Write the word 'rubber duck' at the end of your answer. Discuss what you built, what it did, and why you think it's worth sharing."
-  const { document } = createAshbyDocument({
-    fields: [ashbyTextareaField({
-      id: 'ashby-code-example',
-      name: 'codeExample',
-      label: codePrompt,
-      required: true,
-    })],
-    includeFieldset: false,
-  })
-  const ashby = loadAshbyContent(document)
-
-  const formFields = await ashby.getAshbyHqForm({
-    ashbyWaitOptions: { timeoutMs: 200, intervalMs: 1 },
-  })
-
-  assert.equal(formFields.length, 1)
-  assert.equal(formFields[0].label, codePrompt)
-  assert.equal(formFields[0].required, true)
-})
-
-for (const [requiredSignal, labelOptions] of [
-  ['required class substring', { className: 'ashby-application-form-question-title _required_2Nw88' }],
-  ['aria-required attribute', { attributes: { 'aria-required': 'true' } }],
-  ['required attribute', { attributes: { required: '' } }],
+for (const [scenario, question, signal, overlap] of [
+  ['starred title', sponsorship + ' *'],
+  ['overlapping selectors for the same hidden checkbox', authorization + ' *', null, true],
+  ['required class substring', sponsorship, { className: 'ashby-application-form-question-title _required_2Nw88' }],
+  ['aria-required on the title', sponsorship, { 'aria-required': 'true' }],
+  ['required attribute on the title', sponsorship, { required: '' }],
+  ['optional title', 'Can you work weekends?'],
 ]) {
-  test(`Ashby current Yes/No requiredness is detected from label ${requiredSignal}`, async () => {
-    const fieldPath = `1d1f1ab4-c0fb-4a31-bd1d-sponsorship-${requiredSignal.replaceAll(' ', '-')}`
-    const question = 'Will you require visa sponsorship now or in the future?'
-    const { document } = createAshbyDocument({
-      fields: [ashbyCurrentBinaryField({ fieldPath, label: question, labelOptions })],
-      includeFieldset: false,
-    })
-    const ashby = loadAshbyContent(document)
-
-    const formFields = await ashby.getAshbyHqForm({
-      ashbyWaitOptions: { timeoutMs: 200, intervalMs: 1 },
-    })
-
-    assert.equal(formFields.length, 1)
-    assert.equal(formFields[0].label, question)
-    assert.equal(formFields[0].required, true)
-    assert.deepEqual(JSON.parse(JSON.stringify(formFields[0].options.map((option) => option.label))), ['Yes', 'No'])
+  test('Ashby exposes one manual Yes/No group for ' + scenario, async () => {
+    const { apply, review, calls, checkbox, entry } = binary(question, signal, overlap)
+    const result = await apply()
+    assert.equal(result.stage, 'review')
+    assert.equal(result.review.fields.length, 1)
+    const [field] = result.review.fields
+    assert.equal(field.label, question)
+    assert.equal(field.required, scenario !== 'optional title')
+    assert.equal(field.kind, 'checkbox')
+    assert.equal(field.editable, false)
+    assert.deepEqual([...field.options], ['Yes', 'No'])
+    assert.equal((await review(result.review, { action: 'show', fieldId: field.id })).ok, true)
+    assert.ok(entry.located)
+    assert.equal((await review(result.review, { fieldId: field.id, value: 'Yes' })).ok, false)
+    assert.equal(checkbox.checked, false)
+    assert.deepEqual(checkbox.events, [])
+    assert.equal(calls.length, 0)
   })
 }
 
-test('Ashby form extraction fails clearly when application fields never render', async () => {
-  const { document } = createAshbyDocument({ renderApplicationFields: false })
-  const ashby = loadAshbyContent(document)
+test('Ashby respects a required native checkbox and preserves a previous choice of Yes or No', async () => {
+  for (const checked of [true, false]) {
+    const { apply, buttons, calls, checkbox } = binary(sponsorship)
+    checkbox.required = true
+    assert.equal((await apply()).review.fields[0].required, true)
+    checkbox.checked = checked
+    buttons[checked ? 0 : 1].getAttribute = attr => attr === 'aria-pressed' ? 'true' : null
+    const result = await apply()
+    assert.equal(result.filled, 0)
+    assert.equal(result.review.fields.length, 0)
+    assert.equal(calls.length, 0)
+    assert.equal(checkbox.checked, checked)
+    assert.deepEqual(checkbox.events, [])
+  }
+})
 
-  await assert.rejects(
-    () => ashby.getAshbyHqForm({
-      ashbyWaitOptions: { timeoutMs: 20, intervalMs: 1 },
-    }),
-    /Ashby Apply failed: application form fields did not appear within 20ms/,
-  )
+test('Ashby textarea requiredness comes from the control when the label omits a star', async () => {
+  const prompt = "Please share an example of code that you've written that you're particularly proud of. Do not paste the code here, but feel free to post a link to a repo. Write the word 'rubber duck' at the end of your answer. Discuss what you built, what it did, and why you think it's worth sharing."
+  const input = new Control(prompt, '', 'textarea')
+  input.tagName = 'TEXTAREA'
+  input.required = true
+  const { apply } = ashby([input])
+  const result = await apply()
+  assert.equal(result.review.fields.length, 1)
+  const [field] = result.review.fields
+  assert.equal(field.kind, 'textarea')
+  assert.equal(field.required, true)
+  assert.equal(field.label, prompt.slice(0, 280))
+})
+
+test('Ashby reports missing fields when the application opens but never finishes rendering', async () => {
+  const { apply, clicks, calls } = ashby([new Control('First name')], { render: false })
+  const result = await apply()
+  assert.deepEqual(clicks, ['application'])
+  assert.equal(result.stage, 'review')
+  assert.match(result.message, /No application fields found/)
+  assert.equal(result.review.fields.length, 0)
+  assert.equal(calls.length, 0)
 })

@@ -1,434 +1,210 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import vm from 'node:vm'
+import { Control, dropdown, page, questions } from './application-fixture.js'
 
-const read = (file) => readFileSync(file, 'utf8')
+const url = 'https://sample.bamboohr.com/careers/66'
+const authorization = 'Are you legally authorized to work in the United States?'
+const description = 'We are hiring a Video Editor. Responsibilities include editing footage, adding captions and preparing the finished video for distribution.'
 
-class FakeEvent {
-  constructor(type, options = {}) {
-    this.type = type
-    this.bubbles = options.bubbles || false
-    this.composed = options.composed || false
+function bamboo(start = 'application', answers = []) {
+  const weekend = {
+    getAttribute: () => null,
+    querySelector: selector => selector.includes('legend') ? { textContent: 'Can you work weekends?' } : null,
   }
-}
-
-class FakeMouseEvent extends FakeEvent {}
-
-function textElement(text) {
-  return {
-    innerText: text,
-    textContent: text,
-    getAttribute() { return null },
-    hasAttribute() { return false },
+  const weekendChoice = answer => {
+    const radio = new Control('weekends.value', answer.toLowerCase(), 'radio')
+    radio.id = 'weekends' + answer
+    radio.checked = false
+    radio.closest = selector => selector.includes('fieldset') ? weekend : null
+    radio.getAttribute = name => name === 'aria-label' ? answer : null
+    return radio
   }
-}
-
-function option(value, text, selected = false) {
-  return { value, text, label: text, innerText: text, textContent: text, selected }
-}
-
-function control({ id, name, label, type = 'text', tagName = 'INPUT', required = false, value = '', options = [], checked = false, container = null }) {
-  return {
-    id,
-    name,
-    label,
-    type,
-    tagName,
-    isConnected: true,
-    required,
-    value,
-    options,
-    checked,
-    getAttribute(attribute) {
-      if (attribute === 'name') return name
-      if (attribute === 'type') return type
-      if (attribute === 'required') return required ? '' : null
-      return null
-    },
-    hasAttribute(attribute) {
-      return attribute === 'required' && required
-    },
-    closest(selector) {
-      if (selector === 'label') return null
-      return container && selector.includes('fieldset') ? container : null
-    },
+  const controls = {
+    firstName: new Control('First Name'),
+    emailAddress: new Control('Email Address', '', 'email'),
+    workAuthorization: new Control(authorization),
+    streetAddress: new Control('Address'),
+    city: new Control('City'),
+    state: dropdown('State', { '': 'Select', NC: 'North Carolina', CA: 'California' }),
+    zip: new Control('ZIP'),
+    countryId: dropdown('Country', { '': 'Select', '1': 'United States', '2': 'Canada' }, '1'),
+    resumeFile: new Control('Resume', '', 'file'),
+    weekendsYes: weekendChoice('Yes'),
+    weekendsNo: weekendChoice('No'),
+    veteran: new Control('Veteran status'),
+    submit: new Control('Submit', '', 'submit'),
   }
-}
-
-function bambooDocument(startingView = 'description') {
-  const state = {
-    view: startingView,
-    clicks: [],
+  for (const [id, field] of Object.entries(controls)) {
+    field.id = id
+    field.required = ['firstName', 'streetAddress', 'city', 'state', 'zip', 'countryId'].includes(id)
   }
-  const weekendGroup = {
-    querySelector(selector) {
-      return selector === 'legend, label' ? textElement('Can you work weekends?') : null
-    },
-  }
-  const fields = [
-    control({ id: 'firstName', name: 'firstName.value', label: 'First Name', required: true }),
-    control({ id: 'emailAddress', name: 'email.value', label: 'Email Address' }),
-    control({ id: 'workAuthorization', name: 'workAuthorization.value', label: 'Are you legally authorized to work in the United States?' }),
-    control({ id: 'streetAddress', name: 'streetAddress.value', label: 'Address', required: true }),
-    control({ id: 'city', name: 'city.value', label: 'City', required: true }),
-    control({
-      id: 'state',
-      name: 'state.value',
-      label: 'State',
-      tagName: 'SELECT',
-      type: 'select-one',
-      required: true,
-      options: [option('', 'Select', true), option('NC', 'North Carolina'), option('CA', 'California')],
-    }),
-    control({ id: 'zip', name: 'zip.value', label: 'ZIP', required: true }),
-    control({
-      id: 'countryId',
-      name: 'countryId.value',
-      label: 'Country',
-      tagName: 'SELECT',
-      type: 'select-one',
-      required: true,
-      value: '1',
-      options: [option('', 'Select'), option('1', 'United States', true), option('2', 'Canada')],
-    }),
-    control({ id: 'resumeFile', name: 'resume.value', label: 'Resume', type: 'file' }),
-    control({ id: 'weekendsYes', name: 'weekends.value', label: 'Yes', type: 'radio', value: 'yes', container: weekendGroup }),
-    control({ id: 'weekendsNo', name: 'weekends.value', label: 'No', type: 'radio', value: 'no', container: weekendGroup }),
-    control({ id: 'submit', name: 'submit', label: 'Submit', type: 'submit' }),
-  ]
-  const labels = new Map(fields.map((field) => [field.id, textElement(field.label)]))
-  const form = {
-    outerHTML: '<form><script>remove me</script><input id="firstName"></form>',
-    querySelector(selector) {
-      return selector === 'input, textarea, select' && state.view === 'application' ? fields[0] : null
-    },
-    querySelectorAll(selector) {
-      if (state.view !== 'application') return []
-      if (selector === 'input, textarea, select') return fields
-      if (selector === 'input[type="radio"], input[type="checkbox"]') return fields.filter((field) => field.type === 'radio')
-      if (selector === 'script,style,link,meta,comment,noscript,svg,image,video,audio,canvas') return []
-      return []
-    },
-    cloneNode() {
-      return {
-        outerHTML: '<form><input id="firstName"></form>',
-        querySelectorAll() { return [] },
-      }
-    },
-  }
+  const fixture = page(Object.values(controls), { url, answers })
+  fixture.storage.userData.bio = [{ text: 'First name Jana. Email jana@example.invalid.' }]
+  const { document, form } = fixture
+  form.id = 'applicationForm'
+  const state = { view: start, clicks: [] }
   const buttons = {
-    apply: {
-      innerText: 'Apply for This Job',
-      textContent: 'Apply for This Job',
-      click() {
-        state.clicks.push('apply')
-        setTimeout(() => { state.view = 'application' }, 1)
-      },
-    },
-    description: {
-      innerText: 'View Job Description',
-      textContent: 'View Job Description',
-      click() {
-        state.clicks.push('description')
-        setTimeout(() => { state.view = 'description' }, 1)
-      },
-    },
+    application: { textContent: 'Apply for This Job', click() { state.clicks.push('apply'); state.view = 'application' } },
+    description: { textContent: 'View Job Description', click() { state.clicks.push('description'); state.view = 'description' } },
   }
-
-  const document = {
-    querySelector(selector) {
-      const label = selector.match(/^label\[for="(.+)"\]$/)
-      if (label) return labels.get(label[1]) || null
-      if (selector === '[data-testid="job-title"]' || selector === 'h1') return textElement('Video Editor')
-      if (['[data-testid="job-description"]', 'main', 'body'].includes(selector)) {
-        return state.view === 'description'
-          ? textElement('Dhar Mann Studios is hiring a Video Editor.')
-          : null
-      }
-      return null
-    },
-    querySelectorAll(selector) {
-      if (selector === 'button, a, [role="button"]') {
-        return state.view === 'description' ? [buttons.apply] : [buttons.description]
-      }
-      if (selector === 'form') return state.view === 'application' ? [form] : []
-      return []
-    },
-    getElementById(id) {
-      return labels.get(id) || null
-    },
+  const section = {
+    cloneNode: () => ({ textContent: state.view === 'description' ? description : '', querySelectorAll: () => [] }),
   }
-
-  return { document, state }
+  document.body = { ...section, ...form, id: 'body', querySelectorAll: () => [] }
+  document.querySelector = selector => {
+    if (selector === 'h1') return { textContent: 'Video Editor' }
+    if (selector === 'form#applicationForm' && state.view === 'application') return form
+    return null
+  }
+  document.querySelectorAll = selector => {
+    if (selector === 'main#micro-container2') return [section]
+    if (selector.split(',').includes('form')) return state.view === 'application' ? [form] : []
+    if (selector.includes('button')) return [state.view === 'description' ? buttons.application : buttons.description]
+    return []
+  }
+  return { ...fixture, controls, state, buttons }
 }
 
-function loadGetForms(document) {
-  const sandbox = {
-    chrome: { runtime: { sendMessage() {} } },
-    console: { log() {}, table() {}, groupCollapsed() {}, groupEnd() {} },
-    document,
-    location: { hostname: 'dhjj.bamboohr.com', href: 'https://dhjj.bamboohr.com/careers/66' },
-    setTimeout,
-    clearTimeout,
-  }
-  sandbox.window = sandbox
-  sandbox.globalThis = sandbox
-  for (const file of [
-    'client/components/content/form_core.js',
-    'client/components/content/form_sites.js',
+test('BambooHR detects tenant subdomains and treats the corporate site and lookalikes as generic', () => {
+  for (const [host, expected] of [
+    ['bamboohr.com', undefined], ['dhjj.bamboohr.com', 'BambooHR'], ['jobs.dhjj.bamboohr.com', 'BambooHR'],
+    ['fakebamboohr.com', undefined], ['bamboohr.example.com', undefined],
   ]) {
-    vm.runInNewContext(read(file), sandbox, { filename: file })
+    assert.equal(page([], { url: 'https://' + host + '/careers/66' }).context.jobPage.site, expected, host)
   }
-  vm.runInNewContext(read('client/components/content/content_getForms.js'), sandbox)
-  return sandbox
-}
-
-function loadFillForms(responseData) {
-  const calls = []
-  const sandbox = {
-    Blob,
-    chrome: { runtime: { sendMessage() {} } },
-    console: { log() {}, table() {}, group() {}, groupCollapsed() {}, groupEnd() {}, error() {} },
-    document: { getElementById() { return null }, querySelector() { return null } },
-    localStorage: { getItem() { return '' }, setItem() {} },
-    callChatGPT: async (prompt) => {
-      calls.push(prompt)
-      return JSON.stringify(responseData)
-    },
-    toggleStatusNotification() {},
-  }
-  sandbox.window = sandbox
-  sandbox.globalThis = sandbox
-  for (const file of [
-    'client/components/content/form_core.js',
-    'client/components/content/form_sites.js',
-    'client/components/content/form_answers.js',
-  ]) {
-    vm.runInNewContext(read(file), sandbox, { filename: file })
-  }
-  vm.runInNewContext(read('client/components/content/content_fillForms.js'), sandbox)
-  sandbox.window.userData = {
-    bio: [{ text: 'First Name: Baji\nEmail: baji@example.com\nNo address listed.' }],
-    resumes: [{ text: JSON.stringify({ text: 'Baji Example resume' }) }],
-  }
-  sandbox.window.jobPost = { text: 'Video Editor job post' }
-  return { sandbox, calls }
-}
-
-function loadBambooFillForms(document) {
-  const sandbox = {
-    Event: FakeEvent,
-    MouseEvent: FakeMouseEvent,
-    chrome: { runtime: { sendMessage() {} } },
-    console: { log() {}, table() {}, group() {}, groupCollapsed() {}, groupEnd() {}, error() {} },
-    document,
-    localStorage: { getItem() { return '' }, setItem() {} },
-    setTimeout,
-    clearTimeout,
-  }
-  sandbox.window = sandbox
-  sandbox.globalThis = sandbox
-  for (const file of [
-    'client/components/content/form_core.js',
-    'client/components/content/form_sites.js',
-    'client/components/content/form_answers.js',
-    'client/components/content/content_fillForms.js',
-  ]) {
-    vm.runInNewContext(read(file), sandbox, { filename: file })
-  }
-  return sandbox
-}
-
-function bambooFabricSelectDocument() {
-  const state = { openClicks: 0, optionClicks: 0, unrelatedClicks: 0 }
-  const fields = []
-  const menu = {
-    id: 'department-menu',
-    mounted: false,
-    querySelectorAll() {
-      return [{
-        id: 'department-engineering',
-        innerText: 'Engineering',
-        textContent: 'Engineering',
-        click() {
-          state.optionClicks += 1
-          fields[0].isConnected = false
-          fields[0] = replacement
-          toggle.innerText = 'Engineering'
-          toggle.textContent = 'Engineering'
-        },
-        dispatchEvent() { return true },
-        getAttribute(attribute) {
-          return attribute === 'data-value' ? 'engineering' : attribute === 'role' ? 'option' : null
-        },
-      }]
-    },
-  }
-  const unrelatedMenu = {
-    id: 'unrelated-menu',
-    mounted: true,
-    querySelectorAll() {
-      return [{
-        id: 'unrelated-engineering',
-        innerText: 'Engineering',
-        textContent: 'Engineering',
-        click() { state.unrelatedClicks += 1 },
-        dispatchEvent() { return true },
-        getAttribute(attribute) {
-          return attribute === 'data-value' ? 'engineering' : attribute === 'role' ? 'option' : null
-        },
-      }]
-    },
-  }
-  const toggle = {
-    innerText: 'Select Department',
-    textContent: 'Select Department',
-    dataset: { menuId: menu.id },
-    click() {
-      state.openClicks += 1
-      menu.mounted = !menu.mounted
-    },
-    dispatchEvent() { return true },
-    getAttribute(attribute) {
-      if (attribute === 'data-menu-id') return menu.id
-      if (attribute === 'aria-haspopup') return 'true'
-      if (attribute === 'aria-expanded') return menu.mounted ? 'true' : 'false'
-      return null
-    },
-  }
-  const root = {
-    querySelector(selector) {
-      return selector.includes('data-menu-id') ? toggle : null
-    },
-  }
-  function fabricSelect(value = '') {
-    return {
-      id: 'department-select',
-      name: 'department.value',
-      value,
-      tagName: 'SELECT',
-      type: 'select-one',
-      isConnected: true,
-      options: [option('', 'Select Department', !value), option('engineering', 'Engineering', value === 'engineering')],
-      focus() {},
-      blur() {},
-      dispatchEvent() { return true },
-      getAttribute(attribute) {
-        return attribute === 'name' ? 'department.value' : null
-      },
-      hasAttribute() { return false },
-      closest(selector) {
-        return selector.includes('.fab-Select') || selector.includes('data-fabric-component') ? root : null
-      },
-    }
-  }
-  const replacement = fabricSelect('engineering')
-  fields.push(fabricSelect())
-  const document = {
-    getElementById(id) {
-      if (id === 'department-select') return fields[0]
-      if (id === menu.id) return menu.mounted ? menu : null
-      if (id === unrelatedMenu.id) return unrelatedMenu
-      return null
-    },
-    querySelector(selector) {
-      return selector === '#department-select' ? fields[0] : null
-    },
-    querySelectorAll(selector) {
-      if (selector.includes('[role="listbox"]') || selector.includes('[role="menu"]')) return [unrelatedMenu, ...(menu.mounted ? [menu] : [])]
-      return []
-    },
-  }
-  return { document, fields, menu, state }
-}
-
-test('BambooHR hostname detection is tenant-only', () => {
-  const bamboo = loadGetForms(bambooDocument().document)
-
-  assert.equal(bamboo.isBambooHrTenantHostname('bamboohr.com'), true)
-  assert.equal(bamboo.isBambooHrTenantHostname('dhjj.bamboohr.com'), true)
-  assert.equal(bamboo.isBambooHrTenantHostname('jobs.dhjj.bamboohr.com'), true)
-  assert.equal(bamboo.isBambooHrTenantHostname('fakebamboohr.com'), false)
-  assert.equal(bamboo.isBambooHrTenantHostname('bamboohr.example.com'), false)
 })
 
-test('BambooHR description scraping restores the starting application view', async () => {
-  const fromDescription = bambooDocument('description')
-  const bambooDescription = loadGetForms(fromDescription.document)
-  const descriptionText = await bambooDescription.getBambooHrJobDescription({ bambooHrWaitOptions: { timeoutMs: 50, intervalMs: 1 } })
+test('BambooHR reads the description without navigating away from the applicant’s chosen view', async () => {
+  const listing = bamboo('description')
+  const post = await listing.send('getPost', { profileId: 'sample' })
+  assert.match(post.text, /Video Editor/)
+  assert.ok(post.text.includes(description))
+  assert.equal(post.needsCleaning, false)
+  assert.deepEqual(listing.state, { view: 'description', clicks: [] })
 
-  assert.deepEqual(fromDescription.state.clicks, [])
-  assert.equal(fromDescription.state.view, 'description')
-  assert.match(descriptionText, /Job Title: Video Editor/)
-
-  const fromApplication = bambooDocument('application')
-  const bambooApplication = loadGetForms(fromApplication.document)
-  const applicationText = await bambooApplication.getBambooHrJobDescription({ bambooHrWaitOptions: { timeoutMs: 50, intervalMs: 1 } })
-
-  assert.deepEqual(fromApplication.state.clicks, ['description', 'apply'])
-  assert.equal(fromApplication.state.view, 'application')
-  assert.match(applicationText, /Dhar Mann Studios is hiring/)
+  const open = bamboo()
+  const result = await open.send('getPost', { profileId: 'sample' })
+  assert.equal(result.error, 'missing')
+  assert.match(result.message, /Open the job description/)
+  assert.deepEqual(open.state, { view: 'application', clicks: [] })
+  open.buttons.description.click()
+  assert.ok((await open.send('getPost', { profileId: 'sample' })).text.includes(description))
+  assert.deepEqual(open.state.clicks, ['description'])
 })
 
-test('BambooHR form extraction opens the form and keeps native select state', async () => {
-  const { document, state } = bambooDocument('description')
-  const bamboo = loadGetForms(document)
-  const formData = await bamboo.getBambooHrForm({ bambooHrWaitOptions: { timeoutMs: 50, intervalMs: 1 } })
-  const bySelector = new Map(formData.map((field) => [field.selector, field]))
+test('BambooHR asks the applicant to open the form and preserves required labels and native select state', async () => {
+  const { state, buttons, apply, controls, calls } = bamboo('description')
+  const missing = await apply()
+  assert.match(missing.message, /Open the application form/)
+  assert.deepEqual(state.clicks, [])
+  assert.equal(calls.length, 0)
 
-  assert.deepEqual(state.clicks, ['apply'])
-  assert.equal(formData.every((field) => field.site === 'bamboohr'), true)
-  assert.equal(formData.some((field) => field.selector === '#submit'), false)
-  assert.equal(bySelector.get('#firstName').required, true)
-  assert.deepEqual(JSON.parse(JSON.stringify(bySelector.get('#state').options.map((item) => item.label))), ['Select', 'North Carolina', 'California'])
-  assert.equal(bySelector.get('#countryId').currentValue, '1')
+  buttons.application.click()
+  const { review } = await apply()
+  assert.deepEqual(state, { view: 'application', clicks: ['apply'] })
+  assert.equal(review.site, 'BambooHR')
+  const fields = new Map(review.fields.map(field => [field.label, field]))
+  assert.equal(fields.size, review.fields.length)
+  assert.equal(fields.has('Submit'), false)
+  for (const label of ['First Name', 'Address', 'City', 'State', 'ZIP']) assert.equal(fields.get(label).required, true)
+  assert.deepEqual([...fields.get('State').options], ['North Carolina', 'California'])
+  assert.equal(controls.countryId.value, '1')
+  assert.equal(fields.has('Country'), false)
+  assert.equal(fields.get('Resume').kind, 'file')
+  for (const choice of ['Yes', 'No']) {
+    const field = fields.get('Can you work weekends? / ' + choice)
+    assert.equal(field.kind, 'radio')
+    assert.equal(field.editable, false)
+  }
+  assert.deepEqual(controls.submit.events, [])
 })
 
-test('BambooHR Fabric SELECT fills through its owned menu and closes after replacement', async () => {
-  const { document, fields, menu, state } = bambooFabricSelectDocument()
-  const bamboo = loadBambooFillForms(document)
+test('BambooHR keeps existing values, inferred addresses, eligibility and protected traits out of automatic edits', async () => {
+  const answers = [
+    ['Jana', 'explicit'], ['jana@example.invalid', 'explicit'], ['Yes', 'explicit'],
+    ['123 Sample Street', 'inferred'], ['Los Angeles', 'inferred'], ['California', 'inferred'],
+    ['90210', 'inferred'], ['Canada', 'inferred'], ['Yes', 'explicit'], ['No', 'explicit'], ['Veteran', 'explicit'],
+  ].map(([value, source], i) => ({ id: 'field_' + (i + 1), value, source }))
+  const { apply, review, controls, calls } = bamboo('application', answers)
+  const result = await apply()
+  assert.equal(result.filled, 2)
+  assert.equal(calls.length, 1)
+  assert.deepEqual(questions(calls[0]).map(field => field.label), ['First Name', 'Email Address', 'City', 'State', 'ZIP'])
+  assert.equal(controls.firstName.value, 'Jana')
+  assert.equal(controls.emailAddress.value, 'jana@example.invalid')
+  assert.equal(controls.countryId.value, '1')
+  for (const label of [authorization, 'Address', 'Veteran status']) {
+    const field = result.review.fields.find(item => item.label === label)
+    assert.equal(field.editable, false)
+    assert.equal((await review(result.review, { fieldId: field.id, value: 'Yes' })).ok, false)
+  }
+  for (const id of ['workAuthorization', 'streetAddress', 'city', 'state', 'zip', 'veteran']) {
+    assert.equal(controls[id].value, '', id)
+  }
+  for (const [id, el] of Object.entries(controls)) {
+    assert.deepEqual(el.events, ['firstName', 'emailAddress'].includes(id) ? ['input', 'change'] : [], id)
+  }
+})
 
-  const results = await bamboo.fillForms({ fillFormsOptions: JSON.stringify([{
-    id: 'field_1',
-    selector: '#department-select',
-    kind: 'select',
-    label: 'Department',
-    required: true,
-    currentValue: 'Select Department',
-    options: [{ value: 'engineering', label: 'Engineering' }],
-    uploadRole: null,
-    site: 'bamboohr',
-    answer: { value: 'Engineering' },
-  }]) })
-
-  assert.deepEqual(JSON.parse(JSON.stringify(results)), [true])
-  assert.equal(state.openClicks, 2)
-  assert.equal(state.optionClicks, 1)
-  assert.equal(state.unrelatedClicks, 0)
+test('BambooHR Fabric menu stays manual and a replacement select rejects the old review', async () => {
+  const native = dropdown('Department', { '': 'Select Department', engineering: 'Engineering' })
+  native.checkVisibility = () => false
+  const toggle = new Control('Department')
+  toggle.tagName = 'DIV'
+  toggle.type = ''
+  toggle.required = true
+  toggle.dataset.menuId = 'department-menu'
+  toggle.matches = selector => selector.includes('[role="combobox"]')
+  toggle.querySelector = () => null
+  const menu = { id: 'department-menu', mounted: false, clicks: 0 }
+  const other = { id: 'other-menu', clicks: 0 }
+  for (const owner of [menu, other]) {
+    owner.querySelectorAll = () => [{
+      textContent: 'Engineering',
+      click() { owner.clicks++ },
+    }]
+  }
+  toggle.getAttribute = name => ({
+    role: 'combobox', 'aria-label': 'Department', 'data-menu-id': menu.id,
+    'aria-expanded': String(menu.mounted), 'aria-haspopup': 'true',
+  })[name] ?? null
+  toggle.click = () => { toggle.events.push('click'); menu.mounted = !menu.mounted }
+  const fields = [native, toggle]
+  const { apply, review, document, form, calls } = page(fields, { url, answers: [{ id: 'field_1', value: 'Engineering' }] })
+  document.querySelector = selector => selector === 'form#applicationForm' ? form : null
+  document.querySelectorAll = selector => selector.includes('listbox') || selector.includes('menu')
+    ? [other, ...(menu.mounted ? [menu] : [])] : [form]
+  document.getElementById = id => id === menu.id && menu.mounted ? menu : id === other.id ? other : null
+  const result = await apply()
+  assert.equal(result.review.fields.length, 1)
+  const [field] = result.review.fields
+  assert.equal(field.kind, 'combobox')
+  assert.equal(field.editable, false)
+  const command = { fieldId: field.id, value: 'Engineering' }
+  assert.equal((await review(result.review, { ...command, action: 'show' })).ok, true)
+  assert.equal(toggle.located, true)
+  assert.equal((await review(result.review, command)).ok, false)
+  assert.equal(calls.length, 0)
+  assert.deepEqual(toggle.events, [])
+  assert.equal(native.value, '')
   assert.equal(menu.mounted, false)
-  assert.equal(fields[0].value, 'engineering')
-})
+  assert.equal(menu.clicks, 0)
+  assert.equal(other.clicks, 0)
 
-test('BambooHR processing leaves current values and address-like fields untouched', async () => {
-  const bamboo = loadGetForms(bambooDocument('application').document)
-  const formData = await bamboo.getBambooHrForm({ bambooHrWaitOptions: { timeoutMs: 50, intervalMs: 1 } })
-  const fieldBySelector = new Map(formData.map((field) => [field.selector, field]))
-  const { sandbox: answerSandbox, calls: answerCalls } = loadFillForms({
-    answers: {
-      [fieldBySelector.get('#firstName').id]: { value: 'Baji', source: 'explicit' },
-      [fieldBySelector.get('#emailAddress').id]: { value: 'baji@example.com', source: 'explicit' },
-      [fieldBySelector.get('#workAuthorization').id]: { value: 'Yes', source: 'explicit' },
-      [fieldBySelector.get('#streetAddress').id]: { value: '123 Fake Street', source: 'inferred' },
-      [fieldBySelector.get('#city').id]: { value: 'Los Angeles', source: 'inferred' },
-      [fieldBySelector.get('#state').id]: { value: 'California', source: 'inferred' },
-      [fieldBySelector.get('#zip').id]: { value: '90210', source: 'inferred' },
-      [fieldBySelector.get('#countryId').id]: { value: 'Canada', source: 'inferred' },
-    },
-  })
-  const processed = await answerSandbox.processForm(formData.filter((field) => field.kind !== 'file'))
-  const selectors = processed.map((field) => field.selector)
-
-  assert.equal(answerCalls.length, 1)
-  assert.deepEqual(JSON.parse(JSON.stringify(selectors)), ['#firstName', '#emailAddress', '#workAuthorization'])
+  // BambooHR remounts the control after the applicant chooses from the owned menu.
+  toggle.click()
+  menu.querySelectorAll()[0].click()
+  toggle.click()
+  native.isConnected = toggle.isConnected = false
+  const replacement = dropdown('Department', { engineering: 'Engineering' }, 'engineering')
+  replacement.form = form
+  fields.splice(0, fields.length, replacement)
+  assert.equal((await review(result.review, command)).ok, false)
+  assert.equal((await review(result.review, { ...command, action: 'show' })).ok, false)
+  assert.equal((await apply()).stage, 'complete')
+  assert.equal(replacement.value, 'engineering')
+  assert.deepEqual(replacement.events, [])
+  assert.equal(menu.mounted, false)
+  assert.equal(menu.clicks, 1)
+  assert.equal(other.clicks, 0)
 })

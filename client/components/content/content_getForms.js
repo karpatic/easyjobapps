@@ -3,7 +3,7 @@ window.jobPage = (() => {
   const profiles = [
     ['LinkedIn', /(^|\.)linkedin\.com$/, '#job-details,.jobs-description-content__text,.show-more-less-html__markup', '.jobs-easy-apply-modal,.jobs-easy-apply-content,.jobs-easy-apply-modal__content'],
     ['Greenhouse', /^(job-boards|boards)\.greenhouse\.io$/, '.job__description,#content', '#application-form,#application_form,.application--container'],
-    ['Ashby', /^jobs\.ashbyhq\.com$/, '#overview', '#form,.ashby-application-form-container'],
+    ['Ashby', /^jobs\.ashbyhq\.com$/, '#overview', '#form,.ashby-application-form-container,.application--container'],
     ['Workable', /^apply\.workable\.com$/, '[data-ui="job-description"],[data-ui="job-requirements"],[data-ui="job-benefits"]', 'form[data-ui="application-form"]'],
     ['Lever', /^jobs(\.eu)?\.lever\.co$/, '.section-wrapper .section.page-centered', '#application-form'],
     ['BambooHR', /\.bamboohr\.com$/, 'main#micro-container2', 'form#applicationForm'],
@@ -80,7 +80,8 @@ window.jobPage = (() => {
     const label = caption || el.getAttribute('aria-label') || labelled || text(el.labels?.[0]) || text(group?.querySelector('label,legend,.application-label')) || el.placeholder || el.name || el.id || ''
     const legend = /^(radio|checkbox)$/.test(el.type) ? text(el.closest('fieldset')?.querySelector('legend,.ashby-application-form-question-title')) : ''
     const kind = el.getAttribute('role') === 'combobox' ? 'combobox' : el.tagName === 'SELECT' ? 'select' : el.type || 'custom'
-    const required = el.required || el.getAttribute('aria-required') === 'true' || group?.getAttribute('aria-required') === 'true' || /[*✱]/.test(label) || !!group?.querySelector('label[class*="required" i],label[aria-required="true"]')
+    const required = el.required || el.getAttribute('aria-required') === 'true' || group?.getAttribute('aria-required') === 'true' ||
+      /[*✱]/.test(label + legend) || !!group?.querySelector('label[class*="required" i],label[aria-required="true"],label[required]')
     const options = kind === 'select' ? [...el.options].filter(o => o.value && !o.disabled).map(o => o.label).slice(0, 150) : []
     const question = (legend && legend !== label ? legend + ' / ' + label : label).trim().slice(0, 280)
     const key = [legend, label, el.id, el.name, el.dataset.ui].join(' ')
@@ -90,9 +91,33 @@ window.jobPage = (() => {
     return { el, form: el.form, label: question || 'Unlabeled ' + kind, kind, editable, required: !!required, options, upload }
   }
 
+  // Ashby sometimes backs two visible buttons with one hidden checkbox.
+  // Show the question once for manual review. Never click either button.
+  function ashbyChoice(box) {
+    const entry = box.closest('.ashby-application-form-field-entry')
+    if (!entry || entry.querySelectorAll('input[type="checkbox"]').length !== 1) return
+    const buttons = [...entry.querySelectorAll('button')]
+    const options = buttons.map(text)
+    if (!/^(yes,no|no,yes)$/i.test(options.join(',')) || buttons.length !== 2) return
+    if (!eligible(entry) || box.matches(':disabled') || box.disabled || box.checked || buttons.some(button =>
+      button.disabled || !button.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ||
+      button.getAttribute('aria-pressed') === 'true')) return null
+    const field = describe(entry)
+    const required = field.required || box.required || box.getAttribute('aria-required') === 'true'
+    return { ...field, form: box.form, kind: 'checkbox', editable: false, options, required }
+  }
+
   function fields(root) {
     if (!root || root.querySelector('input[type="password"]') || root.matches('[role="search"]')) return []
-    const items = [...root.querySelectorAll(controls)].filter(eligible).map(describe)
+    const items = []
+    for (const el of new Set(root.querySelectorAll(controls))) {
+      if (site === 'Ashby' && el.type === 'checkbox') {
+        const choice = ashbyChoice(el)
+        if (choice) items.push(choice)
+        if (choice !== undefined) continue
+      }
+      if (eligible(el)) items.push(describe(el))
+    }
     return items.filter(f => !/captcha|verification code|password|do not fill/i.test(f.label) && f.el.id !== 'follow-company-checkbox')
   }
 
