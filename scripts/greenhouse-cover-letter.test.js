@@ -1,433 +1,92 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import vm from 'node:vm'
+import { Control, page } from './application-fixture.js'
 
-const read = (file) => readFileSync(file, 'utf8')
-
-function textElement(innerText) {
-  return {
-    innerText,
-    textContent: innerText,
+// Opaque input names prevent the scanner from inferring roles from IDs.
+// Both hidden upload controls have the same visible "Attach" button.
+function upload(id, caption) {
+  const input = new Control(id, '', 'file')
+  input.files = []
+  input.getAttribute = name => name === 'aria-label' ? 'Attach' : null
+  input.checkVisibility = () => false
+  input.labels = [{ textContent: 'Attach', checkVisibility: () => true, querySelector: () => null }]
+  const group = {
+    querySelector: selector => selector === '.upload-label' ? { textContent: caption } : null,
+    getAttribute: () => null,
   }
+  input.closest = selector => selector.includes('.field-wrapper') ? group : null
+  return input
 }
 
-function greenhouseFileInput({ id, name, uploadLabel }) {
-  const uploadContainer = {
-    querySelector(selector) {
-      if (selector === '.upload-label, .label' || selector === '.upload-label' || selector === '.label') {
-        return textElement(uploadLabel)
-      }
-      return null
-    },
-  }
-
-  return {
-    id,
-    name,
-    type: 'file',
-    tagName: 'INPUT',
-    value: '',
-    files: [],
-    events: [],
-    closest(selector) {
-      if (selector === '.file-upload') return uploadContainer
-      return null
-    },
-    dispatchEvent(event) {
-      this.events.push(event.type)
-      return true
-    },
-  }
+function greenhouse(fields) {
+  const fixture = page(fields, { url: 'https://job-boards.greenhouse.io/example/jobs/123' })
+  fixture.document.querySelector = selector => selector.includes('.application--container') ? fixture.form : null
+  return fixture
 }
 
-function createGreenhouseDocument() {
-  const resumeInput = greenhouseFileInput({
-    id: 'resume',
-    name: 'resume',
-    uploadLabel: 'Resume/CV',
-  })
-  const coverLetterInput = greenhouseFileInput({
-    id: 'cover_letter',
-    name: 'cover_letter',
-    uploadLabel: 'Cover Letter',
-  })
-
-  return {
-    querySelector(selector) {
-      if (selector === '#resume') return resumeInput
-      if (selector === '#cover_letter') return coverLetterInput
-      if (selector === '.application--container') return textElement('Application form')
-      if (selector === 'label[for="resume"]') return textElement('Attach')
-      if (selector === 'label[for="cover_letter"]') return textElement('Attach')
-      return null
-    },
-    querySelectorAll(selector) {
-      if (selector === 'form input, form textarea, form select, form button[type="submit"], form fieldset') {
-        return [resumeInput, coverLetterInput]
-      }
-      return []
-    },
-    getElementById(id) {
-      if (id === 'resume') return resumeInput
-      if (id === 'cover_letter') return coverLetterInput
-      return null
-    },
-    createElement(tagName) {
-      return {
-        tagName: String(tagName).toUpperCase(),
-        href: '',
-        download: '',
-        clicks: 0,
-        click() {
-          this.clicks += 1
-        },
-      }
-    },
-  }
-}
-
-function blobText(blob) {
-  return (blob?.parts || [])
-    .map((part) => {
-      if (typeof part === 'string') return part
-      if (part instanceof Uint8Array) return Buffer.from(part).toString('utf8')
-      return String(part)
-    })
-    .join('')
-}
-
-class FakeBlob {
-  constructor(parts = [], options = {}) {
-    this.parts = parts
-    this.type = options.type || ''
-  }
-}
-
-class FakeFile extends FakeBlob {
-  constructor(parts, name, options = {}) {
-    super(parts, options)
-    this.name = name
-  }
-}
-
-class FakeFileReader {
-  readAsDataURL(blob) {
-    setTimeout(() => {
-      this.result = `data:${blob?.type || 'application/pdf'};base64,${Buffer.from(blobText(blob)).toString('base64')}`
-      this.onloadend?.()
-    }, 0)
-  }
-}
-
-class FakeDataTransfer {
-  constructor() {
-    this.files = []
-    this.items = {
-      add: (file) => {
-        this.files.push(file)
-      },
-    }
-  }
-}
-
-class FakeEvent {
-  constructor(type, options = {}) {
-    this.type = type
-    this.bubbles = options.bubbles || false
-  }
-}
-
-class FakeMouseEvent extends FakeEvent {}
-
-function loadGetFormsContent(document) {
-  const sandbox = {
-    chrome: { runtime: { sendMessage() {} } },
-    console: {
-      log() {},
-      table() {},
-      groupCollapsed() {},
-      groupEnd() {},
-    },
-    document,
-    location: {
-      hostname: 'job-boards.greenhouse.io',
-      href: 'https://job-boards.greenhouse.io/banyansoftware/jobs/5198644007',
-    },
-  }
-  sandbox.window = sandbox
-  sandbox.globalThis = sandbox
-
-  for (const file of [
-    'client/components/content/form_core.js',
-    'client/components/content/form_sites.js',
-  ]) {
-    vm.runInNewContext(read(file), sandbox, { filename: file })
-  }
-  vm.runInNewContext(read('client/components/content/content_getForms.js'), sandbox, {
-    filename: 'client/components/content/content_getForms.js',
-  })
-  return sandbox
-}
-
-function loadFillFormsContent({
-  modelData,
-  document = {
-    getElementById() {
-      return null
-    },
-    querySelector() {
-      return null
-    },
-    createElement() {
-      return { click() {} }
-    },
-  },
-  fetchResource = async () => ({ ok: true }),
-  initialLocalStorage = {},
-  stubGenerators = true,
-} = {}) {
-  const generatedTypes = []
-  const chatCalls = []
-  const sentMessages = []
-  const sandbox = {
-    Blob: FakeBlob,
-    DataTransfer: FakeDataTransfer,
-    Event: FakeEvent,
-    File: FakeFile,
-    FileReader: FakeFileReader,
-    MouseEvent: FakeMouseEvent,
-    Uint8Array,
-    atob: (value) => Buffer.from(value, 'base64').toString('binary'),
-    chrome: {
-      runtime: {
-        async sendMessage(message) {
-          sentMessages.push(message)
-          return { ok: true }
-        },
-      },
-    },
-    console: {
-      log() {},
-      table() {},
-      group() {},
-      groupCollapsed() {},
-      groupEnd() {},
-      error() {},
-    },
-    document,
-    location: {
-      hostname: 'job-boards.greenhouse.io',
-      href: 'https://job-boards.greenhouse.io/banyansoftware/jobs/5198644007',
-    },
-    localStorage: {
-      values: new Map(Object.entries(initialLocalStorage)),
-      getItem(key) {
-        return this.values.get(key) || ''
-      },
-      setItem(key, value) {
-        this.values.set(key, value)
-      },
-    },
-    callChatGPT: async (prompt, model, maxTokens, tools, chat) => {
-      chatCalls.push({ prompt, model, maxTokens, tools, chat })
-      return JSON.stringify(modelData)
-    },
-    fetchResource,
-    generatedTypes,
-    sentMessages,
-    chatCalls,
-    static_resource_endpoint: () => 'chrome-extension://extension-id/rsc',
-    pandoc_endpoint: () => 'https://getfrom.net/pandoc',
-    setTimeout,
-    clearTimeout,
-    toggleStatusNotification() {},
-  }
-  sandbox.window = sandbox
-  sandbox.globalThis = sandbox
-
-  for (const file of [
-    'client/components/content/form_core.js',
-    'client/components/content/form_sites.js',
-    'client/components/content/form_answers.js',
-  ]) {
-    vm.runInNewContext(read(file), sandbox, { filename: file })
-  }
-  vm.runInNewContext(read('client/components/content/content_fillForms.js'), sandbox, {
-    filename: 'client/components/content/content_fillForms.js',
-  })
-  if (stubGenerators) {
-    vm.runInContext(`
-      generateResume = async () => {
-        generatedTypes.push('resume')
-        return new Blob(['resume-pdf'], { type: 'application/pdf' })
-      }
-      generateCoverLetter = async () => {
-        generatedTypes.push('coverletter')
-        return new Blob(['coverletter-pdf'], { type: 'application/pdf' })
-      }
-    `, sandbox)
-  }
-
-  sandbox.window.userData = {
-    resumes: [{ text: JSON.stringify({ text: 'Resume text' }) }],
-    coverletters: [{ text: JSON.stringify({ text: 'Cover letter text' }) }],
-    bio: [{ text: 'Candidate bio' }],
-  }
-  sandbox.window.jobPost = { text: 'Job description' }
-
-  return { sandbox, generatedTypes, chatCalls, sentMessages }
-}
-
-test('Greenhouse file inputs use semantic upload labels instead of Attach controls', async () => {
-  const greenhouse = loadGetFormsContent(createGreenhouseDocument())
-
-  const formFields = await greenhouse.getGreenhouseForm()
-
-  assert.equal(formFields.find((field) => field.selector === '#resume')?.label, 'Resume/CV')
-  assert.equal(formFields.find((field) => field.selector === '#resume')?.uploadRole, 'resume')
-  assert.equal(formFields.find((field) => field.selector === '#cover_letter')?.label, 'Cover Letter')
-  assert.equal(formFields.find((field) => field.selector === '#cover_letter')?.uploadRole, 'coverLetter')
-})
-
-test('processForm preserves semantic Greenhouse document uploads omitted by model output', async () => {
-  const sourceFormData = [
-    {
-      id: 'field_1',
-      selector: '#resume',
-      kind: 'file',
-      label: 'Resume/CV',
-      required: false,
-      currentValue: '',
-      options: [],
-      uploadRole: 'resume',
-      site: 'greenhouse',
-    },
-    {
-      id: 'field_2',
-      selector: '#cover_letter',
-      kind: 'file',
-      label: 'Cover Letter',
-      required: false,
-      currentValue: '',
-      options: [],
-      uploadRole: 'coverLetter',
-      site: 'greenhouse',
-    },
-    {
-      id: 'field_3',
-      selector: '#portfolio',
-      kind: 'file',
-      label: 'Portfolio',
-      required: false,
-      currentValue: '',
-      options: [],
-      uploadRole: null,
-      site: 'greenhouse',
-    },
-  ]
-  const { sandbox, generatedTypes } = loadFillFormsContent({
-    modelData: { answers: {} },
-  })
-
-  const normalizedFields = await sandbox.processForm(sourceFormData)
-
-  const resumeFields = normalizedFields.filter((field) => field.selector === '#resume')
-  const coverLetterField = normalizedFields.find((field) => field.selector === '#cover_letter')
-
-  assert.equal(resumeFields.length, 1)
-  assert.equal(coverLetterField?.label, 'Cover Letter')
-  assert.equal(coverLetterField?.uploadRole, 'coverLetter')
-  assert.equal(normalizedFields.some((field) => field.selector === '#portfolio'), false)
-  assert.deepEqual(generatedTypes.sort(), ['coverletter', 'resume'])
-})
-
-test('Greenhouse cover-letter upload uses the real generator path and updates generated state', async () => {
-  const document = createGreenhouseDocument()
-  const sourceFormData = [
-    {
-      id: 'field_1',
-      selector: '#cover_letter',
-      kind: 'file',
-      label: 'Cover Letter',
-      required: false,
-      currentValue: '',
-      options: [],
-      uploadRole: 'coverLetter',
-      site: 'greenhouse',
-    },
-  ]
-  const generatedYaml = '---\nletter: Tailored MrBeast cover letter\n---'
-  const fetchCalls = []
-  const chatResponses = [JSON.stringify({ answers: {} }), generatedYaml]
-  const { sandbox, sentMessages } = loadFillFormsContent({
-    document,
-    modelData: { answers: {} },
-    stubGenerators: false,
-    initialLocalStorage: {
-      compressedRes: 'RESUME LATEX TEMPLATE',
-      expandedRes: 'RESUME EXPANDED LATEX TEMPLATE',
-    },
-    fetchResource: async (url, options = {}) => {
-      fetchCalls.push({ url, options })
-      if (url === 'chrome-extension://extension-id/rsc/compressed_cl.txt') {
-        return { text: async () => 'COVER LETTER LATEX TEMPLATE' }
-      }
-      if (url === 'https://getfrom.net/pandoc') {
-        return {
-          ok: true,
-          blob: async () => new FakeBlob(['coverletter-pdf'], { type: 'application/pdf' }),
-        }
-      }
-      throw new Error(`Unexpected fetchResource URL: ${url}`)
-    },
-  })
-  sandbox.callChatGPT = async (prompt, model, maxTokens, tools, chat) => {
-    sandbox.chatCalls.push({ prompt, model, maxTokens, tools, chat })
-    return chatResponses.shift()
-  }
-  sandbox.window.userData = {
-    resumes: [{ text: JSON.stringify({ text: 'Resume text' }) }],
-    coverletters: [{ text: JSON.stringify({ text: 'Cover letter text' }) }],
-    editorData: {
-      resume: { id: 1, template: 'Compressed', text: 'Resume text' },
-      coverletter: { id: 2, template: 'Compressed', text: 'Cover letter text', tailorText: 'Mention creator operations.' },
-    },
-    bio: [{ text: 'Candidate bio' }],
-  }
-  sandbox.window.editorData = sandbox.window.userData.editorData
-  sandbox.window.jobPost = { text: 'MrBeast job description' }
-  sandbox.window.postData = { id: 5198644007, companyName: 'MrBeast', jobTitle: 'Producer', text: 'MrBeast job description' }
-
-  const normalizedFields = await sandbox.processForm(sourceFormData)
-
-  assert.equal(normalizedFields.length, 1)
-  assert.equal(normalizedFields[0].selector, '#cover_letter')
-  assert.equal(normalizedFields[0].uploadRole, 'coverLetter')
-
-  const fillResult = await sandbox.window.fillForms({
-    fillFormsOptions: JSON.stringify(normalizedFields),
-  })
-  await new Promise((resolve) => setTimeout(resolve, 10))
-
-  const coverLetterInput = document.getElementById('cover_letter')
-  assert.deepEqual(Array.from(fillResult), [true])
-  assert.equal(coverLetterInput.files.length, 1)
-  assert.equal(coverLetterInput.files[0].name, 'coverletter.pdf')
-  assert.deepEqual(coverLetterInput.events, ['mousedown', 'mouseup', 'input', 'change'])
-
-  assert.deepEqual(fetchCalls.map(({ url }) => url), [
-    'chrome-extension://extension-id/rsc/compressed_cl.txt',
-    'https://getfrom.net/pandoc',
+test('Greenhouse uses the upload captions even when both inputs say Attach', async () => {
+  const resume = upload('document_1', 'Resume/CV')
+  const letter = upload('document_2', 'Cover Letter')
+  const { context } = greenhouse([resume, letter])
+  const { stage, fields } = await context.getForms()
+  assert.equal(context.jobPage.site, 'Greenhouse')
+  assert.equal(stage, 'site')
+  assert.deepEqual(Array.from(fields, f => [f.label, f.upload, f.kind, f.editable]), [
+    ['Resume/CV', 'resume', 'file', false],
+    ['Cover Letter', 'coverletter', 'file', false],
   ])
-  const pandocBody = JSON.parse(fetchCalls[1].options.body)
-  assert.equal(pandocBody.text, generatedYaml)
-  assert.equal(pandocBody.latex, 'COVER LETTER LATEX TEMPLATE')
+})
 
-  const generatedMessage = sentMessages.find((message) => message.toAppAction === 'handleAutoApply')
-  assert.equal(generatedMessage?.data.type, 'coverletter')
-  assert.equal(generatedMessage?.data.text, generatedYaml)
-  assert.match(generatedMessage?.data.base64EncodedData, /^data:application\/pdf;base64,/)
-  assert.equal(sandbox.window.postData.coverletter, generatedYaml)
-  assert.match(sandbox.window.postData.coverletter64, /^data:application\/pdf;base64,/)
+test('Greenhouse attaches supplied PDFs independently of model answers and leaves the portfolio manual', async () => {
+  const firstName = new Control('First name')
+  const resume = upload('document_1', 'Resume/CV')
+  const letter = upload('document_2', 'Cover Letter')
+  const portfolio = upload('document_3', 'Portfolio')
+  const { apply, calls, storage, messages } = greenhouse([firstName, resume, letter, portfolio])
+  storage.postData.resume64 = 'data:application/pdf;base64,' + btoa('resume contents')
+  storage.postData.coverletter64 = 'data:application/pdf;base64,' + btoa('letter contents')
+  const result = await apply()
+  assert.equal(result.stage, 'review')
+  assert.equal(result.filled, 2)
+  assert.equal(calls.length, 1)
+  const { questions } = JSON.parse(JSON.parse(calls[0].options.body).messages[1].content)
+  assert.deepEqual(questions.map(q => q.label), ['First name'])
+  assert.deepEqual(Array.from(result.review.fields, f => [f.label, f.editable]), [
+    ['First name', true], ['Portfolio', false],
+  ])
+  for (const [input, name, contents] of [[resume, 'resume.pdf', 'resume contents'], [letter, 'coverletter.pdf', 'letter contents']]) {
+    assert.equal(input.files.length, 1)
+    assert.equal(input.files[0].name, name)
+    assert.equal(input.files[0].type, 'application/pdf')
+    assert.equal(await input.files[0].text(), contents)
+    assert.deepEqual(input.events, ['change'])
+  }
+  assert.deepEqual(portfolio.files, [])
+  assert.deepEqual(portfolio.events, [])
+  assert.equal(messages.some(m => ['compileLocalPdf', 'handleAutoApply'].includes(m.toAppAction)), false)
+})
+
+test('Greenhouse leaves a cover letter for manual attachment when only text is available', async () => {
+  const letter = upload('document_2', 'Cover Letter')
+  letter.required = true
+  const { apply, review, storage, messages } = greenhouse([letter])
+  storage.userData.editorData = { coverletter: { text: 'Draft only', template: 'Compressed' } }
+  storage.postData.coverletter = 'Draft only'
+  const result = await apply()
+  assert.equal(result.stage, 'review')
+  assert.equal(result.filled, 0)
+  assert.equal(result.review.site, 'Greenhouse')
+  assert.equal(result.review.fields.length, 1)
+  const [field] = result.review.fields
+  assert.equal(field.label, 'Cover Letter')
+  assert.equal(field.kind, 'file')
+  assert.equal(field.required, true)
+  assert.equal(field.editable, false)
+  assert.equal((await review(result.review, { action: 'show', fieldId: field.id })).ok, true)
+  assert.equal(letter.located, true)
+  assert.equal((await review(result.review, { fieldId: field.id, value: 'Draft only' })).ok, false)
+  assert.deepEqual(letter.files, [])
+  assert.deepEqual(letter.events, [])
+  assert.equal(storage.postData.coverletter64, undefined)
+  assert.deepEqual(messages, [])
 })

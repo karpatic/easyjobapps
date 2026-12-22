@@ -1,487 +1,202 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import vm from 'node:vm'
+import { Control, page } from './application-fixture.js'
 
-const read = (file) => readFileSync(file, 'utf8')
+const pdf = text => 'data:application/pdf;base64,' + btoa(text)
 
-function createFileInput(id) {
-  return {
-    id,
-    type: 'file',
-    files: [],
-    events: [],
-    dispatchEvent(event) {
-      this.events.push(event.type)
-    },
+test('Apply attaches a newly compiled resume and a saved cover letter with lowercase names and bubbling change events', async () => {
+  const resume = new Control('Resume/CV', '', 'file')
+  const letter = new Control('Cover letter', '', 'file')
+  const { apply, storage, context } = page([resume, letter])
+  storage.userData.editorData = { resume: { text: 'Sample skills', template: 'Advanced', latexText: 'Resume template' } }
+  storage.postData.coverletter64 = pdf('provided letter')
+  const yaml = '---\nname: Jana\n---'
+  const sent = []
+  context.chrome.runtime.sendMessage = async message => {
+    sent.push(message)
+    if (message.toSwAction === 'fetchData') return { ok: true, content: { choices: [{ message: { content: yaml } }] } }
+    if (message.toAppAction === 'compileLocalPdf') return { ok: true, dataUrl: pdf('compiled resume') }
   }
-}
-
-function setUploadAcceptance(rootNode, text) {
-  rootNode.innerText = text
-  rootNode.textContent = text
-}
-
-function createRipplingUploadHarness({ initialAcceptance = '' } = {}) {
-  const input = createFileInput('resumeUpload')
-  const uploadRoot = { innerText: initialAcceptance, textContent: initialAcceptance }
-  input.closest = () => uploadRoot
-  const document = {
-    getElementById(id) {
-      return id === 'resumeUpload' ? input : null
-    },
-    querySelector() {
-      return null
-    },
-  }
-  const { window } = loadFillFormsContent(document)
-  const field = {
-    id: 'field_1',
-    selector: '#resumeUpload',
-    kind: 'file',
-    label: 'Resume',
-    required: true,
-    currentValue: '',
-    options: [],
-    uploadRole: 'resume',
-    site: 'rippling',
-  }
-  return {
-    input,
-    uploadRoot,
-    fill: () => window.fillForms({ fillFormsOptions: JSON.stringify([field]) }),
-  }
-}
-
-function createControlledTextInput({ id, type = 'email', required = false, initialValue = '' }) {
-  const state = {
-    value: initialValue,
-    valid: !required || Boolean(initialValue),
-    ignoredEvents: [],
-    registeredEvents: [],
-  }
-  let domValue = initialValue
-  let trackedValue = initialValue
-  const input = {
-    id,
-    type,
-    get value() {
-      return domValue
-    },
-    set value(value) {
-      domValue = String(value)
-      trackedValue = domValue
-    },
-    _valueTracker: {
-      getValue() {
-        return trackedValue
-      },
-      setValue(value) {
-        trackedValue = String(value)
-      },
-    },
-    blur() {},
-    click() {},
-    focus() {},
-    getAttribute() {
-      return null
-    },
-    dispatchEvent(event) {
-      if (event.type === 'input' || event.type === 'change') {
-        const nextValue = this.value
-        if (this._valueTracker.getValue() === nextValue) {
-          state.ignoredEvents.push(event.type)
-          return true
-        }
-
-        this._valueTracker.setValue(nextValue)
-        state.value = nextValue
-        state.valid = !required || Boolean(nextValue)
-        state.registeredEvents.push(event.type)
-      }
-      return true
-    },
-  }
-
-  return { input, state }
-}
-
-function blobText(blob) {
-  return (blob?.parts || [])
-    .map((part) => {
-      if (typeof part === 'string') return part
-      if (part instanceof Uint8Array) return Buffer.from(part).toString('utf8')
-      return String(part)
-    })
-    .join('')
-}
-
-class FakeBlob {
-  constructor(parts = [], options = {}) {
-    this.parts = parts
-    this.type = options.type || ''
-  }
-}
-
-class FakeFile extends FakeBlob {
-  constructor(parts, name, options = {}) {
-    super(parts, options)
-    this.name = name
-  }
-}
-
-class FakeFileReader {
-  readAsDataURL(blob) {
-    setTimeout(() => {
-      this.result = `data:${blob?.type || 'application/pdf'};base64,${Buffer.from(blobText(blob)).toString('base64')}`
-      this.onloadend?.()
-    }, 0)
-  }
-}
-
-class FakeDataTransfer {
-  constructor() {
-    this.files = []
-    this.items = {
-      add: (file) => {
-        this.files.push(file)
-      },
+  context.FileReader = class {
+    async readAsDataURL(blob) {
+      this.result = pdf(await blob.text())
+      this.onload()
     }
   }
+  const changes = []
+  for (const field of [resume, letter]) {
+    field.dispatchEvent = event => changes.push([field.name, event.type, event.bubbles, field.files.length])
+  }
+
+  const result = await apply()
+  assert.equal(result.stage, 'complete')
+  assert.equal(result.filled, 2)
+  assert.deepEqual(changes, [['Resume/CV', 'change', true, 1], ['Cover letter', 'change', true, 1]])
+  for (const [field, name, text] of [[resume, 'resume.pdf', 'compiled resume'], [letter, 'coverletter.pdf', 'provided letter']]) {
+    const [file] = field.files
+    assert.ok(file instanceof File)
+    assert.equal(file.name, name)
+    assert.equal(file.type, 'application/pdf')
+    assert.equal(await file.text(), text)
+  }
+  assert.deepEqual(sent.map(m => m.toSwAction || m.toAppAction), ['fetchData', 'compileLocalPdf', 'handleAutoApply'])
+  assert.equal(sent[1].data.text, yaml)
+  assert.equal(sent[2].data.type, 'resume')
+  assert.equal(sent[2].data.base64EncodedData, pdf('compiled resume'))
+  assert.equal(storage.postData.coverletter64, pdf('provided letter'))
+})
+
+// Advance the widget's clock at the page's actual timer boundaries. The file
+// stays selected even if the site never acknowledges it or rejects it later.
+function rippling(acceptance) {
+  const resume = new Control('Resume', '', 'file')
+  resume.required = true
+  let elapsed = 0
+  const observed = new Set()
+  const wrapper = {
+    get innerText() {
+      const text = acceptance(elapsed)
+      if (text && resume.files?.length) observed.add(elapsed)
+      return text
+    },
+    get textContent() { return this.innerText },
+    querySelector: () => null,
+    getAttribute: () => null,
+    checkVisibility: () => true,
+  }
+  resume.closest = selector => selector.includes('.field-wrapper') ? wrapper : null
+  resume.parentElement = wrapper
+  const { apply, storage, context, document, form } = page([resume], { url: 'https://ats.rippling.com/sample/apply' })
+  document.querySelector = selector => selector === 'form#application-form' ? form : null
+  storage.postData.resume64 = pdf('resume')
+  context.setTimeout = (fn, ms) => {
+    elapsed += ms
+    queueMicrotask(fn)
+  }
+  return { apply, resume, observed, elapsed: () => elapsed }
 }
 
-class FakeEvent {
-  constructor(type, options = {}) {
-    this.type = type
-    this.bubbles = options.bubbles || false
-  }
-}
+test('Rippling waits for a delayed filename to remain visible after file selection', async () => {
+  const { apply, resume, observed } = rippling(ms => ms >= 450 ? 'Attached resume.pdf' : '')
+  const result = await apply()
+  assert.equal(result.stage, 'complete')
+  assert.equal(result.filled, 1)
+  assert.deepEqual(resume.events, ['change'])
+  assert.equal(resume.files[0].name, 'resume.pdf')
+  assert.ok(observed.size >= 3, 'acceptance must survive repeated checks after the delay')
+})
 
-class FakeMouseEvent extends FakeEvent {}
+test('Rippling accepts a stable visible file count only after separate observations', async () => {
+  const { apply, observed } = rippling(() => '1 file selected')
+  const result = await apply()
+  assert.equal(result.stage, 'complete')
+  assert.equal(result.filled, 1)
+  assert.ok(observed.size >= 3)
+  assert.ok(Math.max(...observed) - Math.min(...observed) >= 300)
+})
 
-function createClickableElement({ id = '', tagName = 'BUTTON', type = 'button' } = {}) {
-  return {
-    id,
-    tagName,
-    type,
-    clicks: 0,
-    events: [],
-    blur() {},
-    click() {
-      this.clicks += 1
-    },
-    focus() {},
-    getAttribute() {
-      return null
-    },
-    dispatchEvent(event) {
-      this.events.push(event.type)
-      return true
-    },
-  }
-}
-
-function loadFillFormsContent(document, chromeRuntime = { sendMessage() {} }) {
-  const sandbox = {
-    Blob: FakeBlob,
-    DataTransfer: FakeDataTransfer,
-    Event: FakeEvent,
-    File: FakeFile,
-    FileReader: FakeFileReader,
-    MouseEvent: FakeMouseEvent,
-    Uint8Array,
-    atob: (value) => Buffer.from(value, 'base64').toString('binary'),
-    chrome: { runtime: chromeRuntime },
-    console: {
-      log() {},
-      table() {},
-      group() {},
-      groupCollapsed() {},
-      groupEnd() {},
-      error() {},
-    },
-    document,
-    location: { hostname: 'example.com', href: 'https://example.com/apply' },
-    localStorage: {
-      getItem() { return '' },
-      setItem() {},
-    },
-    setTimeout,
-    clearTimeout,
-    toggleStatusNotification() {},
-  }
-  sandbox.window = sandbox
-  sandbox.globalThis = sandbox
-
-  const context = vm.createContext(sandbox)
-  for (const file of [
-    'client/components/content/form_core.js',
-    'client/components/content/form_sites.js',
-    'client/components/content/form_answers.js',
+test('Rippling hands an unconfirmed or unstable selection back for review even with a live FileList', async () => {
+  for (const [scenario, acceptance] of [
+    ['empty', () => ''],
+    ['transient', ms => ms <= 300 ? 'resume.pdf' : ''],
+    ['intermittent', ms => ms % 450 ? 'resume.pdf' : ''],
+    ['rejected', () => 'resume.pdf upload failed'],
+    ['unrelated filename', () => 'portfolio.pdf'],
   ]) {
-    vm.runInContext(read(file), context, { filename: file })
+    const { apply, resume, elapsed } = rippling(acceptance)
+    const result = await apply()
+    assert.equal(resume.files.length, 1, scenario)
+    assert.deepEqual(resume.events, ['change'], scenario)
+    assert.equal(result.stage, 'review', scenario)
+    assert.equal(result.filled, 0, scenario)
+    assert.equal(result.review.site, 'Rippling')
+    assert.equal(result.review.fields.length, 1)
+    assert.equal(result.review.fields[0].label, 'Resume')
+    assert.equal(result.review.fields[0].editable, false)
+    assert.ok(elapsed() <= 4000, 'verification should time out')
+    const selected = resume.files[0]
+    assert.equal((await apply()).stage, 'review', 'retry must not claim the same unconfirmed file')
+    assert.equal(resume.files[0], selected)
+    assert.deepEqual(resume.events, ['change'], 'retry must leave the file alone')
   }
-  vm.runInContext(read('client/components/content/content_fillForms.js'), context, {
-    filename: 'client/components/content/content_fillForms.js',
+})
+
+test('A React-controlled required email receives the native setter and bubbling input before change', async () => {
+  const email = 'candidate@example.invalid'
+  const field = new Control('Email', '', 'email')
+  field.required = true
+  field.validity = { get valid() { return field.value.includes('@') } }
+  let tracked = ''
+  let registered = ''
+  // A framework-installed property updates its tracker on direct assignment.
+  // The input event only registers a value when it differs from that tracker.
+  Object.defineProperty(field, 'value', {
+    get() { return this.current },
+    set(value) { this.current = tracked = value },
   })
-  vm.runInContext(`
-    generatedResume = Promise.resolve(new Blob(['resume-pdf'], { type: 'application/pdf' }))
-    generatedCoverLetter = Promise.resolve(new Blob(['coverletter-pdf'], { type: 'application/pdf' }))
-  `, context)
-
-  return { context, window: sandbox.window }
-}
-
-test('generated resume and cover-letter uploads are selected with lowercase file names', async () => {
-  const inputs = {
-    resumeUpload: createFileInput('resumeUpload'),
-    coverletterUpload: createFileInput('coverletterUpload'),
+  const events = []
+  field.dispatchEvent = event => {
+    events.push([event.type, event.bubbles])
+    if (event.type === 'input' && field.value !== tracked) registered = tracked = field.value
   }
-  const document = {
-    getElementById(id) {
-      return inputs[id] || null
-    },
-    querySelector() {
-      return null
-    },
-  }
-  const { window } = loadFillFormsContent(document)
+  field.value = email
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  assert.equal(registered, '')
+  field.value = ''
+  assert.equal(field.validity.valid, false)
+  events.length = 0
+  const { apply } = page([field], { answers: [{ id: 'field_1', value: email }] })
+  const result = await apply()
+  assert.equal(result.stage, 'complete')
+  assert.equal(result.filled, 1)
+  assert.equal(registered, email)
+  assert.equal(field.validity.valid, true)
+  assert.equal(field.value, email)
+  assert.deepEqual(events, [['input', true], ['change', true]])
+})
 
-  const result = await window.fillForms({
-    fillFormsOptions: JSON.stringify([
-      {
-        id: 'field_1',
-        selector: '#resumeUpload',
-        kind: 'file',
-        label: 'Resume',
-        required: false,
-        currentValue: '',
-        options: [],
-        uploadRole: 'resume',
-        site: 'generic',
-      },
-      {
-        id: 'field_2',
-        selector: '#coverletterUpload',
-        kind: 'file',
-        label: 'Cover Letter',
-        required: false,
-        currentValue: '',
-        options: [],
-        uploadRole: 'coverLetter',
-        site: 'generic',
-      },
-    ]),
+test('Ashby sponsorship choices stay manual even when a model supplies a Yes/No button selector', async () => {
+  const question = new Control('Will you require visa sponsorship?', '', 'checkbox')
+  question.required = true
+  question.checked = false
+  const first = new Control('First name')
+  const { apply, review, calls, document, form } = page([question, first], {
+    url: 'https://jobs.ashbyhq.com/example/role/application',
+    answers: [{ id: 'field_1', value: 'No', selector: '#no' }, { id: 'field_2', value: 'Jana' }],
   })
-
-  assert.deepEqual(Array.from(result), [true, true])
-  assert.equal(inputs.resumeUpload.files.length, 1)
-  assert.equal(inputs.resumeUpload.files[0].name, 'resume.pdf')
-  assert.deepEqual(inputs.resumeUpload.events, ['mousedown', 'mouseup', 'input', 'change'])
-  assert.equal(inputs.coverletterUpload.files.length, 1)
-  assert.equal(inputs.coverletterUpload.files[0].name, 'coverletter.pdf')
-  assert.deepEqual(inputs.coverletterUpload.events, ['mousedown', 'mouseup', 'input', 'change'])
+  let clicks = 0
+  const button = { click() { clicks++ } }
+  question.click = button.click
+  document.querySelector = selector => selector === '#no' ? button : selector.includes('#form') ? form : null
+  const result = await apply()
+  assert.equal(result.stage, 'review')
+  assert.equal(result.review.site, 'Ashby')
+  assert.equal(first.value, 'Jana')
+  assert.equal(calls.length, 1)
+  assert.doesNotMatch(JSON.stringify(calls), /sponsorship/)
+  const [field] = result.review.fields
+  assert.equal(field.label, question.name)
+  assert.equal(field.editable, false)
+  assert.equal((await review(result.review, { fieldId: field.id, value: 'No' })).ok, false)
+  assert.equal(clicks, 0)
+  assert.equal(question.checked, false)
+  assert.deepEqual(question.events, [])
 })
 
-test('Rippling upload verification waits for delayed visible acceptance', async () => {
-  const { input, uploadRoot, fill } = createRipplingUploadHarness()
-  const timer = setTimeout(() => setUploadAcceptance(uploadRoot, 'resume.pdf'), 40)
-
-  const result = await fill()
-
-  clearTimeout(timer)
-  assert.deepEqual(Array.from(result), [true])
-  assert.equal(input.files.length, 1)
-  assert.match(uploadRoot.innerText, /resume\.pdf/)
-})
-
-test('Rippling upload verification requires stable visible acceptance before success', async () => {
-  const { fill } = createRipplingUploadHarness({ initialAcceptance: '1 file selected' })
-  const startedAt = Date.now()
-
-  const result = await fill()
-
-  assert.deepEqual(Array.from(result), [true])
-  assert.equal(Date.now() - startedAt >= 35, true)
-})
-
-test('Rippling upload verification fails for empty or unstable visible acceptance', async () => {
-  const empty = createRipplingUploadHarness()
-
-  assert.deepEqual(Array.from(await empty.fill()), [false])
-  assert.equal(empty.input.files.length, 1)
-  assert.equal(empty.uploadRoot.innerText, '')
-
-  const unstable = createRipplingUploadHarness({ initialAcceptance: 'resume.pdf' })
-  const timer = setTimeout(() => setUploadAcceptance(unstable.uploadRoot, ''), 20)
-
-  assert.deepEqual(Array.from(await unstable.fill()), [false])
-  assert.equal(unstable.input.files.length, 1)
-  assert.equal(unstable.uploadRoot.innerText, '')
-  clearTimeout(timer)
-})
-
-test('React-controlled email input registers filled state and required validity', async () => {
-  const email = 'candidate@example.com'
-  const directAssignment = createControlledTextInput({ id: 'directEmail', required: true })
-
-  directAssignment.input.value = email
-  directAssignment.input.dispatchEvent(new FakeEvent('input', { bubbles: true }))
-
-  assert.equal(directAssignment.input.value, email)
-  assert.equal(directAssignment.state.value, '')
-  assert.equal(directAssignment.state.valid, false)
-  assert.deepEqual(directAssignment.state.ignoredEvents, ['input'])
-
-  const controlledEmail = createControlledTextInput({ id: 'ashbyEmail', required: true })
-  const document = {
-    getElementById(id) {
-      return id === 'ashbyEmail' ? controlledEmail.input : null
-    },
-    querySelector() {
-      return null
-    },
-  }
-  const { window } = loadFillFormsContent(document)
-
-  const result = await window.fillForms({
-    fillFormsOptions: JSON.stringify([
-      {
-        id: 'field_1',
-        selector: '#ashbyEmail',
-        kind: 'text',
-        label: 'Email',
-        required: true,
-        currentValue: '',
-        options: [],
-        uploadRole: null,
-        site: 'generic',
-        answer: { value: email, source: 'explicit' },
-      },
-    ]),
-  })
-
-  assert.deepEqual(Array.from(result), [true])
-  assert.equal(controlledEmail.input.value, email)
-  assert.equal(controlledEmail.state.value, email)
-  assert.equal(controlledEmail.state.valid, true)
-  assert.deepEqual(controlledEmail.state.registeredEvents, ['input'])
-})
-
-test('Ashby Yes/No normalized options click the selected button', async () => {
-  const fieldPath = '1d1f1ab4-c0fb-4a31-bd1d-sponsorship'
-  const fieldSelector = `.ashby-application-form-field-entry[data-field-path="${fieldPath}"]`
-  const noButtonSelector = `${fieldSelector} button:nth-of-type(2)`
-  const fieldEntry = createClickableElement({ tagName: 'DIV', type: undefined })
-  const hiddenCheckbox = createClickableElement({ tagName: 'INPUT', type: 'checkbox' })
-  const noButton = createClickableElement({ tagName: 'BUTTON', type: 'button' })
-  const document = {
-    getElementById() {
-      return null
-    },
-    querySelector(selector) {
-      if (selector === fieldSelector) return fieldEntry
-      if (selector === noButtonSelector) return noButton
-      if (selector === `input[name='${fieldPath}']`) return hiddenCheckbox
-      return null
-    },
-  }
-  const { window } = loadFillFormsContent(document)
-
-  const result = await window.fillForms({
-    fillFormsOptions: JSON.stringify([
-      {
-        id: 'field_1',
-        selector: fieldSelector,
-        kind: 'checkbox',
-        label: 'Will you require visa sponsorship now or in the future? *',
-        required: true,
-        currentValue: '',
-        options: [{ value: 'No', label: 'No', selector: noButtonSelector }],
-        uploadRole: null,
-        site: 'ashby',
-        answer: { value: 'No', source: 'explicit' },
-      },
-    ]),
-  })
-
-  assert.deepEqual(Array.from(result), [true])
-  assert.equal(noButton.clicks, 1)
-  assert.equal(hiddenCheckbox.clicks, 0)
-})
-
-test('assumed answers get a tiny review badge and can be corrected on the live field', async () => {
-  const controlledAnswer = createControlledTextInput({ id: 'assumedAnswer', required: true })
-  let insertedBadge = null
-  const label = {
-    parentNode: {
-      insertBefore(element) {
-        insertedBadge = element
-      },
-    },
-    nextSibling: null,
-    insertAdjacentElement(_position, element) {
-      insertedBadge = element
-    },
-  }
-  controlledAnswer.input.closest = () => label
-  const document = {
-    createElement(tagName) {
-      return {
-        tagName,
-        attributes: {},
-        style: {},
-        events: {},
-        setAttribute(name, value) {
-          this.attributes[name] = value
-        },
-        addEventListener(type, handler) {
-          this.events[type] = handler
-        },
-      }
-    },
-    getElementById(id) {
-      return id === 'assumedAnswer' ? controlledAnswer.input : null
-    },
-    querySelector() {
-      return null
-    },
-  }
-  const { window } = loadFillFormsContent(document)
-  const field = {
-    id: 'field_1',
-    selector: '#assumedAnswer',
-    kind: 'text',
-    label: 'Preferred office location',
-    required: true,
-    currentValue: '',
-    options: [],
-    uploadRole: null,
-    site: 'generic',
-    answer: { value: 'Remote', source: 'inferred' },
-    answerSource: 'assumption',
-    assumptionId: 'assumption-office-location',
-    assumptionQuestion: 'Preferred office location',
-    assumptionAnswer: 'Remote',
-    assumptionRationale: 'The job posting describes the role as remote.',
-  }
-
-  const result = await window.fillForms({ fillFormsOptions: JSON.stringify([field]) })
-
-  assert.deepEqual(Array.from(result), [true])
-  assert.equal(controlledAnswer.state.value, 'Remote')
-  assert.equal(insertedBadge.textContent, '?')
-  assert.equal(insertedBadge.attributes['data-freejobapps-assumption-id'], 'assumption-office-location')
-  assert.equal(typeof insertedBadge.events.click, 'function')
-
-  const correction = await window.applyAssumptionCorrection({
-    data: {
-      assumptionId: 'assumption-office-location',
-      field,
-      answer: 'Hybrid',
-    },
-  })
-
-  assert.equal(correction.ok, true)
-  assert.equal(controlledAnswer.state.value, 'Hybrid')
+test('An inferred office preference stays blank until the applicant approves an answer in review', async () => {
+  const office = new Control('Preferred office location')
+  const { apply, review } = page([office], { answers: [{ id: 'field_1', value: 'Remote', source: 'inferred' }] })
+  const result = await apply()
+  assert.equal(result.stage, 'review')
+  assert.equal(result.filled, 0)
+  const [field] = result.review.fields
+  assert.equal(field.editable, true)
+  assert.equal((await review(result.review, { fieldId: field.id, action: 'show' })).ok, true)
+  assert.equal(office.located, true)
+  assert.equal(office.value, '')
+  assert.deepEqual(office.events, [])
+  assert.equal((await review(result.review, { fieldId: field.id, value: 'Hybrid' })).ok, true)
+  assert.equal((await review(result.review, { fieldId: field.id, value: 'Remote' })).ok, false)
+  assert.equal(office.value, 'Hybrid')
+  assert.deepEqual(office.events, ['input', 'change'])
 })
