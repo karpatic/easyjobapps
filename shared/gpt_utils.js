@@ -68,7 +68,7 @@ Return an empty array for attributes where valid values are not found.`
 // 1. Sends bad queries to junk,
 // 2. updates existing company records with post info.
 // 3. inserts post info into posts table.
-async function addOrUpdateCompanyAndPostData(metaData) {
+async function addOrUpdateCompanyAndPostData(metaData, oaikey) {
   console.group("addOrUpdateCompanyAndPostData");
   let {companyName, jobs, websiteUrl, user_id} = metaData
   let company_id = false;
@@ -97,7 +97,7 @@ async function addOrUpdateCompanyAndPostData(metaData) {
     post = (await db.selectPostsTable(metaData))[0];
     post_id = post?.id;
     post_id && console.log(":extracts_create_for_post:");
-    post_id && (await gpt.extracts_create_for_post({ company_id, post_id, user_id }));
+    post_id && (await gpt.extracts_create_for_post({ company_id, post_id, user_id, oaikey }));
     post = await db.getExistingPost(post_id, user_id);
     console.groupEnd();
   } else {

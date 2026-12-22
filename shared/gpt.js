@@ -67,7 +67,7 @@ async function post_create(body) {
       }
       metaData.user_id = user_id
       console.log(':gpt:addOrupdatecomp:') //, Object.keys(metaData))
-      post = await gptutils.addOrUpdateCompanyAndPostData(metaData) // Add or Updates Post too. Returns post + companyName
+      post = await gptutils.addOrUpdateCompanyAndPostData(metaData, oaikey) // Add or Updates Post too. Returns post + companyName
       console.log(':gpt:addOrupdatecomp:END') //, {post})
       returnThis.data = post
     }

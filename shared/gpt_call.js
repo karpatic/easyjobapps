@@ -38,32 +38,38 @@ async function callChatGPT(
 }
 
 function splitTextIntoChunks(text, chunkSize, overlapFraction = 0.1) {
-  const chunks = [];
-  let startIndex = 0;
-  while (startIndex < text.length) {
-    const chunk = text.slice(startIndex, startIndex + chunkSize);
-    chunks.push(chunk);
-    if (chunkSize >= text.length) {
-      break;
-    }
-    startIndex += chunkSize * overlapFraction; // Overlap by 1/n of the chunkSize
+  if (!Number.isSafeInteger(chunkSize) || chunkSize < 1 ||
+      !Number.isFinite(overlapFraction) || overlapFraction < 0 || overlapFraction >= 1) {
+    throw new RangeError('Expected a positive chunk size and an overlap from 0 up to (but excluding) 1.')
   }
-  return chunks;
+  const step = chunkSize - Math.floor(chunkSize * overlapFraction)
+  const chunks = []
+  for (let start = 0; start < text.length; start += step) {
+    chunks.push(text.slice(start, start + chunkSize))
+    if (start + chunkSize >= text.length) break
+  }
+  return chunks
 }
 
+const isRecord = value => value && typeof value === 'object' && !Array.isArray(value)
+const isValue = value => ['string', 'number', 'boolean'].includes(typeof value) && value !== ''
+
 const mergeRecords = async (records, user_id, oaikey) => {
-  if (records.length === 1) return records;
-  let merged = records.reduce((acc, cur) => {
-    Object.keys(cur).forEach(key => {
-      let curVal = cur[key];
-      curVal = curVal === undefined || curVal === "" ? [] : curVal;
-      curVal = Array.isArray(curVal) ? curVal : [curVal];
-      acc[key] = [...new Set((acc[key] || []).concat(curVal))];
-    });
-    return acc;
-  }, {});
-  console.log('~~~~~~~~~~~~~~~~ CALLING mergeRecords::~~~~~~~~~~')
-  merged = await callChatGPT([
+  // Both extraction paths read the first record, even when the post spanned multiple chunks.
+  const usable = records.filter(record => isRecord(record) && Object.keys(record).length)
+  if (!usable.length) return [{}]
+  if (usable.length === 1) return usable
+  const values = new Map()
+  for (const record of usable) {
+    for (const [key, field] of Object.entries(record)) {
+      if (!values.has(key)) values.set(key, new Set())
+      for (const value of Array.isArray(field) ? field : [field]) {
+        if (isValue(value)) values.get(key).add(value)
+      }
+    }
+  }
+  const merged = Object.fromEntries([...values].map(([key, items]) => [key, [...items]]))
+  const response = await callChatGPT([
     {
       role: "system",
       content: `
@@ -81,7 +87,19 @@ concise and structured form possible, with every attribute preserved as an array
     },
     { role: "user", content: JSON.stringify(merged) }
   ], models.defaultModel, 4096, false, false, user_id, oaikey, undefined, 'jobs');
-  return JSON.parse(merged);
-};
+  // Consolidation is optional. Keep the local union if the provider drops a field or fails.
+  try {
+    const refined = JSON.parse(response)
+    if (isRecord(refined) && Object.keys(refined).length === values.size &&
+        Object.keys(merged).every(key => Object.hasOwn(refined, key) &&
+          Array.isArray(refined[key]) && refined[key].every(isValue) &&
+          Boolean(refined[key].length) === Boolean(merged[key].length))) {
+      return [refined]
+    }
+  } catch {
+    // A malformed response should not discard extracted details.
+  }
+  return [merged]
+}
 
 export { callChatGPT, splitTextIntoChunks, mergeRecords };
