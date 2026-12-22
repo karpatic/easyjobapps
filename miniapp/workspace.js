@@ -19,8 +19,9 @@ export function workspace(source, sample = false) {
   return { data, jobs, sample }
 }
 
-export function transfer(space) {
-  return writePortable({ ...space.data, currentApplication: space.jobs[0]?.details || {} })
+export function transfer(space, { includeJob = true } = {}) {
+  const currentApplication = includeJob ? space.jobs[0]?.details : null
+  return writePortable({ ...space.data, currentApplication: currentApplication || {} })
 }
 
 export function sampleWorkspace() {

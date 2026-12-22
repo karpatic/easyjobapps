@@ -104,7 +104,7 @@ function Quote({ task, profile, job }) {
   </>
 }
 
-function Transfer({ space, open, picker, error }) {
+function Transfer({ space, reviewExport, picker, error }) {
   const job = space.jobs[0]?.details
   return <section>
     <div className="heading"><h1>Transfer</h1></div>
@@ -123,8 +123,8 @@ function Transfer({ space, open, picker, error }) {
         <h2>Take a copy with you</h2>
         <p><b>{space.data.profile.username}</b> · {plural(titles(space.data.profile).length, 'document')}</p>
         <p>{job ? 'Current job only · ' + jobTitle(job) + ' at ' + company(job) : 'No current job'}</p>
-        <button className="secondary wide" onClick={() => open('export')}>Review export</button>
-        <p className="hint">Includes your bio and portable settings. Other jobs, stages, PDFs and saved keys stay behind.</p>
+        <button className="secondary wide" onClick={() => reviewExport(Boolean(job))}>Review export</button>
+        <p className="hint">You can leave out the current job and its drafts. Other jobs, stages, PDFs and saved keys stay behind.</p>
       </article>
     </div>
     <details className="card pad">
@@ -199,10 +199,19 @@ function App({ initial, store }) {
       setError(err.name === 'Error' ? err.message : 'Unable to read this file.')
     }
   }
-  function download(share) {
+  function reviewExport(includeJob) {
+    // Both delivery options use the exact snapshot the applicant reviewed.
     try {
-      const text = transfer(space)
-      const file = new File([text], profileFile, { type: 'application/json' })
+      open('export', { includeJob, fileText: transfer(space, { includeJob }) })
+    } catch (err) {
+      open('export', { includeJob })
+      setError(err.name === 'Error' ? err.message : 'Unable to export this file.')
+    }
+  }
+  function download(share) {
+    if (!view.fileText) return
+    try {
+      const file = new File([view.fileText], profileFile, { type: 'application/json' })
       if (share) {
         if (!navigator.canShare?.({ files: [file] })) return setError('File sharing is unavailable. Use Download instead.')
         navigator.share({ files: [file] }).then(close, err => {
@@ -285,7 +294,7 @@ function App({ initial, store }) {
         <p>Edit your resumes and cover letters here. PDF generation stays in the extension.</p>
         <Docs docs={docs} edit={editDoc}/>
       </section>
-      case 'transfer': return <Transfer space={space} open={open} picker={picker} error={!active && error}/>
+      case 'transfer': return <Transfer space={space} reviewExport={reviewExport} picker={picker} error={!active && error}/>
     }
   }
 
@@ -434,10 +443,26 @@ function App({ initial, store }) {
         <button type="button" className="primary wide" onClick={() => addProfile(pending)}>Add as new profile</button>
       </>)
       case 'export': return wrap('Review export', <>
-        <p>This file contains personal information in plain text. Check your bio, notes, documents and current job for private details before sharing.</p>
-        <p className="note">Keep the file private. Saved keys and bot tokens are excluded. Text you typed yourself can still contain secrets.</p>
-        <button type="button" className="primary wide" onClick={() => download(false)}><Icon name="save"/>Download profile</button>
-        {navigator.canShare && <button type="button" className="secondary wide" onClick={() => download(true)}>Share file</button>}
+        <p><b>{profile.username}</b> · {plural(docs.length, 'document')} plus your bio, notes and portable settings.</p>
+        {job && <label>Current job
+          <select value={view.includeJob ? 'include' : 'omit'} onChange={e => reviewExport(e.target.value === 'include')}>
+            <option value="include">Include job and its drafts</option>
+            <option value="omit">Leave out job and its drafts</option>
+          </select>
+        </label>}
+        {view.includeJob && job
+          ? <p>{jobTitle(job)} at {company(job)}. Includes the posting, link and any resume or letter drafts saved with this job.</p>
+          : <p>This file has no job. Importing it in Chrome clears the destination profile’s current job.</p>}
+        <p className="note">This file is plain text. Saved keys and bot tokens are excluded. Check for private details in your text before sharing.</p>
+        {view.fileText && <>
+          <details>
+            <summary>Review all file contents</summary>
+            <textarea readOnly spellCheck={false} aria-label="Profile file contents" rows={9}
+              value={JSON.stringify(JSON.parse(view.fileText), null, 2)}/>
+          </details>
+          <button type="button" className="primary wide" onClick={() => download(false)}><Icon name="save"/>Download profile</button>
+          {navigator.canShare && <button type="button" className="secondary wide" onClick={() => download(true)}>Share file</button>}
+        </>}
       </>)
       default: return null
     }

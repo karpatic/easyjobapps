@@ -21,6 +21,33 @@ test('only the selected job travels, without a tracking stage or additional jobs
   assert.notEqual(source.data.profile.bio, copy.data.profile.bio)
 })
 
+test('a profile-only transfer omits job drafts and links without removing saved documents', () => {
+  const source = sampleWorkspace()
+  Object.assign(source.jobs[0].details, {
+    resume: 'Job-specific resume', resumeText: 'Tailored resume',
+    coverletter: 'Job-specific letter', coverletterText: 'Tailored letter',
+    link: 'https://example.org/join',
+  })
+  const before = structuredClone(source)
+  const full = transfer(source)
+  assert.deepEqual(readPortable(full).currentApplication, source.jobs[0].details)
+  const profileOnly = transfer(source, { includeJob: false })
+  const imported = workspace(profileOnly)
+  assert.deepEqual(imported.jobs, [])
+  assert.deepEqual(imported.data.profile, source.data.profile)
+  assert.doesNotMatch(profileOnly, /Job-specific|Tailored|example\.org|Orbit Labs|Fern Studio|Forma/)
+  assert.deepEqual(source, before)
+})
+
+test('excluding a job with a private link still checks the rest of the profile for credentials', () => {
+  const source = sampleWorkspace()
+  source.jobs[0].details.link = 'https://example.org/join?key=private'
+  assert.throws(() => transfer(source), /credentials/)
+  assert.deepEqual(readPortable(transfer(source, { includeJob: false })).currentApplication, {})
+  source.data.profile.applySettings.aiNotes = 'password=test-only'
+  assert.throws(() => transfer(source, { includeJob: false }), /credentials/)
+})
+
 test('new workspaces can transfer text documents and settings without a job', () => {
   const copy = workspace(emptyPortable('Applicant'))
   copy.data.profile.resumes.push(template('Draft', 'Experience'))
