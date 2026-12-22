@@ -61,6 +61,17 @@ window.jobPage = (() => {
     return !/captcha|honeypot|one-time-code|current-password|new-password|credit.card|cc-number|otp.code|csrf|verification.code|do.not.fill/i.test([el.id, el.name, el.autocomplete, el.getAttribute('aria-label')].join(' '))
   }
 
+  function streetAddress(el, label) {
+    // The applicant must enter a street address on the page. Email and web addresses
+    // remain ordinary fields. A site may identify the address only in its markup.
+    if (/\b(?:street-address|address-line[123])\b/i.test(el.autocomplete)) return true
+    if (/^(?:street|address)\s*[*:✱]?$/i.test(label.trim())) return true
+    return [label, el.id, el.name, el.placeholder, el.dataset.ui].some(hint => {
+      const words = (hint || '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ')
+      return /\b(?:street\s*(?:address|name|number)|(?:home|mailing|physical|postal|residential|current|permanent)\s*address|addr(?:ess)?\s*(?:line\s*)?[123])\b/i.test(words)
+    })
+  }
+
   function describe(el) {
     const labelled = (el.getAttribute('aria-labelledby') || '').split(' ').map(id => text(document.getElementById(id))).join(' ').trim()
     const group = el.closest('[role="group"],fieldset,.fb-dash-form-element,.jobs-easy-apply-form-section__grouping,.ashby-application-form-field-entry,.field-wrapper,.application-question,.field,.form-group,[data-automation-id^="formField"]')
@@ -73,7 +84,7 @@ window.jobPage = (() => {
     const options = kind === 'select' ? [...el.options].filter(o => o.value && !o.disabled).map(o => o.label).slice(0, 150) : []
     const question = (legend && legend !== label ? legend + ' / ' + label : label).trim().slice(0, 280)
     const key = [legend, label, el.id, el.name, el.dataset.ui].join(' ')
-    const editable = !!question && !el.multiple && canSuggestAnswer({ label: key, kind, editable: true })
+    const editable = !!question && !el.multiple && !streetAddress(el, label) && canSuggestAnswer({ label: key, kind, editable: true })
     const upload = kind === 'file' && !/photo|avatar|picture|autofill/i.test(key) &&
       (/cover.?letter/i.test(key) ? 'coverletter' : /r[eé]sum[eé]|\bcv\b/i.test(key) ? 'resume' : '')
     return { el, form: el.form, label: question || 'Unlabeled ' + kind, kind, editable, required: !!required, options, upload }

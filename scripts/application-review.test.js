@@ -284,3 +284,49 @@ test('A missing résumé uses the chosen document model and the local panel comp
   assert.equal(update.data.profileSession, 10)
   assert.equal(update.data.base64EncodedData, pdf)
 })
+
+test('Conflicting answer IDs stay unanswered while an unrelated unique answer fills normally', async () => {
+  const fields = ['First name', 'Favorite project', 'Last name'].map(name => new Control(name))
+  const { apply, review } = page(fields, { answers: [
+    { id: 'field_1', value: 'Jana' }, { id: 'field_2', value: 'Demo' },
+    { id: 'field_3', value: 'Lee' }, { id: 'field_1', value: 'Jane' },
+    { id: 'field_3', value: 'Li' }, { id: 'field_3', value: 'Lee' },
+  ] })
+  const result = await apply()
+  assert.equal(result.stage, 'review')
+  assert.equal(result.filled, 1)
+  assert.deepEqual(fields.map(field => field.value), ['', 'Demo', ''])
+  assert.deepEqual(fields.map(field => field.events), [[], ['input', 'change'], []])
+  const pending = result.review.fields.find(field => field.label === 'First name')
+  assert.equal((await review(result.review, { fieldId: pending.id, value: 'Jan' })).ok, true)
+  assert.equal(fields[0].value, 'Jan')
+})
+
+test('Street addresses stay on the page for manual entry, while an email address can still be filled', async () => {
+  const addressFields = [
+    new Control('Street address'),
+    new Control('Address *'),
+    Object.assign(new Control('Address'), { id: 'streetAddress', name: 'streetAddress.value' }),
+    new Control('Address line 2'),
+    Object.assign(new Control('Residence'), { autocomplete: 'section-applicant street-address' }),
+    Object.assign(new Control('Unit'), { autocomplete: 'address-line2' }),
+    Object.assign(new Control('Contact details'), { id: 'candidate_mailing_address' }),
+  ]
+  const email = new Control('Email address', '', 'email')
+  const answers = addressFields.map((_, i) => ({ id: 'field_' + (i + 1), value: '123 Guessed Road' }))
+  answers.push({ id: 'field_' + (addressFields.length + 1), value: 'jana@example.invalid' })
+  const { apply, calls, review } = page([...addressFields, email], { answers })
+  const result = await apply()
+  assert.equal(calls.length, 1)
+  const { questions } = JSON.parse(JSON.parse(calls[0].options.body).messages[1].content)
+  assert.deepEqual(questions.map(field => field.label), ['Email address'])
+  assert.equal(email.value, 'jana@example.invalid')
+  assert.equal(result.stage, 'review')
+  assert.equal(result.review.fields.length, addressFields.length)
+  for (const [index, field] of result.review.fields.entries()) {
+    assert.equal(field.editable, false)
+    assert.equal((await review(result.review, { fieldId: field.id, value: '123 Guessed Road' })).ok, false)
+    assert.equal(addressFields[index].value, '')
+    assert.deepEqual(addressFields[index].events, [])
+  }
+})

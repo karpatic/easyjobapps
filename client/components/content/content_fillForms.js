@@ -125,10 +125,15 @@ window.applicationForm = (() => {
     fresh.forEach(f => source.processed?.add(f.el))
     const proposals = await answers(fresh, source).catch(() => [])
     if (!(await current(source))) return { stage: 'blocked', filled: 0, message: 'Tab, page or profile changed. Check the form before trying again.' }
+    // A repeated ID is ambiguous. Leave that field for review even if it appears again.
+    const unique = new Map()
+    for (const answer of proposals) {
+      if (typeof answer?.id !== 'string') continue
+      unique.set(answer.id, unique.has(answer.id) ? null : answer.value)
+    }
     const filled = new Set()
     for (const field of fresh) {
-      const answer = proposals.find(item => item?.id === field.id)
-      if (answer && write(field, answer.value)) filled.add(field.el)
+      if (write(field, unique.get(field.id))) filled.add(field.el)
     }
     const attempted = source.uploads || new Set()
     for (const field of todo) {
