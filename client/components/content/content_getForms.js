@@ -2,7 +2,7 @@
 window.jobPage = (() => {
   const profiles = [
     ['LinkedIn', /(^|\.)linkedin\.com$/, '#job-details,.jobs-description-content__text,.show-more-less-html__markup', '.jobs-easy-apply-modal,.jobs-easy-apply-content,.jobs-easy-apply-modal__content'],
-    ['Greenhouse', /^(job-boards|boards)\.greenhouse\.io$/, '.job__description,#content', '#application-form,#application_form,.application--container'],
+    ['Greenhouse', /^(job-boards(?:\.eu)?|boards)\.greenhouse\.io$/, '.job__description,#content', '#application-form,#application_form,.application--container'],
     ['Ashby', /^jobs\.ashbyhq\.com$/, '#overview', '#form,.ashby-application-form-container,.application--container'],
     ['Workable', /^apply\.workable\.com$/, '[data-ui="job-description"],[data-ui="job-requirements"],[data-ui="job-benefits"]', 'form[data-ui="application-form"]'],
     ['Lever', /^jobs(\.eu)?\.lever\.co$/, '.section-wrapper .section.page-centered', '#application-form'],

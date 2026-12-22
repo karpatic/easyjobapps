@@ -90,3 +90,34 @@ test('Greenhouse leaves a cover letter for manual attachment when only text is a
   assert.equal(storage.postData.coverletter64, undefined)
   assert.deepEqual(messages, [])
 })
+
+test('EU Greenhouse detects the application and keeps employee names and disclosures out of model requests', async () => {
+  const questions = [
+    'Do you have personal or professional connections to current employees?',
+    'If yes, please provide the name(s) of the employee(s) below, otherwise write "N/A"',
+    'What is the nature of your relationship with this individual?',
+    'Are you willing to undergo background checks?',
+    'Are reference checks OK?',
+    'What is your notice period/availability to join?',
+    'What interview accommodations do you need?',
+  ]
+  const fields = ['First name', ...questions].map(label => new Control(label))
+  const { apply, calls, document, form } = page(fields, {
+    url: 'https://job-boards.eu.greenhouse.io/embed/job_app?for=demo&validityToken=private',
+    answers: fields.map((_, i) => ({ id: 'field_' + (i + 1), value: i === 0 ? 'Jana' : 'Guess' })),
+  })
+  document.querySelector = selector => selector.includes('#application-form') ? form : null
+  const result = await apply()
+  assert.equal(result.review?.site, 'Greenhouse')
+  assert.equal(calls.length, 1)
+  const payload = JSON.parse(JSON.parse(calls[0].options.body).messages[1].content)
+  assert.deepEqual(payload.questions.map(f => f.label), ['First name'])
+  assert.doesNotMatch(JSON.stringify(calls), /validityToken|private/)
+  assert.equal(result.filled, 1)
+  assert.equal(fields[0].value, 'Jana')
+  assert.ok(fields.slice(1).every(field => !field.value && !field.events.length))
+  assert.deepEqual(Array.from(result.review.fields, f => [f.label, f.editable]), questions.map(q => [q, false]))
+  for (const hostname of ['job-boards.eu.greenhouse.io.invalid', 'job-boards-eu.greenhouse.io', 'other.greenhouse.io']) {
+    assert.equal(page([], { url: 'https://' + hostname }).context.jobPage.site, undefined)
+  }
+})
