@@ -22,6 +22,41 @@ window.jobPage = (() => {
     embedded() ? 'Open the embedded application on its original site, then try again.' :
     'Open the job description first, or paste it under Manually Load.'
 
+  // Inspect public job references only. Never read the frame's document or forward its URL.
+  function embeddedApplication() {
+    if (site && application && document.querySelector(application)) return null
+    const matches = []
+    for (const frame of document.querySelectorAll('iframe[src]')) {
+      if (!frame.src) continue
+      let url
+      try { url = new URL(frame.src) } catch { continue }
+      if (!/^(job-boards|boards)(\.eu)?\.greenhouse\.io$/.test(url.hostname)) continue
+      if (!/^\/embed\/job_app\/?$|^\/[^/]+\/jobs\/[^/]+\/?$/.test(url.pathname)) continue
+      matches.push({ url, frame })
+    }
+    if (!matches.length) return null
+    // An uncertain embed still prevents filling unrelated forms around it.
+    if (matches.length !== 1 || location.protocol !== 'https:') return {}
+    const { url, frame } = matches[0]
+    if (url.protocol !== 'https:' || url.port || url.username || url.password ||
+        url.pathname !== '/embed/job_app' || frame.hasAttribute?.('srcdoc') ||
+        !frame.isConnected || frame.closest('[inert],[hidden],[aria-hidden="true"]') ||
+        !frame.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true })) return {}
+    const board = url.searchParams.get('for')
+    const id = url.searchParams.get('token')
+    if (!board || !/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/.test(board) || !/^[1-9]\d{0,12}$/.test(id) ||
+        url.searchParams.getAll('for').length !== 1 || url.searchParams.getAll('token').length !== 1 ||
+        [...url.searchParams.keys()].some(key => /validity|invite|auth|signature|secret|private|internal/i.test(key))) return {}
+    const pageIds = new URLSearchParams(location.search).getAll('gh_jid')
+    if (pageIds.length && (pageIds.length !== 1 || pageIds[0] !== id)) return {}
+    return { greenhouse: { board, id, eu: url.hostname.endsWith('.eu.greenhouse.io') } }
+  }
+
+  function unrelated(form) {
+    return form && /login|sign.?in|newsletter|search|subscribe|share|job.alert/i.test(
+      [form.id, form.className, form.getAttribute?.('action'), form.getAttribute?.('aria-label')].join(' '))
+  }
+
   function pageText(root) {
     if (!root) return ''
     const copy = root.cloneNode(true)
@@ -51,7 +86,7 @@ window.jobPage = (() => {
 
   const controls = 'input,textarea,select,[role="combobox"],[role="radiogroup"],[contenteditable="true"]'
   function eligible(el) {
-    if (!el.isConnected || el.disabled || el.readOnly || el.matches(':disabled') || el.closest('[inert],[aria-disabled="true"],[role="search"],nav,header,footer,.ashby-application-form-autofill-uploader')) return false
+    if (!el.isConnected || unrelated(el.form) || el.disabled || el.readOnly || el.matches(':disabled') || el.closest('[inert],[aria-disabled="true"],[role="search"],nav,header,footer,.ashby-application-form-autofill-uploader')) return false
     if (/^(hidden|password|search|submit|image|button|reset|color|range)$/i.test(el.type)) return false
     if (el.closest('[hidden],[aria-hidden="true"]') && (el.type !== 'file' || !site)) return false
     if (el.type === 'file' && !el.checkVisibility() && !el.labels?.[0]?.checkVisibility() &&
@@ -122,7 +157,7 @@ window.jobPage = (() => {
   }
 
   function scan(generic = false) {
-    if (blocked()) return []
+    if (blocked() || embeddedApplication()) return []
     const known = application && document.querySelector(application)
     if (!generic && known) return fields(known)
     // Never treat sign-in or people search as an application on LinkedIn.
@@ -131,7 +166,7 @@ window.jobPage = (() => {
     if (!roots.length && !known) roots.push(document.querySelector('main') || document.body)
     if (known && !roots.includes(known)) roots.push(known)
     const candidates = roots.map(root => {
-      if (root.matches('[role="search"]') || /login|sign.?in|newsletter|search|subscribe|share|job.alert/i.test([root.id, root.className, root.getAttribute('action')].join(' '))) return []
+      if (root.matches('[role="search"]') || unrelated(root)) return []
       const list = fields(root)
       const isApplication = root === known || list.some(f => f.upload) ||
         /application|\bapply\b|applicant|job.?form/i.test([root.id, root.className, root.getAttribute('aria-label'),
@@ -141,7 +176,7 @@ window.jobPage = (() => {
     })
     return candidates.sort((a, b) => b.length - a.length)[0] || []
   }
-  return { site, posting, scan, eligible, describe, blocked, embedded, missing, application }
+  return { site, posting, scan, eligible, describe, blocked, embedded, embeddedApplication, missing, application }
 })()
 
 async function getPost(source = {}) {
@@ -164,6 +199,7 @@ window.getForms = async function () {
   for (let n = 0; n < 5; n++) {
     const specific = page.application && document.querySelector(page.application) && page.scan()
     if (specific?.length) return { fields: specific, stage: 'site' }
+    if (page.embeddedApplication()) return { fields: [], stage: 'embedded' }
     const generic = page.scan(true)
     if (generic.length || page.blocked()) return { fields: generic, stage: 'generic' }
     await window.delay(200)

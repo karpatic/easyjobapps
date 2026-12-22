@@ -43,6 +43,8 @@ Job files are UTF-8 JSON up to 256 KiB. Use exactly these fields. The link must 
 
 Open the job description and choose **Load Job**. On a separate application page, choose **Apply**. The extension looks for the site's application first, then checks ordinary form controls. It leaves existing answers in place. Verify every field and attachment. LinkedIn Easy Apply can still submit after the delay described above. If **Message Recruiter** is enabled, it can send a message after confirmation.
 
+If the employer embeds a Greenhouse application, **Apply** skips the surrounding page. Check the board and job number before choosing **Open Greenhouse form**. That opens a separate tab without forwarding referral parameters. If you need a referral credited, stay on the original form. Check the employer and title before choosing **Apply** in the new tab.
+
 For unresolved questions, use **Show on page** or type an answer and choose **Fill**. **Ask assistant** optionally drafts answers and next steps using your profile's AI provider. Review and edit each draft before choosing **Fill**. Complete sensitive questions and custom controls on the site. The assistant cannot submit or message anyone.
 
 For an OpenAI-compatible server, choose **Settings → AI provider → Custom server (local or HTTPS)**. Enter a trusted HTTPS base URL or a loopback address such as `http://127.0.0.1:8081/v1`. Plain HTTP works only with localhost or 127.0.0.1. Enter a dedicated server key if required. Editing the URL clears that key. Switching to a different endpoint also clears the previous server’s models and task priorities. Changing just the key keeps your model choices.

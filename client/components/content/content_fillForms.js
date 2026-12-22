@@ -25,7 +25,7 @@ window.applicationForm = (() => {
   }
   const publicField = ({ id, label, kind, editable, required, options }) => ({ id, label, kind, editable, required, options })
   const same = field => {
-    if (field.el.form !== field.form || !page.eligible(field.el) || !empty(field)) return false
+    if (page.embeddedApplication() || field.el.form !== field.form || !page.eligible(field.el) || !empty(field)) return false
     const now = page.describe(field.el)
     return now.label === field.label && now.kind === field.kind && now.editable === field.editable && now.upload === field.upload
   }
@@ -75,6 +75,7 @@ window.applicationForm = (() => {
   }
 
   async function attach(field, source) {
+    if (!same(field)) return false
     const type = field.upload
     const cached = source.postData?.[type + '64']
     let pdf = typeof cached === 'string' && cached.startsWith('data:application/pdf;base64,') ? base64ToBlob(cached, 'application/pdf') : null
@@ -119,11 +120,11 @@ window.applicationForm = (() => {
     return data.answers
   }
 
-  function handoff(source, fields, filled, message) {
+  function handoff(source, fields, filled, message, target = {}) {
     const id = crypto.randomUUID()
-    review = { id, fields, profileId: source.profileId, profileSession: source.profileSession, url: source.url }
+    review = { id, fields, ...target, profileId: source.profileId, profileSession: source.profileSession, url: source.url }
     const pending = fields.map(f => ({ ...publicField(f), editable: f.editable && empty(f) }))
-    return { stage: 'review', filled, message, review: { id, fields: pending, site: page.site, status: message } }
+    return { stage: 'review', filled, message, review: { id, fields: pending, ...target, site: page.site, status: message } }
   }
 
   async function apply(source, linkedInFailed = false) {
@@ -132,6 +133,13 @@ window.applicationForm = (() => {
     const result = await getForms().catch(() => ({ fields: page.scan(true), stage: 'generic' }))
     if (page.site === 'Ashby' && location.pathname === new URL(source.url).pathname.replace(/\/$/, '') + '/application') source.url = location.href
     if (!(await current(source))) return { stage: 'blocked', message: 'The page or profile changed. Check the form and try again.' }
+    const target = page.embeddedApplication()
+    if (target || result.stage === 'embedded') {
+      const message = target?.greenhouse
+        ? 'The application is embedded in this page. Review the job on Greenhouse before filling it.'
+        : 'Check the embedded application on the original site. No fields were filled.'
+      return handoff(source, [], 0, message, target || {})
+    }
     let fields = result.fields
     // A partial site form can miss fields outside its custom wrapper. Merge only new nodes.
     if (result.stage === 'site') {
@@ -186,9 +194,17 @@ window.applicationForm = (() => {
 
   async function reviewField({ reviewId, fieldId, profileId, profileSession, action, value }) {
     const state = review
+    if (action === 'checkGreenhouse') {
+      const expected = state?.greenhouse
+      if (!expected || state.id !== reviewId || profileId !== state.profileId ||
+          profileSession !== state.profileSession || !(await current(state)) || review !== state) return { ok: false }
+      const fresh = page.embeddedApplication()?.greenhouse
+      if (!fresh || fresh.id !== expected.id || fresh.board !== expected.board || fresh.eu !== expected.eu) return { ok: false }
+      return { ok: true, greenhouse: fresh }
+    }
     const field = state?.fields.find(item => item.id === fieldId)
     if (!field || state.id !== reviewId || profileId !== state.profileId || profileSession !== state.profileSession ||
-        !(await current(state)) || state !== review || !page.eligible(field.el) ||
+        !(await current(state)) || state !== review || page.embeddedApplication() || !page.eligible(field.el) ||
         page.describe(field.el).label !== field.label) {
       return { ok: false, message: 'This field or page has changed. Check the original form.' }
     }

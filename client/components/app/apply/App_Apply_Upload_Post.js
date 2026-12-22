@@ -461,7 +461,7 @@ function UploadPostComponent({
         {outcome && isCurrentSession(outcome.session) && (
           <div className="applicationReview">
             <p role="status">{outcome.message}</p>
-            {outcome.review && <ApplicationAssistant review={outcome.review} profileId={profileId}
+            {outcome.review && <ApplicationAssistant key={outcome.review.id} review={outcome.review} profileId={profileId}
               session={outcome.session} sourceSession={outcome.sourceSession} userData={userData} postData={postData} isCurrent={isCurrentSession} />}
             <button type="button" onClick={() => setOutcome(null)}>Dismiss</button>
           </div>
