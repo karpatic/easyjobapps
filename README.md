@@ -28,7 +28,7 @@ Open the job description and choose **Load Job**. On a separate application page
 
 For unresolved questions, use **Show on page** or type an answer and choose **Fill**. **Ask assistant** optionally drafts answers and next steps using your profile's AI provider. Review and edit each draft before choosing **Fill**. Complete sensitive questions and custom controls on the site. The assistant cannot submit or message anyone.
 
-For an OpenAI-compatible server, choose **Settings → AI provider → Custom server (local or HTTPS)**. Enter a trusted HTTPS base URL or a loopback address such as `http://127.0.0.1:8081/v1`. Plain HTTP works only with localhost or 127.0.0.1. Enter a dedicated server key if required. Changing the URL clears that key.
+For an OpenAI-compatible server, choose **Settings → AI provider → Custom server (local or HTTPS)**. Enter a trusted HTTPS base URL or a loopback address such as `http://127.0.0.1:8081/v1`. Plain HTTP works only with localhost or 127.0.0.1. Enter a dedicated server key if required. Editing the URL clears that key. Switching to a different endpoint also clears the previous server’s models and task priorities. Changing just the key keeps your model choices.
 
 Choose **Test and list models** to see the available models, or type an ID under **Server models**. Click **Save**. On the first test or save, Chrome may ask for access to the selected server. Check the host before allowing access. Listing models sends no application data and runs no inference. The server must support Chat Completions and structured JSON answers.
 

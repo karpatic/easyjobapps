@@ -16,6 +16,8 @@ export default function LocalEndpoint({ base, apiKey, onChange, draft, setDraft 
     test.current++
     setIds([])
     setStatus('')
+    // A different server or tenant has its own model names and per-task choices.
+    if (localBase(value.base) !== url) setDraft({ text: '', primary: {} })
     onChange(value)
   }
 

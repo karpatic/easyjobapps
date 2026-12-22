@@ -2,6 +2,10 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
+import { transformFileSync } from '@babel/core'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server.js'
 import '../shared/model_choices.js'
 import { callChatGPT } from '../shared/gpt_call.js'
 
@@ -103,4 +107,55 @@ test('remote model calls keep keys separate, refuse redirects and stop on permis
   assert.equal(JSON.parse(options.body).model, 'custom-chat')
   assert.doesNotMatch(options.body, /server-only|hosted-only/)
   assert.doesNotMatch(JSON.stringify(globalThis.FreeJobModels.pageProfile(profile)), /server-only|hosted-only/)
+})
+
+test('switching servers clears the old models and task priorities before discovery and document requests', async t => {
+  const base = 'https://new.example.org/v1'
+  const permissions = []
+  globalThis.chrome = { permissions: {
+    request: async p => { permissions.push(p); return true },
+    contains: async p => permissions[0].origins[0] === p.origins[0],
+  } }
+  t.after(() => { delete globalThis.chrome })
+  const fetch = t.mock.method(globalThis, 'fetch', async url => Response.json(url.endsWith('/models')
+    ? { data: [{ id: 'new-model' }] }
+    : { choices: [{ message: { content: 'Draft ready' } }] }))
+  let endpoint = { base: 'https://old.example.org/v1', key: 'old-key' }
+  let draft = { text: 'old-default\nold-docs', primary: { docs: 'old-docs' } }
+  const controls = {}
+  const ui = {}
+  runInNewContext(transformFileSync('client/components/app/apply/LocalEndpoint.js').code, {
+    exports: ui, FreeJobModels: globalThis.FreeJobModels, fetch, AbortSignal,
+    require: name => name === 'react' ? {
+      ...React,
+      createElement(type, props, ...children) {
+        if (props?.onChange || props?.onClick) controls[props.type] = props
+        return React.createElement(type, props, ...children)
+      },
+    } : {},
+  })
+  const render = () => renderToStaticMarkup(React.createElement(ui.default, {
+    base: endpoint.base, apiKey: endpoint.key, draft,
+    onChange: value => { endpoint = value },
+    setDraft: value => { draft = typeof value === 'function' ? value(draft) : value },
+  }))
+  render()
+  controls.password.onChange({ target: { value: 'rotated-key' } })
+  assert.equal(draft.primary.docs, 'old-docs')
+  controls.url.onChange({ target: { value: base } })
+  assert.equal(endpoint.key, '')
+  assert.equal(draft.text, '')
+  assert.deepEqual(Object.keys(draft.primary), [])
+  render()
+  controls.password.onChange({ target: { value: 'new-key' } })
+  render()
+  await controls.button.onClick()
+  assert.deepEqual(permissions, [{ origins: ['https://new.example.org:443/*'] }])
+  assert.equal(draft.text, 'new-model')
+  const localAI = { ...endpoint, models: { order: draft.text.split('\n'), primary: draft.primary } }
+  const user = { profileId: 'sample', applySettings: [{ text: { localAI } }] }
+  assert.equal(await callChatGPT('Draft', undefined, 500, false, true, 'sample', user, undefined, 'docs'), 'Draft ready')
+  assert.deepEqual(fetch.mock.calls.map(c => c.arguments[0]), [base + '/models', base + '/chat/completions'])
+  for (const { arguments: [, options] } of fetch.mock.calls) assert.equal(options.headers.Authorization, 'Bearer new-key')
+  assert.equal(JSON.parse(fetch.mock.calls[1].arguments[1].body).model, 'new-model')
 })
