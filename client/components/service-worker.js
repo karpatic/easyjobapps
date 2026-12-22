@@ -108,13 +108,17 @@ async function handleMessage(req, sendResponse) {
   return result
 } 
 
-async function loadUserData() {
-  const result = await new Promise((resolve) => {
-    chrome.storage.local.get(['userData'], (result) => {
-      resolve(result)
-    })
-  })
-  return result.userData || {}
+async function loadUserData(profileId) {
+  // The active ID and its data mirror are written separately during a switch.
+  const { userData, freeJobAppsActiveProfileId } = await chrome.storage.local.get(['userData', 'freeJobAppsActiveProfileId'])
+  if (profileId && (profileId !== freeJobAppsActiveProfileId || profileId !== userData?.profileId)) return null
+  return userData
+}
+
+async function sameFormProvider(profileId, original) {
+  const active = FreeJobModels.connection(await loadUserData(profileId))
+  return active.ready && active.local === original.local && active.base === original.base &&
+    active.key === original.key && JSON.stringify(active.models) === JSON.stringify(original.models)
 }
 const update = (key, value) => {
   loadUserData()
@@ -173,16 +177,19 @@ const fetchData = async (req) => {
     body: options?.body || null,
   }
 
+  let ai
+  const changed = { error: 'The profile or AI settings changed. Try again.' }
   if (!url.startsWith(chrome.runtime.getURL(''))) {
-    const userData = await loadUserData()
-    const ai = FreeJobModels.connection(userData)
-    if (!req.profileId || req.profileId !== userData.profileId) return { error: 'Profile changed.' }
+    const userData = req.profileId && await loadUserData(req.profileId)
+    if (!userData) return changed
+    ai = FreeJobModels.connection(userData)
     if (!ai.ready || url !== ai.base + '/chat/completions' || fetchOptions.method !== 'POST') {
       return { error: 'Check the profile AI settings.' }
     }
     if (ai.local && !await FreeJobModels.serverAccess(ai.base)) {
       return { error: 'Allow access to the selected AI server in Settings.' }
     }
+    if (ai.local && !await sameFormProvider(req.profileId, ai)) return changed
     fetchOptions.redirect = 'error'
     fetchOptions.credentials = 'omit'
     fetchOptions.signal = AbortSignal.timeout(req.hasFallback ? 16000 : 28000)
@@ -193,6 +200,7 @@ const fetchData = async (req) => {
   try {
     response = await fetch(url, fetchOptions)
   } catch (error) {
+    if (ai && !await sameFormProvider(req.profileId, ai)) return changed
     return { error: 'Fetch failed.', networkError: true }
   }
   const contentType = response.headers.get('Content-Type') || ''
@@ -207,7 +215,7 @@ const fetchData = async (req) => {
     content = await response.text()
   }
 
-  // console.log('1b. SW FETCHED:', { response, contentType, contentLength: content.length, content }) 
+  if (ai && !await sameFormProvider(req.profileId, ai)) return changed
 
   return {
     ok: response.ok,
