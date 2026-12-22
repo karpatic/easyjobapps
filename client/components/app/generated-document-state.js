@@ -1,3 +1,5 @@
+import { stablePostIdentity } from '../../profile_storage.js'
+
 export function shouldClearGeneratedResumePdfForDocumentEvent(event) {
   return event?.action === 'remove' && event?.type === 'resume' && event?.wasSelected === true
 }
@@ -43,4 +45,15 @@ export async function buildDocument({ type, post, text, latex, compile, current 
   if (latex) postData[type] = latex
   else delete postData[type]
   return { ok: true, type, postData }
+}
+
+// FileReader may finish after the user changes jobs or edits a document in the panel.
+export function mergeUploadedResume(current, result) {
+  const original = result?.postData
+  if (!current || !original || result.type !== 'resume' ||
+      typeof result.text !== 'string' || !result.text.trim() ||
+      typeof result.base64EncodedData !== 'string' || !result.base64EncodedData.startsWith('data:application/pdf;base64,JVBERi0') ||
+      stablePostIdentity(current) !== stablePostIdentity(original) ||
+      ['resume', 'resumeText', 'resume64'].some(key => current[key] !== original[key])) return current
+  return { ...current, resumeText: result.text, resume64: result.base64EncodedData }
 }

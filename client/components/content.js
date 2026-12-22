@@ -36,7 +36,11 @@ async function handlePageAction(action, data) {
     }
     const postData = data.postData ?? await getChromeStorage('postData')
     const hasKey = data.hasKey ?? FreeJobModels.connection(profile).ready
-    const source = { userData: user, postData, profileId, profileSession: data.profileSession, url: location.href, hasKey }
+    // Keep the panel job fixed even when LinkedIn changes the current card and clears source.postData.
+    const source = {
+      userData: user, postData, postIdentity: applicationPostIdentity(postData),
+      profileId, profileSession: data.profileSession, url: location.href, hasKey,
+    }
     window.userData = user
     window.editorData = user.editorData || {}
     window.postData = postData

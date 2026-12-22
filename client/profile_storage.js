@@ -1,3 +1,5 @@
+import '../shared/application_fields.js'
+
 const DEFAULT_PROFILE_ID = 'local'
 const DEFAULT_PROFILE_NAME = 'Default Profile'
 const PROFILES_KEY = 'freeJobAppsProfiles'
@@ -108,13 +110,7 @@ function normalizePostData(value) {
 
 function stablePostIdentity(postData = {}) {
   const post = normalizePostData(postData)
-  const id = post.id || post.post_id || ''
-  const companyId = post.company_id || post.companyId || ''
-  const link = post.link || post.applicationUrl || ''
-  const title = post.jobTitle || post.job_title || ''
-  const company = post.companyName || post.company_name || ''
-  const text = post.text || ''
-  return JSON.stringify({ id, companyId, link, title, company, text })
+  return globalThis.applicationPostIdentity(post)
 }
 
 function hasPostContent(postData = {}) {

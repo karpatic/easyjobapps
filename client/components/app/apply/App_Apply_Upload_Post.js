@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import ApplicationAssistant from './ApplicationAssistant.js';
 import { route } from '../../../router.js';
 import { readGreenhouseJob } from '../../../greenhouse.js';
+import { mergeUploadedResume } from '../generated-document-state.js';
 import { ACTIVE_PROFILE_KEY } from '../../../profile_storage.js';
 import { JOB_FILE_BYTES, parseJobFile } from '../../../../shared/job_transfer.js';
 import { saveImportedJob } from '../../../../shared/queryDb.js';
@@ -347,19 +348,10 @@ function UploadPostComponent({
   // requests from content or background script.
   async function handleAutoApplyResponse (fromContent) {
     if (stale(fromContent, pendingApplySessionRef.current)) return { type: 'staleProfile' }
-    const type = fromContent.type;
-    const text = fromContent.text;
-    const base64EncodedData = fromContent.base64EncodedData;
-    const newPostData = {
-      ...fromContent.postData,
-      [type + 'Text']: text,
-      [type + '64']: base64EncodedData
-    };
-    if (text) {
-      setPostData(newPostData)
-      setActivePopover(null)
-      showToast()
-    }
+    if (mergeUploadedResume(postData, fromContent) === postData) return
+    setPostData(previous => mergeUploadedResume(previous, fromContent))
+    setActivePopover(null)
+    showToast()
   };
 
   const setManualPostText = (value) => {

@@ -310,7 +310,7 @@ function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenera
   )
 
   const viewText = formData.id != 'new' ? (
-    <div id={activeTab + 'Text'}>
+    <div id={activeTab + 'SourceText'}>
       <details>
         <summary style={{ cursor: 'pointer', paddingLeft: '0px' }}><b>{capitalize(activeTab)}</b></summary>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
@@ -359,7 +359,7 @@ function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenera
       </details>
     </div>
   ) : (
-    <div id={activeTab + 'Text'}>
+    <div id={activeTab + 'SourceText'}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
         <label htmlFor={`${activeTab}-text`}><b>{capitalize(activeTab)}</b></label>
         <label

@@ -128,14 +128,16 @@ test('The side panel only builds the public Greenhouse URL from a plain job refe
 })
 
 test('Late form changes stop writes even after an answer has been requested', async () => {
-  for (const change of ['frame', 'newsletter']) {
+  for (const change of ['frame', 'newsletter', 'changed job', 'cleared job']) {
     const email = new Control('Email', '', 'email')
     const fixture = page([email], { answers: [{id: 'field_1', value: 'fictional@example.invalid'}] })
     const runtime = fixture.context.chrome.runtime
     const send = runtime.sendMessage
     runtime.sendMessage = async message => {
       if (message.toSwAction === 'fetchData') {
-        if (change === 'newsletter') fixture.form.id = 'newsletter'
+        if (change === 'changed job') fixture.storage.postData = { text: 'Another job' }
+        else if (change === 'cleared job') fixture.storage.postData = {}
+        else if (change === 'newsletter') fixture.form.id = 'newsletter'
         else fixture.document.querySelectorAll = key => key === 'iframe[src]'
           ? [{ src: embed, isConnected: true, closest: () => null, checkVisibility: () => true }] : [fixture.form]
       }
@@ -146,4 +148,15 @@ test('Late form changes stop writes even after an answer has been requested', as
     assert.equal(email.value, '')
     assert.deepEqual(email.events, [])
   }
+})
+
+test('Old review actions cannot fill the previous job after switching applications', async () => {
+  const email = new Control('Email', '', 'email')
+  const fixture = page([email])
+  const { review } = await fixture.apply()
+  fixture.storage.postData = { ...fixture.storage.postData, id: 52 }
+  const result = await fixture.review(review, { fieldId: review.fields[0].id, value: 'fictional@example.invalid' })
+  assert.equal(result.ok, false)
+  assert.equal(email.value, '')
+  assert.deepEqual(email.events, [])
 })

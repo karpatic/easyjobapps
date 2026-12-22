@@ -30,8 +30,9 @@ window.applicationForm = (() => {
     return now.label === field.label && now.kind === field.kind && now.editable === field.editable && now.upload === field.upload
   }
   const current = async source => {
-    const id = await getChromeStorage('freeJobAppsActiveProfileId')
-    return id === source.profileId && source.url === location.href && !document.hidden && !page.blocked()
+    const [id, post] = await Promise.all([getChromeStorage('freeJobAppsActiveProfileId'), getChromeStorage('postData')])
+    return id === source.profileId && source.postIdentity === applicationPostIdentity(post) &&
+      source.url === location.href && !document.hidden && !page.blocked()
   }
 
   function write(field, value) {
@@ -122,7 +123,7 @@ window.applicationForm = (() => {
 
   function handoff(source, fields, filled, message, target = {}) {
     const id = crypto.randomUUID()
-    review = { id, fields, ...target, profileId: source.profileId, profileSession: source.profileSession, url: source.url }
+    review = { id, fields, ...target, postIdentity: source.postIdentity, profileId: source.profileId, profileSession: source.profileSession, url: source.url }
     const pending = fields.map(f => ({ ...publicField(f), editable: f.editable && empty(f) }))
     return { stage: 'review', filled, message, review: { id, fields: pending, ...target, site: page.site, status: message } }
   }
@@ -132,7 +133,7 @@ window.applicationForm = (() => {
     if (page.blocked()) return { stage: 'blocked', message: page.missing(), filled: 0 }
     const result = await getForms().catch(() => ({ fields: page.scan(true), stage: 'generic' }))
     if (page.site === 'Ashby' && location.pathname === new URL(source.url).pathname.replace(/\/$/, '') + '/application') source.url = location.href
-    if (!(await current(source))) return { stage: 'blocked', message: 'The page or profile changed. Check the form and try again.' }
+    if (!(await current(source))) return { stage: 'blocked', message: 'The page, job or profile changed. Check the form and try again.' }
     const target = page.embeddedApplication()
     if (target || result.stage === 'embedded') {
       const message = target?.greenhouse
@@ -161,7 +162,7 @@ window.applicationForm = (() => {
     const fresh = todo.filter(f => !source.processed?.has(f.el))
     fresh.forEach(f => source.processed?.add(f.el))
     const proposals = await answers(fresh, source).catch(() => [])
-    if (!(await current(source))) return { stage: 'blocked', filled: 0, message: 'Tab, page or profile changed. Check the form before trying again.' }
+    if (!(await current(source))) return { stage: 'blocked', filled: 0, message: 'Tab, page, job or profile changed. Check the form before trying again.' }
     // A repeated ID is ambiguous. Leave that field for review even if it appears again.
     const unique = new Map()
     for (const answer of proposals) {
@@ -180,7 +181,7 @@ window.applicationForm = (() => {
       if (await attach(field, source).catch(() => false)) filled.add(field.el)
     }
     await delay(150)
-    if (!await current(source)) return { stage: 'blocked', message: 'The page or profile changed. Check the original form.' }
+    if (!await current(source)) return { stage: 'blocked', message: 'The page, job or profile changed. Check the original form.' }
     const count = todo.filter(f => filled.has(f.el) && f.el.isConnected && !unresolved(f)).length
     const seen = new Set(fields.map(f => f.el))
     const added = page.scan(true).filter(f => !seen.has(f.el) && fields.some(item => item.form === f.form))

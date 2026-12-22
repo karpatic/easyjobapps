@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildDocument, sameDocumentContext } from '../client/components/app/generated-document-state.js'
+import { buildDocument, sameDocumentContext, mergeUploadedResume } from '../client/components/app/generated-document-state.js'
 import { documentLayout } from '../shared/document_layout.js'
 
 const pdf = 'data:application/pdf;base64,JVBERi0xLjQK'
@@ -70,4 +70,17 @@ test('the model and compiler can load all layouts, including older two-column le
   assert.equal(await documentLayout('resume', { template: 'Advanced', latexText: 'custom' }, domain), 'custom')
   assert.equal(reads.length, 4)
   await assert.rejects(documentLayout('coverletter', { template: 'Advanced' }, domain))
+})
+
+test('Late file reader results preserve new jobs, reviewed resumes and unrelated edits', () => {
+  const returned = { type: 'resume', text: 'Generated', postData: { ...post }, base64EncodedData: pdf }
+  for (const update of [{ id: 9 }, { text: 'Different role' }, { resume: 'custom' }, { resumeText: 'Edited' }, { resume64: 'new' }]) {
+    const current = { ...post, ...update }
+    assert.equal(mergeUploadedResume(current, returned), current)
+  }
+  for (const bad of [{ type: 'other' }, { base64EncodedData: 'broken' }, { text: '' }]) {
+    assert.equal(mergeUploadedResume(post, { ...returned, ...bad }), post)
+  }
+  const current = { ...post, coverletter64: 'edited letter' }
+  assert.deepEqual(mergeUploadedResume(current, returned), { ...current, resume64: pdf, resumeText: 'Generated' })
 })
