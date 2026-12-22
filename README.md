@@ -24,6 +24,23 @@ No application server, Telegram setup or GitHub account is required to use the e
 
 ## Applications and model choices
 
+If you have a Free Job Apps job file, choose **Manually Load → Job file (.json)**. Check the employer, title, link and description. **Cancel** leaves the current job in place. **Use job** saves a new record for the active profile and replaces the current posting shared across profiles. Save any drafts you need first. Importing a job does not send it to a model or apply for you.
+
+Job files are UTF-8 JSON up to 256 KiB. Use exactly these fields. The link must use HTTPS, with no credentials, fragment or tracking parameters. A numeric `gh_jid` is allowed.
+
+```json
+{
+  "format": "free-job-apps-job",
+  "version": 1,
+  "job": {
+    "companyName": "Example",
+    "jobTitle": "Designer",
+    "text": "Design and test new products.",
+    "link": "https://example.org/jobs/123"
+  }
+}
+```
+
 Open the job description and choose **Load Job**. On a separate application page, choose **Apply**. The extension looks for the site's application first, then checks ordinary form controls. It leaves existing answers in place. Verify every field and attachment. LinkedIn Easy Apply can still submit after the delay described above. If **Message Recruiter** is enabled, it can send a message after confirmation.
 
 For unresolved questions, use **Show on page** or type an answer and choose **Fill**. **Ask assistant** optionally drafts answers and next steps using your profile's AI provider. Review and edit each draft before choosing **Fill**. Complete sensitive questions and custom controls on the site. The assistant cannot submit or message anyone.

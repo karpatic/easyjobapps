@@ -1,6 +1,9 @@
 import React, { useRef, useState, useEffect } from 'react';
 import ApplicationAssistant from './ApplicationAssistant.js';
 import { route } from '../../../router.js';
+import { ACTIVE_PROFILE_KEY } from '../../../profile_storage.js';
+import { JOB_FILE_BYTES, parseJobFile } from '../../../../shared/job_transfer.js';
+import { saveImportedJob } from '../../../../shared/queryDb.js';
 import { MISSING_COMPANY_ERROR_MESSAGE, isMissingCompanyError } from '../../../../shared/job_metadata.js';
 
 const Popover = ({ id, title, onClose, children }) => (
@@ -32,7 +35,82 @@ const ManualPostPopover = React.memo(({
   handleSearchCompany,
   handleLoadPostById,
   handleManualUploadPost,
+  profileId,
+  currentSession,
+  isCurrentSession,
+  onImported,
 }) => {
+  const [preview, setPreview] = useState(null)
+  const [fileError, setFileError] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const readJobFile = async (event) => {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (!file) return
+    const session = currentSession()
+    setFileError('')
+    if (file.size > JOB_FILE_BYTES) return setFileError('Choose a job file no larger than 256 KiB.')
+    setPreview({ session })
+    let raw
+    try {
+      raw = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+    } catch {
+      setPreview(null)
+      return setFileError('Choose a readable UTF-8 job file.')
+    }
+    try {
+      if (!isCurrentSession(session)) throw new Error('The active profile changed. Choose the file again.')
+      setPreview({ session, job: parseJobFile(raw) })
+    } catch (error) {
+      setPreview(null)
+      setFileError(error.message)
+    }
+  }
+
+  const useJob = async () => {
+    if (saving || !preview?.job) return
+    const current = () => isCurrentSession(preview.session)
+    const active = async () => {
+      const storage = globalThis.chrome?.storage?.local
+      return (!storage || (await storage.get(ACTIVE_PROFILE_KEY))[ACTIVE_PROFILE_KEY] === profileId) && current()
+    }
+    setSaving(true)
+    setFileError('')
+    let post
+    try {
+      if (!await active()) throw new Error()
+      post = await saveImportedJob(preview.job, profileId, current)
+      if (!await active()) throw new Error()
+    } catch {
+      setPreview(null)
+      setSaving(false)
+      return setFileError(post ? 'Job saved to the previous profile. Reopen the panel to continue.'
+        : 'Unable to save this job. Check your active profile and browser storage.')
+    }
+    onImported(post)
+  }
+
+  if (preview) {
+    const { job } = preview
+    return (
+      <Popover id="loadpostcontainer" title="Review job" onClose={saving ? undefined : onClose}>
+        {job ? (
+          <div style={{ overflowWrap: 'anywhere' }}>
+            <p><b>Employer</b> {job.companyName}</p>
+            <p><b>Job title</b> {job.jobTitle}</p>
+            <p><b>Link</b> {job.link}</p>
+            <details><summary>Job description</summary><p style={{ whiteSpace: 'pre-wrap' }}>{job.text}</p></details>
+            <p>This replaces the current job shared across profiles and clears its active drafts.
+              It saves a new job in this profile. Your saved jobs and applicant details stay unchanged.</p>
+            <button type="button" disabled={saving} onClick={useJob}>Use job</button>
+            <button type="button" disabled={saving} onClick={onClose}>Cancel</button>
+          </div>
+        ) : <p role="status">Reading job file…</p>}
+      </Popover>
+    )
+  }
+
   const handleManualLoadTextChange = (e) => {
     const newPostText = e.target.value;
     setpostText(newPostText);
@@ -41,6 +119,9 @@ const ManualPostPopover = React.memo(({
 
   return (
     <Popover id="loadpostcontainer" title="Load Post" onClose={onClose}>
+      <label htmlFor="job-file">Job file (.json)</label>
+      <input id="job-file" type="file" accept=".json,application/json" onChange={readJobFile} />
+      {fileError && <p role="alert">{fileError}</p>}
       <div style={{ margin: '15px', background: '#eee' }}>
         <small>
           <b>Either:</b>
@@ -413,6 +494,19 @@ function UploadPostComponent({
             handleSearchCompany={handleSearchCompany}
             handleLoadPostById={handleLoadPostById}
             handleManualUploadPost={handleManualUploadPost}
+            profileId={profileId}
+            currentSession={currentSession}
+            isCurrentSession={isCurrentSession}
+            onImported={(post) => {
+              setOutcome(null)
+              setManualCompanyName('')
+              setCompanies([])
+              setLoadPostMessage('')
+              setpostText(post.text)
+              setPostData(post)
+              setActivePopover(null)
+              showToast('Job saved.')
+            }}
           />
       )}
 

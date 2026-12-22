@@ -252,6 +252,12 @@ class SQLDatabase {
   async insert(tableName, fieldNames, values) {
     const table = await this.fetchTable(tableName)
     if (!table) throw new Error(`Table ${tableName} does not exist.`);
+    const inserted = this.appendRecord(table, fieldNames, values);
+    await setItem(tableName, JSON.stringify(table));
+    return inserted;
+  }
+
+  appendRecord(table, fieldNames, values) {
     const newData = {};
     let strswaps = [];
 
@@ -295,7 +301,6 @@ class SQLDatabase {
       returnData[col] = val;
     });
     console.log("* TABLE:INSERT:");//, newData); //, { tableName, table, fieldNames, values, newData });
-    await setItem(tableName, JSON.stringify(table));
     return returnData;
   }
 
@@ -467,6 +472,7 @@ class SQLDatabase {
 
 export {
   SQLDatabase,
+  openDatabase,
   getItem as getIndexedDbItem,
   removeItem as removeIndexedDbItem,
   setItem as setIndexedDbItem,
