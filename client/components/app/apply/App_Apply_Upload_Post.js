@@ -27,6 +27,34 @@ const Popover = ({ id, title, onClose, children }) => (
   </div>
 );
 
+// These public details live only in the review window. Save only the separate job object.
+function ApplicationPreview({ details }) {
+  if (!details) return null
+  const { questions, notices, incomplete } = details
+  const required = questions.filter(q => q.required).length
+  return (
+    <>
+      {questions.length > 0 ? (
+        <details className="jobQuestions">
+          <summary>Application questions ({questions.length}) · {required} marked required</summary>
+          <ol>
+            {questions.map(({ label, required, kind }, index) => (
+              <li key={index}>
+                <span>{kind}{required && <strong> · Required</strong>}</span>
+                {label}
+              </li>
+            ))}
+          </ol>
+          <p>{incomplete ? 'Some questions could not be displayed. ' : ''}Check the form for conditional questions and consent.</p>
+        </details>
+      ) : <p>Check the employer’s form for application questions.</p>}
+      {notices.length > 0 && (
+        <ul className="jobNotices">{notices.map(note => <li key={note}>{note}</li>)}</ul>
+      )}
+    </>
+  )
+}
+
 const ManualPostPopover = React.memo(({
   companies,
   postText,
@@ -60,10 +88,10 @@ const ManualPostPopover = React.memo(({
     setFileError('')
     setPreview({ session, loading: 'Reading public listing…' })
     try {
-      const job = await readGreenhouseJob(link, controller.signal)
+      const listing = await readGreenhouseJob(link, controller.signal)
       if (controller.signal.aborted) return
       if (!isCurrentSession(session)) throw new Error('The active profile changed. Review the link again.')
-      setPreview({ session, job })
+      setPreview({ session, ...listing })
     } catch (error) {
       if (controller.signal.aborted) return
       setPreview(null)
@@ -128,8 +156,10 @@ const ManualPostPopover = React.memo(({
           <div className="applicationReview jobFileReview">
             <p className="jobFileReview__employer">{job.companyName}</p>
             <h3>{job.jobTitle}</h3>
+            {preview.details?.location && <p className="jobFileReview__location">{preview.details.location}</p>}
             <p className="jobFileReview__url">{job.link}</p>
             <details><summary>Job description</summary><p>{job.text}</p></details>
+            <ApplicationPreview details={preview.details} />
             <p>This replaces the current job across profiles and clears its active drafts. Saved jobs stay in place.</p>
             <p>Only this profile gets the new saved job. Nothing is submitted.</p>
             {fileError && <p role="alert">{fileError}</p>}
@@ -158,7 +188,7 @@ const ManualPostPopover = React.memo(({
         <label htmlFor="job-link">Public Greenhouse link</label>
         <input name="listing" id="job-link" type="url" required maxLength={8192} autoComplete="off"
           placeholder="https://job-boards.greenhouse.io/…" />
-        <p>Only the board and job number go to Greenhouse. No AI key needed.</p>
+        <p>Greenhouse and Storyblok job links work here. Only the board and job number go to Greenhouse.</p>
         <button type="submit" className="applicationAdvice__primary">Preview job</button>
       </form>
       {fileError && <p role="alert">{fileError}</p>}
@@ -489,7 +519,7 @@ function UploadPostComponent({
           <div className="applicationReview">
             <p role="status">{outcome.message}</p>
             {outcome.review && <ApplicationAssistant key={outcome.review.id} review={outcome.review} profileId={profileId}
-              onPreview={job => setActivePopover({ kind: 'listing', preview: { job, session: outcome.session } })}
+              onPreview={listing => setActivePopover({ kind: 'listing', preview: { ...listing, session: outcome.session } })}
               session={outcome.session} sourceSession={outcome.sourceSession} userData={userData} postData={postData} isCurrent={isCurrentSession} />}
             <button type="button" onClick={() => setOutcome(null)}>Dismiss</button>
           </div>

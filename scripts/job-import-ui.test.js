@@ -107,14 +107,25 @@ test('public lookup previews without saving and rejects a session change during 
     const lookup = controls.lookup({ preventDefault() {}, currentTarget: { elements: { listing: { value: link } } } })
     assert.match(render(), /Reading public listing/)
     if (change) state.session++
-    finish({ ...job, link })
+    finish({
+      job: { ...job, link },
+      details: {
+        location: 'Remote', notices: ['Review the AI disclosure.'], incomplete: true,
+        questions: [{ label: 'Sample <private> question', required: true, kind: 'Document' },
+          { label: 'Choice of location', required: false, kind: 'Choice' }],
+      },
+    })
     await lookup
     assert.deepEqual(effects, [])
     if (change) {
       assert.match(render(), /active profile changed/)
       assert.doesNotMatch(render(), /Use job/)
     } else {
-      assert.match(render(), /Review job.*A &amp; B.*Use job/)
+      const html = render()
+      assert.match(html, /Review job.*A &amp; B.*Remote.*Use job/)
+      assert.match(html, /Application questions \(2\) · 1 marked required/)
+      assert.match(html, /Document.*Sample &lt;private&gt; question.*Choice of location/)
+      assert.match(html, /Some questions could not be displayed.*Review the AI disclosure/)
       await controls['Use job']()
       assert.deepEqual(effects, [['save', { ...job, link }, 'sample'], { ...job, link, id: 13 }])
     }

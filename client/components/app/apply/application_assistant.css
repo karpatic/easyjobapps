@@ -52,6 +52,13 @@
 .jobFileReview details summary { padding: 10px 0; text-indent: 0; font-size: 14px; font-weight: 600; }
 .jobFileReview details summary::marker { color: #176534; }
 .jobFileReview details p { white-space: pre-wrap; max-height: 32vh; overflow: auto; }
+.jobFileReview details:has(+ .jobQuestions) { margin-bottom: 0; }
+.jobFileReview details + .jobQuestions { border-top: 0; margin-top: 0; }
+.jobQuestions ol, .jobNotices { padding-inline-start: 21px; margin: 0 0 8px; }
+.jobQuestions li, .jobNotices li { font-size: 14px; line-height: 1.4; margin-bottom: 7px; }
+.jobQuestions li span { display: block; color: #506b7b; font-size: 12px; }
+.jobQuestions li strong { color: #165a33; }
+.jobFileReview .jobQuestions p, .jobFileReview .jobFileReview__location { color: #506b7b; font-size: 13px; }
 .jobFileReview button { font-size: 14px; padding: 8px 16px; }
 .jobFileReview button:disabled { cursor: wait; opacity: .65; }
 .jobLinkPicker input {

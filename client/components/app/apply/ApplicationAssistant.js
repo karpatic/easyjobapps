@@ -41,8 +41,8 @@ export default function ApplicationAssistant({ review, onPreview, profileId, ses
           return setError('The page or application changed. Choose Apply again on the original posting.')
         }
         if (action === 'listing') {
-          const job = await readGreenhouseJob(url, controller.signal)
-          if (!controller.signal.aborted && active()) onPreview(job)
+          const listing = await readGreenhouseJob(url, controller.signal)
+          if (!controller.signal.aborted && active()) onPreview(listing)
         } else {
           await globalThis.chrome.tabs.create({ url })
         }
