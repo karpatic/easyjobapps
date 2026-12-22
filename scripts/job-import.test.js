@@ -82,7 +82,7 @@ function memoryDb(data) {
 }
 
 test('import appends to fresh profile-scoped tables and survives reload without old drafts', async (t) => {
-  const data = { userinfo: 'untouched templates and applicant data' }
+  const data = { userinfo: JSON.stringify({ schema: {}, records: [{ label: 'untouched', value: 'synthetic applicant' }] }) }
   globalThis.indexedDB = memoryDb(data)
   t.after(() => { delete globalThis.indexedDB })
   const id = { type: 'INTEGER', primaryKey: true }, text = { type: 'TEXT' }
