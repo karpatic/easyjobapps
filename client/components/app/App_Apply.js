@@ -8,6 +8,11 @@ import LocalFolderSync from './apply/App_Apply_Local_Folder_Sync.js'
 import { static_resource_endpoint } from '../../../shared/endpoints.js'
 import { compileLocalPdf } from '../../local_pdf.js'
 import ApplyEditor from './apply/App_Apply_Create.js'
+import {
+  canRenderGeneratedResumePdf,
+  shouldClearGeneratedResumePdfForDocumentEvent,
+  updateGeneratedResumePdfStateForDocumentEvent,
+} from './generated-document-state.js'
 
 let end = (msg = 'groupend') => {
   console.log(msg)
@@ -89,16 +94,6 @@ function Apply({ showToast, postData, setPostData, userData, setUserData, active
     localStorage.removeItem('updatePopovercoverletterMessage')
   }
 
-  const shouldClearGeneratedResumePdfForDocumentEvent = (event) => {
-    return event?.action === 'remove' && event?.type === 'resume' && event?.wasSelected === true
-  }
-
-  const clearGeneratedResumePdfState = (currentPostData) => {
-    if (!currentPostData || typeof currentPostData !== 'object' || Array.isArray(currentPostData) || !currentPostData.resume64) return currentPostData
-    const { resume64, ...nextPostData } = currentPostData
-    return nextPostData
-  }
-
   const revokeResumePdfUrl = (value) => {
     if (value && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
       URL.revokeObjectURL(value)
@@ -106,18 +101,10 @@ function Apply({ showToast, postData, setPostData, userData, setUserData, active
     return null
   }
 
-  const canRenderGeneratedResumePdf = (currentUserData) => {
-    const selectedResumeId = currentUserData?.editorData?.resume?.id
-    if (!selectedResumeId || selectedResumeId === 'new') return false
-    const resumes = currentUserData?.resumes
-    if (!Array.isArray(resumes)) return true
-    return resumes.some((resume) => String(resume.id) === String(selectedResumeId))
-  }
-
   const handleDocumentRemoved = (event) => {
     if (!shouldClearGeneratedResumePdfForDocumentEvent(event)) return
 
-    setPostData((currentPostData) => clearGeneratedResumePdfState(currentPostData))
+    setPostData((currentPostData) => updateGeneratedResumePdfStateForDocumentEvent(currentPostData, event))
     setResumePdfUrl((previous) => revokeResumePdfUrl(previous))
   }
 
