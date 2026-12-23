@@ -596,6 +596,14 @@ async function telegramAction(action, data, p, call) {
   if (state.active !== p.id) moved()
   if (!issue) notice('Telegram access updated.')
 }
+async function checkPdf(s, doc, review) {
+  const bytes = Uint8Array.from(atob(s.documents[doc].data), (c) => c.charCodeAt(0))
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+    (byte) => byte.toString(16).padStart(2, '0')).join('')
+  if (digest !== review.digest || s.documents[doc].name !== review.file)
+    throw Error('Your PDF changed. Sync the profile and review again.')
+}
+
 async function delivery(action, data, p, s, call) {
   if (!withBoards(p) || p.role !== 'owner' || !p.canSubmit) throw Error('Only the owner can use Auto-send.')
   const job = data.key
@@ -621,17 +629,13 @@ async function delivery(action, data, p, s, call) {
     const selected = new URL(s.applications[job].url)
     if (selected.origin + selected.pathname.replace(/\/$/, '') !== review.url)
       throw Error('This destination changed. Sync your profile and check the job again.')
-    const bytes = Uint8Array.from(atob(s.documents[doc].data), (c) => c.charCodeAt(0))
-    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
-      (byte) => byte.toString(16).padStart(2, '0')).join('')
-    if (digest !== review.digest || s.documents[doc].name !== review.file)
-      throw Error('Your PDF changed. Sync the profile and review again.')
+    await checkPdf(s, doc, review)
     return modal('Review one application', `<form class="stack" data-action="delivery-send">
       ${hidden('key',job)}${hidden('doc',doc)}${hidden('expires',review.expires)}${hidden('proof',review.proof)}
       <div><h3>${h(review.title)} · ${h(review.company)}</h3><p>${h(review.url)}</p></div>
       <p class="lines">${h([review.name,review.email,review.phone,review.file].filter(Boolean).join('\n'))}</p>
       ${button('download','Check PDF',doc)}
-      <p>Auto-send sends these details and the selected PDF directly to this employer through Recruitee. Expect a confirmation email. No other jobs will be sent.</p>
+      <p>Auto-send sends these details and the selected PDF directly to this employer through Recruitee. Expect a confirmation email. This button applies only to this job.</p>
       <label class="check"><input type="checkbox" name="approve" required> I want to apply for this job with these details.</label>
       ${submit('Send application now')}</form>`)
   }
@@ -667,7 +671,21 @@ async function run(action, data, origin) {
   if (action.startsWith('delivery-')) return delivery(action, data, p, s, (body) => call('boards', body))
   if (action.startsWith('board-')) {
     if (!withBoards(p)) throw Error('Reopen the app in Telegram.')
-    return boardUI.run(action, data, p, (body) => call('boards', body), async (job) => {
+    const savedPdfs = Object.entries(s.documents).filter(([id]) => !id.startsWith('draft-'))
+      .map(([id, pdf]) => ({ id, name: pdf.name }))
+    const boardCall = async (body) => {
+      if (!['plan', 'arm'].includes(body.op)) return call('boards', body)
+      if (p.role !== 'owner' || !p.canSubmit || p.pending.length || !Object.hasOwn(s.documents, body.doc))
+        throw Error('Sync the owner’s profile and saved résumé first.')
+      const response = await call('boards', body)
+      if (body.op === 'plan') {
+        await checkPdf(s, body.doc, response)
+        if (['name', 'email', 'phone'].some((key) => (s.fields[key] || '').trim() !== response[key]))
+          throw Error('Your contact details changed. Sync your profile and review again.')
+      }
+      return response
+    }
+    return boardUI.run(action, data, p, boardCall, async (job) => {
       if (p.role === 'viewer') throw Error('This profile is read only.')
       if (action !== 'board-add' && !job.text) {
         try {
@@ -681,7 +699,7 @@ async function run(action, data, origin) {
         notes: [job.location, job.text].filter(Boolean).join('\n\n').slice(0, 64000) })
       tab = 'Applications'
       notice('Draft saved for ' + p.name + '. Nothing was sent.')
-    })
+    }, savedPdfs)
   }
   if (action.startsWith('team-')) return teamAction(action, data, p, call)
   if (action.startsWith('tg-') && action !== 'tg-register') return telegramAction(action, data, p, call)

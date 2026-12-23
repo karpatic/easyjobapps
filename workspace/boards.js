@@ -46,6 +46,8 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     delete view.preview
     delete view.manage
     delete view.confirmAuto
+    delete view.setup
+    delete view.plan
   })
   function clear() {
     view = undefined
@@ -71,18 +73,20 @@ export function boardView({ h, button, submit, field, modal, notice }) {
   }
 
   const watchLimit = () => view.boards.filter((board) => board.watch).length >= 5
+  const canPreapprove = (row) => view.role === 'owner' && view.mode === 'auto' && row?.watch &&
+    row.canArm === true && !['armed', 'pending'].includes(view.rule?.state)
   function hourly(row, owner) {
     const watch = row.watch
     if (!watch) return owner ? `<details class="board-watch"><summary>Hourly checks</summary>
       ${watchLimit() ? '<p>Five boards are already checked hourly. Stop one to add another.</p>' : `
-        <p>Check hourly using the filter above. The team sees matches. No applications are sent. Up to five boards per profile.</p>
+        <p>Check hourly using the filter above. The team sees matches. Starting checks alone never sends an application. Up to five boards per profile.</p>
         <button type="submit" name="watch" value="on">Start hourly checks</button>`}
     </details>` : ''
     const count = watch.jobs.length
     return `<details class="board-watch"><summary>Hourly · ${watch.checked ?
       `${watch.failed ? 'Check failed · ' : ''}${count}${count === 1 ? ' match' : ' matches'}
         <span>Last checked ${h(checkedAt(watch.checked))}</span>` : 'First check within an hour'}</summary>
-      <p>${watch.query ? 'Filter · ' + h(watch.query) : 'All jobs'}<br>Next check within an hour. Matches are listings only.</p>
+      <p>${watch.query ? 'Filter · ' + h(watch.query) : 'All jobs'}<br>Next check within an hour. Adding a match saves a draft.</p>
       ${owner ? btn('unwatch', 'Stop hourly checks', row.id) : ''}
       ${count || watch.failed ? results(watch, true) : ''}
     </details>`
@@ -103,8 +107,27 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         </form>
         ${host.endsWith('.myworkdayjobs.com') ? '<p>Workday receives your search terms. Use job keywords only.</p>' : ''}
         ${row.watch ? hourly(row, owner) : ''}
+        ${canPreapprove(row) ? btn('preapprove', 'Preapprove one match', row.id) : ''}
         ${scan ? results(scan) : ''}`}
     </article>`
+  }
+
+  function ruleStatus(rule) {
+    const row = view.boards.find((entry) => entry.id === rule.id)
+    const status = {
+      armed: 'Waiting for one exact match', pending: 'Submission in progress', sent: 'Application sent',
+      unknown: 'Delivery unconfirmed. Check with the employer before applying again.',
+      rejected: 'The employer’s form rejected the application.', stopped: 'Preapproval stopped', expired: 'Preapproval expired',
+    }[rule.state]
+    const url = publicLink(rule.url)
+    return `<div class="board-results">
+      <strong role="status">${h(status)}</strong>
+      <p>${row ? h(new URL(row.url).hostname) + '<br>' : ''}${h(rule.title)} · ${h(rule.location)}<br>${h(rule.file)}</p>
+      ${rule.state === 'armed' ? `<p>Automatic submission authorized until ${h(checkedAt(rule.expires))}. Switching to Draft or stopping this board’s hourly checks cancels unused approval.</p>
+        ${btn('disarm', 'Cancel preapproval', rule.id, 'danger')}` : ''}
+      ${rule.state === 'stopped' && rule.reason ? `<p>${h(rule.reason)}</p>` : ''}
+      ${url ? link(url, 'View posting') : ''}
+    </div>`
   }
 
   function modePanel(owner) {
@@ -115,9 +138,10 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         ${auto ? btn('mode', 'Draft', 'draft') : '<span aria-current="true">Draft</span>'}
         ${auto ? '<span aria-current="true">Auto-send</span>' : btn('mode', 'Auto-send', 'auto')}
       </div>` : `<span class="tag">${auto ? 'Auto-send' : 'Draft'}</span>`}</div>
-      <p>${auto ? 'Auto-send works only for eligible Recruitee jobs. The owner must review the job, choose a resume and confirm in Applications.' :
+      <p>${auto ? 'For eligible Recruitee jobs, the owner can confirm a posting in Applications or preapprove one exact match on an hourly board.' :
         'Draft is the default. Apply on the employer’s site. Only eligible Recruitee jobs support Auto-send.'}</p>
       <p>Adding a board or saving a job never sends an application.</p>
+      ${owner && view.rule ? ruleStatus(view.rule) : ''}
     </section>`
   }
 
@@ -147,7 +171,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     return modal('How to add a job', `<ol class="board-modal board-steps">
       <li><strong>Find a posting.</strong> Paste a public link and tap Preview job. Check for jobs also works on saved Greenhouse, Workday, Ashby, Lever and Recruitee boards.</li>
       <li><strong>Save the job.</strong> Check the title and company. Fill in missing details, then tap Add to Applications.</li>
-      <li><strong>Review it in Applications.</strong> In Draft mode, apply on the employer’s site. With Auto-send, the owner confirms each eligible Recruitee job and resume before sending.</li>
+      <li><strong>Choose how to apply.</strong> Draft keeps submission manual. For eligible Recruitee jobs, Auto-send lets the owner confirm one posting in Applications or preapprove one exact title and location for up to seven days.</li>
     </ol>`)
   }
 
@@ -181,7 +205,33 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       ${submit('Add to Applications')}</form>`)
   }
 
-  async function run(action, data, p, call, addJob) {
+  function chooseMatch(row, documents) {
+    if (!documents.length) return modal('Add a resume first', '<p class="board-modal">Save a resume PDF in Profile, then return to this board.</p>')
+    view.setup = row.id
+    delete view.plan
+    return modal('Exact match', `<form class="board-modal stack" data-action="board-plan">
+      ${keyField(row.id)}
+      <div><strong>${h(new URL(row.url).hostname)}</strong>
+        <p>Enter the exact title and location shown on this board. No wildcards. Only one preapproval can be active per profile.</p></div>
+      ${field('Exact job title', 'title', '', 'required maxlength="240" autocomplete="off"')}
+      ${field('Exact location', 'location', '', 'required maxlength="240" autocomplete="off"')}
+      <label>Resume PDF<select name="doc" required><option value="">Choose a PDF</option>
+        ${documents.map((doc) => `<option value="${h(doc.id)}">${h(doc.name)}</option>`).join('')}</select></label>
+      ${submit('Review preapproval')}</form>`)
+  }
+
+  function reviewMatch(plan) {
+    return modal('Review approval', `<form class="board-modal stack" data-action="board-arm">
+      ${keyField(plan.id)}
+      <div><strong>${h(plan.host)}</strong><p>${h(plan.title)} · ${h(plan.location)}</p></div>
+      <div><strong>${h(plan.name)}</strong><p>${h(plan.email)}${plan.phone ? '<br>' + h(plan.phone) + ' if required' : ''}<br>${h(plan.file)}</p></div>
+      ${button('download', 'Check PDF', view.plan.doc)}
+      <p>For up to seven days, until ${h(checkedAt(plan.until))}, hourly checks can send these details and PDF. Existing postings count. Multiple matches, extra questions or a blocked or unsupported form stop submission.</p>
+      <label class="check"><input type="checkbox" name="approve" required> Send one real application to this employer for this exact title and location without asking me again.</label>
+      ${submit('Preapprove one application')}</form>`)
+  }
+
+  async function run(action, data, p, call, addJob, documents = []) {
     if (!p?.id || !['owner', 'manager', 'viewer'].includes(p.role)) throw Error('Choose a profile first.')
     if (action === 'board-load') {
       clear()
@@ -205,10 +255,10 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       const result = await request(body)
       if (active !== view) return
       const boards = []
-      for (const { id, name, url, connected, canScan, watch } of result.boards) {
+      for (const { id, name, url, connected, canScan, canArm, watch } of result.boards) {
         const safe = publicLink(url)
         if (!safe) continue
-        const row = { id, name, url: safe, connected: p.role === 'owner' && connected, canScan }
+        const row = { id, name, url: safe, connected: p.role === 'owner' && connected, canScan, canArm }
         if (canScan && watch && p.role !== 'viewer') {
           const { query, checked, failed, jobs } = watch
           row.watch = { query, checked, failed, jobs: listings(jobs) }
@@ -216,6 +266,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         boards.push(row)
       }
       view = { id: p.id, role: p.role, boards, mode: result.mode }
+      if (p.role === 'owner' && result.rule) view.rule = result.rule
       if (message) {
         dialog()?.close()
         notice(message)
@@ -284,15 +335,41 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       return refresh({ op: 'save', name: data.name.trim(), url: requireLink(data.url) }, 'Board saved.')
     }
     if (p.role !== 'owner') throw Error('Only the profile owner can change board settings.')
+    if (action === 'board-disarm' && view.rule?.state === 'armed' && data.key === view.rule.id)
+      return refresh({ op: 'disarm', id: data.key }, 'Preapproval canceled.')
+    if (['board-preapprove', 'board-plan', 'board-arm'].includes(action)) {
+      if (!canPreapprove(row)) throw Error('Check Auto-send and this board’s hourly settings first.')
+      if (action === 'board-preapprove') return chooseMatch(row, documents)
+      if (action === 'board-plan') {
+        const title = data.title?.trim(), location = data.location?.trim()
+        const pdf = documents.find((doc) => doc.id === data.doc)
+        if (view.setup !== row.id || !pdf) throw Error('Choose a saved resume PDF first.')
+        if (!title || !location || /[*?]/.test(title + location)) throw Error('Enter an exact title and location without wildcards.')
+        const plan = await request({ op: 'plan', id: row.id, title, location, doc: pdf.id })
+        if (active !== view || view.setup !== row.id) return
+        if (plan.id !== row.id || plan.host !== new URL(row.url).hostname || plan.file !== pdf.name ||
+            !plan.title || !plan.location || !plan.proof || !Number.isSafeInteger(plan.expires) || !Number.isSafeInteger(plan.until))
+          throw Error('The board or resume changed. Review your selection again.')
+        delete view.setup
+        view.plan = { id: row.id, title: plan.title, location: plan.location, doc: pdf.id,
+          expires: plan.expires, until: plan.until, proof: plan.proof }
+        return reviewMatch(plan)
+      }
+      const plan = view.plan
+      if (!plan || plan.id !== row.id || data.approve !== 'on') throw Error('Review the exact match and confirm preapproval.')
+      if (Date.now() >= plan.expires * 1000) throw Error('This review expired. Close it and start again.')
+      delete view.plan
+      return refresh({ op: 'arm', ...plan, approve: true }, 'One automatic application preapproved.')
+    }
     if (action === 'board-unwatch' && row?.watch)
       return refresh({ op: 'unwatch', id: row.id }, 'Hourly checks stopped.')
     if (action === 'board-mode' && data.key === 'draft') return refresh({ op: 'mode', mode: 'draft' }, 'Draft mode is on.')
     if (action === 'board-mode' && data.key === 'auto') {
       view.confirmAuto = true
       return modal('Allow Auto-send?', `<form class="board-modal stack" data-action="board-consent">
-        <p>Only simple, eligible Recruitee applications can be sent through this connection. In Applications, you must review each job, select a resume and confirm before sending.</p>
-        <p>Adding a board or saving a login never sends an application. For Workday and other sites, apply yourself.</p>
-        <label class="check"><input type="checkbox" name="agree" required> I allow Auto-send for eligible, reviewed applications for ${h(p.name)}.</label>
+        <p>For eligible Recruitee jobs, review and confirm a posting in Applications, or separately preapprove one exact match for automatic submission within seven days.</p>
+        <p>Turning this on alone never sends an application. For Workday and other sites, apply yourself.</p>
+        <label class="check"><input type="checkbox" name="agree" required> I want to enable Auto-send for ${h(p.name)}.</label>
         ${submit('Enable Auto-send')}</form>`)
     }
     if (action === 'board-consent' && view.confirmAuto && data.agree === 'on')

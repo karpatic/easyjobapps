@@ -25,7 +25,7 @@ async function fixture(profile = owner) {
     const manual = { id: 'two', name: 'Manual', url: 'https://manual.example.org/', canScan: false }
     return { boards: [board, manual], mode: body.mode || 'draft' }
   }
-  const run = (name, data = {}, call = host) => ui.run('board-' + name, data, profile, call, (item) => added.push(item))
+  const run = (name, data = {}, call = host, docs) => ui.run('board-' + name, data, profile, call, (item) => added.push(item), docs)
   await run('load')
   return { ui, run, calls, added, show: () => ui.show(profile) }
 }
@@ -164,4 +164,77 @@ test('Managers can review and import hourly matches without changing the schedul
   const limited = await fixture(viewer)
   await limited.run('load', {}, list)
   assert.doesNotMatch(limited.show(), /Editor|Hourly|board-match/)
+})
+
+const employer = { ...board, url: 'https://example.recruitee.com/', canArm: true,
+  watch: { query: '', checked: 0, failed: false, jobs: [] } }
+const pdf = { id: 'resume', name: 'Sample <Resume>.pdf' }
+const choice = { key: employer.id, title: job.title, location: job.location, doc: pdf.id }
+const now = Math.floor(Date.now() / 1000)
+const plan = { id: employer.id, title: job.title, location: job.location, host: 'example.recruitee.com',
+  name: owner.name, email: 'person@example.org', phone: '555-0100', file: pdf.name,
+  digest: 'sample-digest', proof: 'sample-proof', expires: now + 300, until: now + 604800 }
+const rule = { id: employer.id, title: job.title, location: job.location, file: pdf.name, expires: plan.until, state: 'armed' }
+const auto = { mode: 'auto', boards: [employer, { ...employer, id: 'other' }] }
+
+test('Preapproval binds a single exact match and PDF to a separate, explicit confirmation', async () => {
+  const { run, show, added } = await fixture()
+  await run('load', {}, async () => auto)
+  assert.match(show(), /Preapprove one match/)
+  assert.match(await run('preapprove', choice), /Add a resume first/)
+  const setup = await run('preapprove', choice, undefined, [pdf])
+  assert.match(setup, /Exact job title/)
+  assert.match(setup, /Exact location/)
+  assert.match(setup, /Sample &lt;Resume>/)
+  for (const invalid of [{ title: '*' }, { location: '?' }, { title: ' ' }, { doc: 'missing' }])
+    await assert.rejects(run('plan', { ...choice, ...invalid }, undefined, [pdf]))
+  const review = await run('plan', choice, async (body) => {
+    assert.deepEqual(body, { op: 'plan', id: board.id, title: job.title, location: job.location, doc: pdf.id })
+    return plan
+  }, [pdf])
+  assert.match(review, /type="checkbox" name="approve" required/)
+  assert.match(review, /Existing postings count/)
+  assert.match(review, /555-0100 if required/)
+  assert.doesNotMatch(review, /sample-proof|sample-digest|<Applicant>/)
+  await assert.rejects(run('arm', choice), /confirm/)
+  await assert.rejects(run('arm', { key: 'other', approve: 'on' }), /confirm/)
+  await run('arm', { ...choice, approve: 'on', doc: 'tampered', title: '*', proof: 'tampered' }, async (body) => {
+    assert.deepEqual(body, { op: 'arm', id: employer.id, title: job.title, location: job.location, doc: pdf.id,
+      expires: plan.expires, until: plan.until, proof: plan.proof, approve: true })
+    return { ...auto, rule }
+  })
+  assert.match(show(), /Waiting for one exact match/)
+  assert.match(show(), /Cancel preapproval/)
+  assert.doesNotMatch(show(), /Preapprove one match/)
+  await assert.rejects(run('preapprove', choice), /hourly/)
+  await run('disarm', choice, async (body) => {
+    assert.deepEqual(body, { op: 'disarm', id: employer.id })
+    return { ...auto, rule: { ...rule, state: 'stopped' } }
+  })
+  assert.match(show(), /Preapproval stopped/)
+  assert.equal(added.length, 0)
+})
+
+test('Preapproval requires an eligible watched board, owner, current profile and unexpired review', async () => {
+  const limited = await fixture(manager)
+  await limited.run('load', {}, async () => ({ ...auto, rule }))
+  assert.doesNotMatch(limited.show(), /Sample &lt;Resume>|board-preapprove|board-disarm/)
+  for (const action of ['preapprove', 'plan', 'arm', 'disarm']) await assert.rejects(limited.run(action, choice), /owner/)
+  const { ui, run, show } = await fixture()
+  for (const blocked of [{ mode: 'draft' }, { boards: [{ ...employer, watch: null }] },
+    { boards: [{ ...employer, canArm: false }] }, { rule: { ...rule, state: 'pending' } }]) {
+    await run('load', {}, async () => ({ ...auto, ...blocked }))
+    assert.doesNotMatch(show(), /board-preapprove/)
+    await assert.rejects(run('preapprove', choice), /hourly/)
+  }
+  await run('load', {}, async () => auto)
+  await run('preapprove', choice, undefined, [pdf])
+  await assert.rejects(run('plan', choice, async () => ({ ...plan, host: 'wrong.example.org' }), [pdf]), /changed/)
+  await run('plan', choice, async () => ({ ...plan, expires: now - 1 }), [pdf])
+  await assert.rejects(run('arm', { ...choice, approve: 'on' }), /expired/)
+  await run('preapprove', choice, undefined, [pdf])
+  await run('plan', choice, async () => plan, [pdf])
+  ui.clear()
+  await run('load', {}, async () => auto)
+  await assert.rejects(run('arm', { ...choice, approve: 'on' }), /confirm/)
 })
