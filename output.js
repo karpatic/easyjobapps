@@ -85,7 +85,7 @@ function copyRuntimeResources() {
 function copyWorkspace() {
     const assets = [
         'index.html', 'app.js', 'style.css', 'merge.js', 'peer.js', 'direct.js',
-        'store.js', 'extension.js', 'sync.js', 'sw.js', 'team.js', 'work.js',
+        'store.js', 'extension.js', 'sync.js', 'sw.js', 'team.js', 'work.js', 'boards.js',
     ];
     for (const file of assets) {
         const src = path.join('workspace', file);

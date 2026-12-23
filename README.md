@@ -6,7 +6,7 @@ Free Job Apps helps you prepare applications in your browser or work with a mana
 
 ## Private Telegram beta
 
-Open [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) in Telegram and tap **Open app**. Approved applicants create their own account once. Returning users sign in automatically. To give someone access to one profile, select **Sharing → Invite a manager**. Send the link or show the QR code privately. The first person to accept within ten minutes can edit that profile, see its history, download documents and prepare drafts. Only the owner can manage access. The beta does not submit applications.
+Open [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) in Telegram and tap **Open app**. Approved applicants create their own account once. Returning users sign in automatically. To give someone access to one profile, select **Sharing → Invite a manager**. Send the link or show the QR code privately. The first person to accept within ten minutes can edit that profile, see its history, download documents and prepare drafts. Only the owner can manage access. Paste one public posting link into the bot to get started. [Job boards and sending](docs/workspace.md#job-boards-in-telegram) covers hourly searches, private logins and the difference between saved drafts and eligible owner-approved submissions.
 
 This hosted workspace is separate from local browser profiles, the offline demo and the extension’s optional personal bot. [Read the sharing guide](docs/workspace.md) before you accept or send an invitation.
 

@@ -683,3 +683,174 @@ dialog form[data-action="team-event"] button {
     max-width: 100%;
   }
 }
+
+/* Job boards, including the narrow Telegram web view. */
+.boards {
+  container-type: inline-size;
+}
+.board-paste {
+  border-top: 4px solid var(--gold);
+}
+.boards.card > .row:first-child {
+  margin-bottom: 10px;
+}
+.boards button,
+.board-modal button {
+  min-height: 44px;
+}
+.board-paste .subtle {
+  padding-inline: 10px;
+}
+.board-form {
+  display: grid;
+  align-items: end;
+  gap: 10px;
+}
+.board-form :is(input, button) {
+  min-height: 46px;
+}
+.board-form + p,
+.board-item p {
+  font-size: 13px;
+}
+.board-link {
+  color: var(--green);
+  text-underline-offset: 3px;
+}
+.board-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+}
+.board-meta p {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.board-item h3,
+.board-item h3 + p,
+.board-modal p {
+  margin: 0;
+}
+.board-item h3 {
+  line-height: 1.4;
+  margin-bottom: 4px;
+}
+.board-item:last-child {
+  padding-bottom: 0;
+}
+.board-item .board-form {
+  margin-top: 14px;
+}
+.board-watch {
+  grid-column: 1/-1;
+  padding: 0;
+  font-size: 14px;
+}
+.board-watch summary {
+  padding-block: 11px;
+  min-height: 44px;
+}
+.board-watch summary span {
+  display: block;
+  margin-left: 14px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.board-watch[open] summary {
+  border-bottom: 1px solid var(--line);
+}
+.board-results {
+  color: var(--pine);
+  background: var(--light);
+  border-radius: 12px;
+  padding: 14px;
+  margin-top: 14px;
+  font-size: 14px;
+}
+.board-results article {
+  margin-top: 0;
+}
+.board-results article:first-of-type {
+  margin-top: 10px;
+}
+.board-results article:first-child {
+  border-top: none;
+  margin-top: 0;
+  padding-top: 0;
+}
+.board-results article:last-child {
+  padding-bottom: 0;
+}
+.board-results button {
+  flex: 1 0 auto;
+}
+.board-results article > div {
+  flex: 3 1 260px;
+}
+.board-mode {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 270px);
+  background: var(--light);
+  border-radius: 12px;
+  padding: 4px;
+}
+.board-mode button {
+  background: transparent;
+  border: 0;
+  padding-inline: 6px;
+}
+.board-mode span {
+  display: grid;
+  place-items: center;
+  background: var(--pine);
+  border-radius: 9px;
+  color: white;
+  font-size: 14px;
+  font-weight: 600;
+}
+.board-modal .check {
+  background: var(--light);
+  padding: 12px;
+  gap: 12px;
+  border-radius: 10px;
+}
+.board-modal .check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--green);
+}
+.board-modal button {
+  align-self: stretch;
+}
+.board-modal .lines {
+  margin-top: 10px;
+  max-height: 25dvh;
+  overflow: auto;
+}
+.board-steps {
+  padding-left: 22px;
+}
+.board-steps li {
+  padding-left: 5px;
+  margin-top: 14px;
+}
+.board-steps li::marker {
+  color: var(--green);
+  font-weight: 700;
+}
+@container (min-width: 460px) {
+  .board-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .board-meta p {
+    grid-column: 1;
+  }
+  .board-meta button {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+}

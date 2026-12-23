@@ -94,6 +94,7 @@ export async function refresh(state) {
   state.auth.teamEnabled = !!me.teamEnabled
   state.auth.deliveryEnabled = !!me.deliveryEnabled
   state.auth.postingsEnabled = !!me.postingsEnabled
+  state.auth.boardsEnabled = !!me.boardsEnabled
   state.auth.account = me.account
   state.auth.telegramEnabled = me.telegramEnabled
   state.auth.browserEnabled = me.browserEnabled

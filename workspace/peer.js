@@ -177,7 +177,7 @@ export async function rpc(origin, action, token, data) {
     redirect: 'error',
     credentials: 'omit',
     cache: 'no-store',
-    signal: AbortSignal.timeout(action === '/api/draft' ? 55000 : 25000),
+    signal: AbortSignal.timeout(action === '/api/draft' || (action === '/api/boards' && data?.op === 'submit') ? 55000 : 25000),
   })
   let response
   try {
