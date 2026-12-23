@@ -40,6 +40,13 @@ let pendingJob = pilot && initData && !invitation ? launchParams.get('job') : ''
 let launchUsed = false
 let canRegister = false
 if (initData) history.replaceState(null, '', location.pathname)
+if (initData && pilot) {
+  window.addEventListener('fja-release-changed', () => {
+    const banner = $('#new-release')
+    banner.textContent = 'Update available. Keep a copy of any unsaved edits, then close this app and tap Open app in Telegram.'
+    banner.hidden = false
+  }, { once: true })
+}
 const scope = initData ? 'telegram-' + crypto.randomUUID() : 'workspace'
 const channel = new BroadcastChannel('fja-' + scope)
 const ext = isExtension()
@@ -1417,7 +1424,7 @@ async function start() {
     if (initData) showAccount()
   }
   if (!ext && !initData && 'serviceWorker' in navigator)
-    navigator.serviceWorker.register('./sw.js').catch(() => notice('Offline loading unavailable in this browser.'))
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => notice('Offline loading unavailable in this browser.'))
   setInterval(background, 30000)
   schedule()
 }

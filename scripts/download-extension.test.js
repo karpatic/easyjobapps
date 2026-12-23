@@ -5,7 +5,7 @@ import test from 'node:test'
 const read = (file) => readFileSync(file, 'utf8')
 const packageJson = JSON.parse(read('package.json'))
 const packageLock = JSON.parse(read('package-lock.json'))
-const zipName = 'freejobapps-chrome-extension-1.0.0.zip'
+const zipName = `${packageJson.name}-${packageJson.version}.zip`
 const websiteName = ['Easy', 'Job', 'Apps'].join(' ')
 const websiteTitle = `${websiteName} | Free Online Job Application Helper`
 const appSource = read('client/components/App_Index.js')
@@ -27,7 +27,8 @@ const removedPolicyLinks = [
 ]
 
 test('dedicated cover page opens the app and extension download dialog', () => {
-  assert.equal(`${packageJson.name}-${packageJson.version}.zip`, zipName)
+  assert.equal(packageJson.version, packageLock.version)
+  assert.equal(packageJson.version, packageLock.packages[''].version)
   assert.match(coverSource, new RegExp(`<title>${websiteTitle}</title>`))
   assert.match(coverSource, /href="\/popup\.html">Open Free Job Apps/)
   assert.match(coverSource, /data-download-open>Download Extension/)

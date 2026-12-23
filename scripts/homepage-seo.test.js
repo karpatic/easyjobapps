@@ -11,7 +11,8 @@ const websiteName = ['Easy', 'Job', 'Apps'].join(' ')
 const canonicalUrl = 'https://easyjobapps.com/'
 const title = `${websiteName} | Free Online Job Application Helper`
 const description = `${productName} is a free online job application helper for resume tailoring, cover letter drafts, application answers, and repetitive form work.`
-const downloadUrl = `${canonicalUrl}freejobapps-chrome-extension-1.0.0.zip`
+const pkg = JSON.parse(read('package.json'))
+const downloadUrl = `${canonicalUrl}${pkg.name}-${pkg.version}.zip`
 
 const visibleSearchPhrases = [
   'free online job application helper',

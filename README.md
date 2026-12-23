@@ -26,6 +26,12 @@ Workspace sync is opt-in. The existing side panel uses independent copies. Its p
 
 No application server, Telegram setup or GitHub account is required to use the extension. Distribution is by ZIP. There is no planned app store release.
 
+## Getting updates
+
+- **Telegram** opens the current version each time. If an update notice appears, keep a copy of anything unsaved, close the Mini App and tap **Open app** again. You can keep your existing account.
+- **Website** users can save their work and refresh. The offline editor fetches current files on its next online launch.
+- **Chrome extension** users can check for releases in the side panel. Chrome needs the file replacement and reload steps below.
+
 ## Update an unpacked extension
 
 Open **Updates** in the Chrome side panel and select **Check now**. Automatic checks are off by default. Turn on **Check when I open Free Job Apps** to check at most once every 24 hours across all profiles. **Check now** always retries, including after an offline check.

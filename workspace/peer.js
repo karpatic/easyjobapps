@@ -168,6 +168,18 @@ export function batches(changes) {
   if (batch.length) result.push(batch)
   return result
 }
+// Only the active first-party tab observes its host. No extra requests,
+// cross-origin checks, persisted state or automatic reload of an open form.
+export function watchRelease(changed) {
+  let initial
+  return (release) => {
+    if (!/^[0-9a-f]{16}$/.test(release || '')) return
+    initial ??= release
+    if (initial !== release) changed()
+  }
+}
+const observeRelease = watchRelease(() => window.dispatchEvent(new Event('fja-release-changed')))
+
 export async function rpc(origin, action, token, data) {
   const res = await fetch(endpoint(origin) + action, {
     method: 'POST',
@@ -179,6 +191,8 @@ export async function rpc(origin, action, token, data) {
     cache: 'no-store',
     signal: AbortSignal.timeout(action === '/api/draft' || (action === '/api/boards' && data?.op === 'submit') ? 55000 : 25000),
   })
+  if (typeof window !== 'undefined' && origin === window.location.origin && action.startsWith('/api/'))
+    observeRelease(res.headers?.get?.('X-Workspace-Release'))
   let response
   try {
     response = await res.json()

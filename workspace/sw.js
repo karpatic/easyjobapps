@@ -1,5 +1,5 @@
 // Cache only the offline editor. Never cache responses, Telegram launches or credentials.
-const cacheName = 'fja-workspace-v4'
+const cacheName = 'fja-workspace-v5'
 const assets = [
   './',
   'index.html',
@@ -29,17 +29,24 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url)
   if (
     e.request.method !== 'GET' ||
+    e.request.headers.has('Authorization') ||
     url.origin !== location.origin ||
     url.search ||
     !assets.some((path) => new URL(path, self.registration.scope).href === url.href)
   )
     return
-  e.respondWith(
-    (async () => {
-      const cache = await caches.open(cacheName)
-      // Same-origin module requests may carry Origin. Only the static asset allowlist ignores Vary.
-      const hit = await cache.match(e.request, { ignoreVary: true })
-      return hit || fetch(e.request)
-    })(),
-  )
+  // When online always ask the host for the current editor, even if the
+  // worker itself did not change in this release. Keep the offline fallback.
+  const network = fetch(e.request, { cache: 'no-store', redirect: 'error', credentials: 'omit',
+    signal: AbortSignal.timeout(8000) })
+  e.waitUntil(network.then((response) => {
+    if (!response.ok || response.redirected) return
+    const copy = response.clone()
+    return caches.open(cacheName).then((cache) => cache.put(e.request, copy))
+  }).catch(() => {}))
+  e.respondWith(network.catch(async (error) => {
+    const hit = await (await caches.open(cacheName)).match(e.request, { ignoreVary: true })
+    if (hit) return hit
+    throw error
+  }))
 })
