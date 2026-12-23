@@ -114,10 +114,20 @@ async function addOrUpdateCompanyAndPostData(metaData, oaikey) {
 const maxChunkSize = 24000;
 const overlapFraction = 0.2;
 
-//
-let extract = async (insert, attributes, text, retries = 0, user_id = false, oaikey = false) => {
-  console.log('~~~~~~~~~~~~~~~~ CALLING EXRACT::~~~~~~~~~~')
-  let txt = `
+const jobAttributes = 'remoteAvailable,isRemote,instructionsToApplicant,emailApplicationTo,emailApplicationSubjectLine,applicationUrl,supplementalUrls,benefits,careerPageOrJobsBoard,compensation,departmentOrTeam,description,education,expectations,experience,infrastructure,languages,qualifications,responsibilities,role,skills,tasks,terms,tools';
+const companyAttributes = 'achievements,clients,coreActivities,culture,currentEvents,founded,industry,investors,mission,partners,products,size,whyWorkForUs';
+
+function customServer(oaikey) {
+  // Match callChatGPT's originating profile, including callers that pass a legacy key.
+  const profile = oaikey && typeof oaikey === 'object' ? oaikey : globalThis.window?.userData;
+  return globalThis.FreeJobModels.connection(profile).local;
+}
+
+async function extract(insert, attributes, text, retries = 0, user_id = false, oaikey = false) {
+  const prompt = [
+    {
+      role: "system",
+      content: `
 You are an AI job information extractor that returns json data.
 Process the user provided text, extract the following information and return it in the form shown below:
 {${attributes}}
@@ -125,86 +135,43 @@ Ensure all the links are accurately captured and use a full URL that includes th
 The returned JSON should be a flat object with no nested structures.
 Every single attribute should be an array, even if it contains only one value.
 Return an empty array for attributes when valid values are not found.
-    `;
-  let parsedResponse;
-  let prompt = [
-    {
-      role: "system",
-      content: txt
+    `
     },
     {
       role: "user",
       content: text
     }
-  ]
-  let gpt = await callChatGPT(prompt, "gpt-5.6-terra", 4096, false, false, user_id, oaikey, undefined, "jobs")
+  ];
+  const response = await callChatGPT(prompt, "gpt-5.6-terra", 4096, false, false, user_id, oaikey, undefined, "jobs");
+  if (!response) return {};
   try {
-    parsedResponse = JSON.parse(gpt);
+    return JSON.parse(response);
   } catch (error) {
-    // console.log(`extract - gpt failed: ${error.message} \n\n retries: ${retries} \n\n `);
-    // text: ${text}`);
-
-    if (error.message.includes("Unexpected token")) {
-      // console.log("extract- unexpected token");
-      parsedResponse = {};
+    if (retries === 0 && !customServer(oaikey) && !error.message.includes("Unexpected end of JSON input")) {
+      return extract(insert, attributes, text, retries + 1, user_id, oaikey);
     }
-    if (error.message.includes("Unexpected end of JSON input")) {
-      // console.log("extract - Unexpected end of input");
-      parsedResponse = {};
-    } else {
-      if (retries == 0) {
-        parsedResponse = await extract(insert, attributes, text, retries + 1, user_id, oaikey);
-      } else {
-        // console.log("extract - gpt failed for really real.", gpt);
-        parsedResponse = {};
-      }
-    }
+    return {};
   }
-  return parsedResponse;
-};
+}
 
-// Extract -> GENERIC
-let extractCompanyInfo = async record => {
-  const textChunks = splitTextIntoChunks(record.text, maxChunkSize, overlapFraction);
-  // record.link && console.log("3. extractCompanyInfo | record.link:", JSON.stringify(record.link));
-  let coInsert = `You will be given companyTEXT from the company website of "${record.companyName}".`;
-  let company = `achievements,clients,coreActivities,culture,currentEvents,founded,industry,investors,mission,partners,products,size,whyWorkForUs`;
-  let companyRecords = textChunks.map(async (chunk, index) => {
-    return await extract(coInsert, company, chunk, 0, record.user_id, record.oaikey);
-  });
-  companyRecords = await Promise.all(companyRecords);
-  const mergedObject = await mergeRecords(companyRecords, record.user_id, record.oaikey);
-  return mergedObject;
-};
+async function extractChunks({ text, user_id, oaikey }, attributes) {
+  // Some custom servers allow only one active request. Merge overlapping chunks
+  // locally on these servers so consolidation doesn't consume an extra request.
+  const chunks = splitTextIntoChunks(text, maxChunkSize, overlapFraction);
+  const records = [];
+  for (const chunk of chunks) {
+    records.push(await extract('', attributes, chunk, 0, user_id, oaikey));
+  }
+  return mergeRecords(records, user_id, oaikey, !customServer(oaikey));
+}
 
-// Extract -> JOB POST / SPECIFIC LINK
-let extractJobInfo = async (record, attrs = "") => {
-  // record.link && console.log("3. extractJobInfo | record.link:", JSON.stringify(record.link));
-  const textChunks = splitTextIntoChunks(record.text, maxChunkSize, overlapFraction);
-  let jobInsert = `You will be given companyTEXT of a job posting for the position of "${record.jobTitle}" at the company "${record.companyName}".`;
-  attrs = `remoteAvailable,isRemote,instructionsToApplicant,emailApplicationTo,emailApplicationSubjectLine,applicationUrl,supplementalUrls,`;
-  let job = `${attrs}benefits,careerPageOrJobsBoard,compensation,departmentOrTeam,description,education,expectations,experience,infrastructure,languages,qualifications,responsibilities,role,skills,tasks,terms,tools`;
-  let jobRecords = textChunks.map(async chunk => {
-    return await extract(jobInsert, job, chunk, 0, record.user_id, record.oaikey);
-  });
-  jobRecords = await Promise.all(jobRecords);
-  const mergedObject = await mergeRecords(jobRecords, record.user_id, record.oaikey);
-  return mergedObject;
-};
+const extractCompanyInfo = record => extractChunks(record, companyAttributes);
+const extractJobInfo = record => extractChunks(record, jobAttributes);
 
-// ExtractJobInfo + ExtractCompanyInfo
-let extractFromPost = async record => {
-  // console.log("3. extractFromPost"); // , JSON.stringify(record))
-  // Run these two async functions in parallel
-  let jobRecordPromise = extractJobInfo(record);
-  let companyRecordPromise = extractCompanyInfo(record);
-  let [jobRecord, companyRecord] = await Promise.all([jobRecordPromise, companyRecordPromise]);
-  let merged = {
-    ...jobRecord[0],
-    ...companyRecord[0]
-  };
+async function extractFromPost(record) {
+  const [merged] = await extractChunks(record, `${jobAttributes},${companyAttributes}`);
   return merged;
-};
+}
 
 async function extractCreateForPost(extract, companyName, jobTitle, force, post_id, company_id, user_id, oaikey) {
   console.group(":extractCreateForPost:");

@@ -54,7 +54,7 @@ function splitTextIntoChunks(text, chunkSize, overlapFraction = 0.1) {
 const isRecord = value => value && typeof value === 'object' && !Array.isArray(value)
 const isValue = value => ['string', 'number', 'boolean'].includes(typeof value) && value !== ''
 
-const mergeRecords = async (records, user_id, oaikey) => {
+const mergeRecords = async (records, user_id, oaikey, refine = true) => {
   // Both extraction paths read the first record, even when the post spanned multiple chunks.
   const usable = records.filter(record => isRecord(record) && Object.keys(record).length)
   if (!usable.length) return [{}]
@@ -69,6 +69,7 @@ const mergeRecords = async (records, user_id, oaikey) => {
     }
   }
   const merged = Object.fromEntries([...values].map(([key, items]) => [key, [...items]]))
+  if (!refine) return [merged]
   const response = await callChatGPT([
     {
       role: "system",

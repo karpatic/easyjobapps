@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import ReactDOM from 'react-dom'
 import './../style.css'
 import Apply from './app/App_Apply.js'
+import { updateAutomaticNotes } from './app/apply/automaticNotes.js'
 import SubmitRequest from './app/SubmitRequest.js'
 import { Popover } from './app/App_Popover.js'
 import { route, showToast } from '../router.js'
@@ -123,20 +124,14 @@ function App({ initialProfileState, storage }) {
     window.userData = user
     window.postData = post
   }
-  const activeProfileTurn = (profileId, session) => profileId === activeProfileRef.current?.id && (session === null || session === undefined || session === profileSessionRef.current), applySettingsFromRows = (rows) => { let value = rows?.[0]?.text || {}; try { if (typeof value === 'string') value = JSON.parse(value) } catch { value = {} } return value && typeof value === 'object' && !Array.isArray(value) ? value : {} }
   const catalogApplicantInfoForActiveProfile = async ({ profileId = activeProfileRef.current?.id, profileSession = profileSessionRef.current, source = '', context = {} } = {}) => {
+    const current = () => profileId === activeProfileRef.current?.id &&
+      (profileSession == null || profileSession === profileSessionRef.current)
     try {
-      if (!activeProfileTurn(profileId, profileSession)) return { type: 'staleProfile' }
-      let rows = await route({ profileId, profileSession }, '/userinfo_view/applysettings'); if (!activeProfileTurn(profileId, profileSession) || rows?.type === 'staleProfile') return { type: 'staleProfile' }; const aiNotes = applySettingsFromRows(rows).aiNotes || ''
-      const update = await route({ catalogAiNotes: true, aiNotes, context: { source, ...context, applicantBio: window.userData?.bio?.[0]?.text || '', selectedResume: window.userData?.editorData?.resume || {} }, profileId, profileSession }, '/extension_chat')
-      if (!activeProfileTurn(profileId, profileSession) || typeof update?.aiNotes !== 'string') return { type: 'staleProfile' }
-      rows = await route({ profileId, profileSession }, '/userinfo_view/applysettings')
-      if (!activeProfileTurn(profileId, profileSession) || rows?.type === 'staleProfile' || (applySettingsFromRows(rows).aiNotes || '') !== aiNotes) return { type: 'staleProfile' }
-      const applySettings = { ...applySettingsFromRows(rows), aiNotes: update.aiNotes }
-      if (!await route({ applysettings: applySettings, profileId, profileSession }, '/userinfo_update_single')) return
-      if (!activeProfileTurn(profileId, profileSession)) return { type: 'staleProfile' }
-      window.userData = { ...(window.userData || {}), applySettings: rows?.length ? [{ ...rows[0], text: applySettings }] : [{ text: applySettings }] }
-    } catch (error) { console.log('catalogApplicantInfoForActiveProfile:', error) }
+      return await updateAutomaticNotes({ profileId, profileSession, source, context }, current, route)
+    } catch {
+      // Optional notes must not block the application or log applicant information.
+    }
   }
 
   useEffect(() => {

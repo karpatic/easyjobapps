@@ -67,7 +67,7 @@ function SettingsTab({ storage, userData, setUserData, getProfileSession }) {
     setFormFillingInstructions(settings?.formFillingInstructions)
     setMessageRecruiter(!!settings?.messageRecruiter)
     setContinuousMode(!!settings?.continuousMode)
-    setAiNotes(settings?.aiNotes)
+    setAiNotes(settings?.aiNotes || '')
   }, [userData.applySettings])
 
   useEffect(() => {
@@ -153,7 +153,7 @@ function SettingsTab({ storage, userData, setUserData, getProfileSession }) {
     const applySettings = {
       ...settings,
       models,
-      localAI: local ? { base, key: endpoint.key.trim(), models: localModels } : null,
+      localAI: local ? { base, key: endpoint.key.trim(), models: localModels, autoNotes: endpoint.autoNotes === true } : null,
       ignoreCompanyList,
       ignoreTitleList,
       messageRecruiter,
@@ -369,6 +369,12 @@ function SettingsTab({ storage, userData, setUserData, getProfileSession }) {
       {viewFormInstructions}
       <AccountBio userData={userData} setUserData={setUserData} getProfileSession={getProfileSession} />
       <label htmlFor="aiNotes" style={{ display: 'block', marginBottom: '.5em' }}><b>AI Internal Notes</b>:</label>
+      {local && <label style={{ display: 'block', marginBottom: 8 }}>
+        <input type="checkbox" checked={endpoint.autoNotes === true}
+          onChange={e => setEndpoint({ ...endpoint, autoNotes: e.target.checked })} />
+        {' '}Update AI notes automatically
+        <small style={{ display: 'block' }}>Extra requests send your bio, selected résumé and job or unanswered field details to this server. Leave off to save requests.</small>
+      </label>}
       <textarea id="aiNotes" value={aiNotes} onChange={(e) => setAiNotes(e.target.value)} style={{ width: '100%', height: '100px', marginBottom: '1em' }} />
       </div>
       <details open>

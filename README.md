@@ -63,6 +63,8 @@ Choose **List models** or type an ID under **Server models**. Listing models run
 
 Under **OpenAI models** or **Server models**, enter up to five Chat Completions model IDs in priority order. Choose a first model per task and save. On a timeout, rate limit, unavailable model or server failure, the remaining models are tried in order on the same provider. A custom server failure never switches to OpenAI. Retries can incur charges. Authentication failures, refusals and cancellation stop the request.
 
+With a custom server, **AI Internal Notes** stays editable. **Update AI notes automatically** starts off. Turning it on adds background requests with your bio, selected résumé and job or unanswered field details. Changing the server URL or key turns it off again. For a server with a tight request limit, leave it off. Job and company details are extracted together, one section at a time.
+
 ## Optional Telegram chat
 
 1. In Chrome 120 or newer, select the Free Job Apps profile you want to use. Configure its AI provider in **Settings**. If Chrome is still using older permissions, choose **Reload extension** and reopen the panel.
