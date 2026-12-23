@@ -35,6 +35,24 @@ The build creates two standalone pages in `packages/miniapp/`. Each has its own 
 
 For a later Telegram trial, serve just the built `index.html` at a dedicated HTTPS origin under your control. Configure it as the Main Mini App in BotFather. Use sample data and check file handling in the actual Telegram clients. This build does not publish anything, change any bot or add scripts to the Chrome extension. Keep the corresponding source and license available to recipients.
 
+## Private browser practice
+
+There is an optional client for testing a fictional Cedar Studio application in a separate Chrome session. The normal build above excludes this client. To build the practice pages alone, run
+
+```sh
+node scripts/build-miniapp.js --practice
+node --test scripts/miniapp-practice.test.js
+```
+
+Both pages in `packages/practice/` need a separately managed, same-origin practice service. Keep them off the public static site. Use only sample data.
+
+- `practice-telegram.html` uses the Telegram SDK. Opening the Mini App sends the raw Telegram launch data for validation. The service must verify the signature, age and allowed user before returning a session.
+- `practice.html` is for isolated browser tests without the SDK. The service supplies a one-use link ending in `#practice=<ticket>`. The page removes this fragment and exchanges the ticket once. Keep these links private.
+
+Opening either page checks for an existing session. **Start practice** opens the private browser. Tap **Fill sample application** to fill the fictional form and attach the sample resume PDF. Tap the image to enlarge it. Pick a month, confirm the fictional details and choose **Finish practice** to get a sample receipt. Nothing goes to an employer. Choose **End practice** or **Close** to return to the start.
+
+The practice client posts only launch information to `/bridge/session` and keeps the returned token in memory. It sends authorized commands to `/bridge/run` and displays the returned PNG after each step. Changes include the active run and revision. The service must enforce ownership and the allowed actions. The client never sends saved jobs, profile data or documents from the separate preview tools. If a response is lost, **Check session** reads the latest state without repeating the change. After access expires, reopen through Telegram or request a new test link.
+
 ## Before accepting real payments
 
 A separate trusted service would need to validate Telegram launch data, hold credentials and quote a fixed price per task. For digital services inside Telegram, use [Telegram Stars](https://core.telegram.org/bots/payments-stars). Check the buyer, order and price at checkout. Deliver only after a verified successful payment and deduplicate by the Telegram charge ID. A retry should recover the same result without another invoice. Support refunds for undelivered tasks. The current preview has no payment endpoints, shared bot, hosted AI or automatic cloud storage.

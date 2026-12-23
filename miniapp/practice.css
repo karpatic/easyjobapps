@@ -1,0 +1,57 @@
+main.frame>.practice-launch { max-width:100%; margin-bottom:18px }
+.practice-room+.foot { display:none }
+.practice-launch+.hero { color:var(--ink); background:none; border-radius:0 }
+.practice-launch+.hero .hills { display:none }
+.practice-launch+.hero>div { width:100%; padding:4px 0; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:2px 4px }
+.practice-launch+.hero h1 { width:100%; font-size:21px }
+.practice-launch+.hero p { margin:0; font-size:13px; color:var(--muted) }
+.practice-launch+.hero button { grid-area:1 / 2 / 3 / 3; font-size:14px; padding:9px 13px; background:var(--soft); color:var(--brand) }
+.practice-landscape { padding:20px; position:relative; isolation:isolate; color:#0d4036; background:linear-gradient(110deg,#dcf6e9,#caeddf) }
+.practice-landscape .hills { height:100%; width:auto; max-width:45%; opacity:.85 }
+.practice-landscape .eyebrow { display:flex; align-items:center; gap:5px; margin-bottom:16px }
+.practice-landscape h2 { font-size:clamp(22px,5vw,32px); letter-spacing:-.04em }
+.practice-landscape p { margin-top:3px; color:#335f53; font-weight:500 }
+.practice-intro,.practice-controls,.practice-controls [data-practice=receipt] { padding:17px 19px; display:grid; gap:13px }
+.practice-controls [data-practice=receipt] { padding:0 }
+.practice-controls [data-practice=receipt] h2 { color:var(--brand) }
+.practice-launch [role=status]:empty,.practice-controls [role=status]:empty { display:none }
+.practice-launch .alert,.practice-controls .alert { margin:0 }
+.practice-title,.practice-steps,.practice-steps li,.practice-progress,.practice-consent { display:flex; align-items:center; gap:9px }
+.practice-title { justify-content:space-between }
+.practice-title h1 { font-size:23px }
+.practice-title .eyebrow { margin:0 0 3px; color:var(--muted) }
+.practice-title .link { min-height:42px; flex:none }
+.practice-steps { padding:0; list-style:none; margin:14px 0; color:var(--muted); font-size:13px; font-weight:600 }
+.practice-steps li { gap:6px }
+.practice-steps li:not(:last-child) { flex:1 }
+.practice-steps li:not(:last-child)::after { content:''; flex:auto; height:1px; background:var(--line) }
+.practice-steps li span { display:grid; place-items:center; width:22px; height:22px; border-radius:50%; background:var(--line); font-size:12px }
+.practice-steps li.reached { color:var(--brand) }
+.practice-steps li.reached span { background:var(--brand); color:var(--paper) }
+.practice-body { display:grid; gap:13px; align-items:start }
+.practice-preview>button { display:block; position:relative; border-radius:16px; border:1px solid var(--line); overflow:hidden; width:100%; background:#fafaf8; cursor:zoom-in }
+.practice-preview>button>img { display:block; width:100%; height:auto; max-height:36dvh; object-fit:contain }
+.practice-preview>button>span { position:absolute; top:9px; right:8px; background:#153b33; color:white; display:flex; align-items:center; gap:5px; border-radius:18px; padding:6px 9px; font-size:12px; box-shadow:var(--shadow) }
+.practice-preview dialog { max-width:685px }
+.practice-preview dialog>div:first-child { display:flex; justify-content:space-between; align-items:center; padding:9px 16px }
+.practice-pan { overflow:auto; max-height:calc(92dvh - var(--top) - var(--bottom) - 60px); overscroll-behavior:contain }
+.practice-pan img { display:block; width:max(100%,675px); height:auto }
+.practice-controls fieldset { gap:12px }
+.practice-consent { min-height:42px; cursor:pointer }
+.practice-consent #practice-agree { flex:none; width:21px; height:21px; margin:0; accent-color:var(--brand) }
+.practice-controls button:disabled { cursor:default; opacity:.55 }
+.practice-progress { color:var(--brand); font-size:14px; font-weight:600 }
+.practice-progress i { width:16px; height:16px; border:2px solid var(--line); border-top-color:currentColor; border-radius:50%; flex:none }
+@media (prefers-reduced-motion:no-preference) {
+  .practice-progress i { animation:practice-wait .9s linear infinite }
+  @keyframes practice-wait { to { transform:rotate(1turn) } }
+}
+@media (min-width:801px) {
+  main.frame>.practice-room { max-width:930px }
+  .practice-body { grid-template-columns:1.25fr 1fr; gap:24px }
+  .practice-preview>button>img { max-height:none }
+  .practice-launch { display:grid; grid-template-columns:1fr 1fr }
+  .practice-landscape { padding:26px }
+  .practice-landscape .hills { max-width:40% }
+  .practice-preview dialog { margin:auto }
+}

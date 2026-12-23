@@ -277,6 +277,14 @@ function App({ initial, store }) {
   }
 
   function content() {
+    if (__FJA_PRACTICE__) {
+      const Practice = require('./practice.jsx').default
+      return <Practice visible={tab === 'home'}>{localContent()}</Practice>
+    }
+    return localContent()
+  }
+
+  function localContent() {
     switch (tab) {
       case 'home': return home()
       case 'jobs': return <section>
