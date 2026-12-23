@@ -27,6 +27,60 @@ function requireLink(value) {
   return link
 }
 
+// Keep board URLs and posting URLs separate. A LinkedIn search can refer to
+// a single vacancy, but its query also includes the sender's search history.
+export function postingLink(raw) {
+  const clean = publicLink(raw)
+  if (!clean) return ''
+  const { hostname, pathname, searchParams } = new URL(clean)
+  const path = pathname.replace(/\/$/, '')
+  if (/^(?:www\.)?linkedin\.com$/.test(hostname)) {
+    const ids = searchParams.getAll('currentJobId')
+    const view = path.match(/^\/jobs\/view\/(?:[a-z0-9][\w-]{0,299}-)?([1-9]\d{0,12})$/i)
+    const list = /^\/jobs(?:\/search(?:-results)?|\/view|\/collections\/[\w-]{1,80})?$/.test(path)
+    const id = view?.[1] || (list && ids[0])
+    if (!id || !/^[1-9]\d{0,12}$/.test(id) || ids.length > 1 || (ids.length && ids[0] !== id)) return ''
+    return 'https://www.linkedin.com/jobs/view/' + id
+  }
+  if (/^[a-z0-9-]+\.wd\d{1,3}\.myworkdayjobs\.com$/.test(hostname)) {
+    const job = path.match(/^\/(?:[a-z]{2}-(?:[A-Z][a-z]{3}-)?[A-Z]{2}\/)?([\w-]+\/job\/(?:[^/]+\/)?[^/]+_[^/]+?)(?:\/apply)?$/)
+    if (job) return 'https://' + hostname + '/' + job[1]
+  }
+  if (/^(?:jobs(?:\.eu)?\.lever\.co|jobs\.ashbyhq\.com)$/.test(hostname) &&
+      /^\/[\w-]+\/[a-f0-9-]{36}(?:\/(?:apply|application))?$/i.test(path))
+    return 'https://' + hostname + path.replace(/\/(?:apply|application)$/, '')
+  if (/^[a-z0-9-]+\.recruitee\.com$/.test(hostname) && /^\/o\/[\w-]+$/.test(path))
+    return 'https://' + hostname + path
+  return clean
+}
+
+function postingIdentity(raw) {
+  const url = postingLink(raw)
+  const match = url.match(/^(https:\/\/[^/]+\.myworkdayjobs\.com\/[\w-]+)\/job\/.*_([^/_]+)$/i)
+  if (match && /\d/.test(match[2])) return (match[1] + '/job/' + match[2]).toLowerCase()
+  const greenhouse = url.match(/^https:\/\/(?:job-)?boards\.(?:eu\.)?greenhouse\.io\/([\w-]+)\/jobs\/(\d+)\/?(?:\?|$)/)
+  return greenhouse ? 'greenhouse/' + greenhouse[1].toLowerCase() + '/' + greenhouse[2] : url
+}
+
+export function savedPosting(applications, raw) {
+  const target = postingIdentity(raw)
+  return target && Object.keys(applications).find((id) => postingIdentity(applications[id].url) === target)
+}
+
+// Mirror the host's routing default. A pre-existing assignment wins. Never
+// choose arbitrarily between managers or turn a manager request into self-mail.
+const helpPrompt = 'Can you prepare this application and let me know what you need from me?'
+export function preparationRequest(team, job, uid) {
+  const route = team?.jobs[job]
+  if (!team || !team.members.some((m) => m.id === uid && m.role === 'owner') ||
+      ['waiting', 'skipped'].includes(route?.status) ||
+      team.questions.some((q) => q.job === job && (q.answer == null || q.prompt === helpPrompt))) return
+  const managers = team.members.filter((m) => m.role === 'manager')
+  const person = route ? managers.find((m) => m.id === route.manager) : managers.length === 1 && managers[0]
+  if (!person) return
+  return { job, kind: 'review', prompt: helpPrompt, recipient: person.id, expectedManager: person.id }
+}
+
 const listings = (jobs) => jobs.map(({ title, company, location, url }) => ({ title, company, location, url: publicLink(url) }))
   .filter((job) => job.url)
 const checkedAt = (seconds) => new Date(seconds * 1000).toLocaleString(undefined, {
@@ -88,7 +142,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
   }
   function prefill(url) {
     if (!view?.boards || view.role === 'viewer') return false
-    view.url = publicLink(url)
+    view.url = postingLink(url)
     return !!view.url
   }
 
@@ -234,7 +288,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         ${auto ? '<span aria-current="true">Auto-send</span>' : btn('mode', 'Auto-send', 'auto')}
       </div>` : `<span class="tag">${auto ? 'Auto-send' : 'Draft'}</span>`}</div>
       <p>${auto ? 'For eligible Recruitee jobs, the owner can confirm a posting in Applications or preapprove one exact match on a scheduled board.' :
-        'Draft is the default. Apply on the employer’s site. Only eligible Recruitee jobs support Auto-send.'}</p>
+        'Draft keeps jobs in Applications for you and your manager to prepare. Only eligible Recruitee jobs support Auto-send.'}</p>
       <p>Adding a board or saving a job never sends an application.</p>
       ${owner && view.rule ? ruleStatus(view.rule) : ''}
     </section>`
@@ -252,7 +306,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       <form class="board-form" data-action="board-preview">
         ${field('Public posting URL for ' + p.name, 'url', view.url, urlAttrs)}${submit('Preview job')}
       </form>
-      <p>Use a public link, including Workday. If the site blocks the preview, you can enter the details yourself.</p>
+      <p>Use a public link, including Workday or LinkedIn. If the preview fails, save just the link for review.</p>
     </section>` : ''}${modePanel(owner)}
     <section class="card boards">
       <div class="row between"><h2>Saved boards</h2>${editor ? btn('new', '+ Add board') : ''}</div>
@@ -268,9 +322,12 @@ export function boardView({ h, button, submit, field, modal, notice }) {
 
   function help() {
     return modal('How to add a job', `<ol class="board-modal board-steps">
+      <li><strong>Send a link to the bot.</strong> With one linked profile you own, sending a supported public job link directly queues a draft. Send /drafts to check progress. For forwarded links or several profiles, tap Review job and choose the applicant.</li>
       <li><strong>Find a posting.</strong> Paste a public link and tap Preview job. Check for jobs also works on saved Greenhouse, Workday, Ashby, Lever and Recruitee boards.</li>
+      <li><strong>Save the job.</strong> Tap Add to Applications or Save link for review if the preview is unavailable. You can add details later.</li>
+      <li><strong>Get help.</strong> Open Applications to see who handles each job. You can ask your manager to prepare a draft. If you have several managers, choose Assign manager first. Check Questions for replies and missing details.</li>
+      <li><strong>Finish on the employer’s site.</strong> Workday and LinkedIn may require sign-in. A saved draft or a manager’s reply does not submit the application.</li>
       <li><strong>Schedule scans.</strong> The owner can set hourly checks or daily times on up to five boards. To hear about new matches and questions, choose Turn on bot alerts here or in Sharing.</li>
-      <li><strong>Save the job.</strong> Check the title and company. Fill in missing details, then tap Add to Applications.</li>
       <li><strong>Choose how to apply.</strong> Draft keeps submission manual. For eligible Recruitee jobs, Auto-send lets the owner confirm one posting in Applications or preapprove one exact title and location for up to seven days.</li>
     </ol>`)
   }
@@ -294,15 +351,50 @@ export function boardView({ h, button, submit, field, modal, notice }) {
 
   function preview(p, url, job) {
     view.preview = { url, text: typeof job?.text === 'string' ? job.text : '' }
-    return modal(job ? 'Review job' : 'Enter job details', `<form class="board-modal stack" data-action="board-add">
-      ${job ? '' : '<p>We couldn’t read the posting. Enter the details below to keep the link.</p>'}
-      ${link(url, new URL(url).hostname)}
+    const details = `<form class="board-modal stack" data-action="board-add">
       ${field('Job title', 'title', job?.title, 'required maxlength="240"')}
       ${field('Company', 'company', job?.company, 'required maxlength="240"')}
       ${field('Location (optional)', 'location', job?.location, 'maxlength="240"')}
       ${view.preview.text ? `<details><summary>View posting text</summary><p class="lines">${h(view.preview.text)}</p></details>` : ''}
       <p>Everyone with access to <strong>${h(p.name)}</strong> can read this in Applications. Nothing will be submitted.</p>
-      ${submit('Add to Applications')}</form>`)
+      ${submit('Add to Applications')}</form>`
+    const source = link(url, new URL(url).hostname)
+    if (job) return modal('Review job', source + details)
+    view.preview.linkOnly = true
+    return modal('Save this job link?', `<div class="board-modal stack">
+      <p>The preview is unavailable. Save the link in <strong>${h(p.name)}</strong>’s Applications so you or your manager can review it later.</p>
+      ${source}
+      ${btn('save-link', 'Save link for review', '', 'primary')}
+      <p>Everyone with access to this profile can see the link. Nothing goes to the employer.</p>
+      <details><summary>Enter job details (optional)</summary>${details}</details>
+    </div>`)
+  }
+
+  function nextStep(team, job, uid) {
+    const request = preparationRequest(team, job, uid)
+    if (request) {
+      const person = team.members.find((m) => m.id === request.recipient)
+      return `<div class="routing">
+        ${button('team-prepare', 'Ask ' + person.name + ' to prepare this application',
+          JSON.stringify([job, person.id]), 'primary')}
+        <p>This adds a request to Questions. You’ll see the reply there.</p>
+      </div>`
+    }
+    const route = team?.jobs[job]
+    if (!team || route?.status === 'skipped') return ''
+    const waiting = team.questions.filter((q) => q.job === job && q.answer == null)
+    if (waiting.length) {
+      const mine = waiting.some((q) => q.assignee === uid)
+      return mine ? `<div class="row">${button('page', 'Answer in Questions', 'Questions', 'primary')}</div>` : ''
+    }
+    if (team.questions.some((q) => q.job === job && q.prompt === helpPrompt))
+      return `<div class="row">${button('page', 'View reply in Questions', 'Questions')}</div>`
+    if ((!route || route.manager === uid) && team.members.length > 1 &&
+        team.members.some((m) => m.id === uid && m.role === 'owner'))
+      return '<p>Choose Assign manager to pick who prepares this application.</p>'
+    if (route?.manager === uid && team.members.some((m) => m.id === uid && m.role === 'manager'))
+      return '<p>You handle this draft. Use Ask a question for missing applicant details.</p>'
+    return ''
   }
 
   function chooseMatch(row, documents) {
@@ -379,7 +471,8 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     const row = view.boards.find((entry) => entry.id === data.key)
     if (action === 'board-help') return help()
     if (action === 'board-preview') {
-      const url = requireLink(data.url)
+      const url = postingLink(requireLink(data.url))
+      if (!url) throw Error('Paste a public LinkedIn link to one job.')
       let job
       try {
         job = await request({ op: 'preview', url })
@@ -415,10 +508,21 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       if (active === view) view.scan = scan
       return
     }
+    if (action === 'board-save-link') {
+      const url = view.preview?.linkOnly && postingLink(view.preview.url)
+      if (!url) throw Error('Check the posting again.')
+      const id = url.match(/^https:\/\/www\.linkedin\.com\/jobs\/view\/(\d+)$/)?.[1]
+      await addJob({ url, title: id ? 'LinkedIn posting ' + id : 'Posting on ' + new URL(url).hostname,
+        company: 'Details unavailable', location: '',
+        text: (id ? "LinkedIn didn't show the public job details. " : '') + 'Review the original posting and add the details here.' })
+      if (active === view) clear()
+      return
+    }
     if (['board-import', 'board-match', 'board-add'].includes(action)) {
       const job = action === 'board-import' ? view.scan?.jobs?.find((entry) => entry.url === data.key) :
         action === 'board-match' ? view.boards.flatMap((board) => board.watch?.jobs || []).find((entry) => entry.url === data.key) :
-        view.preview && { ...view.preview, title: data.title.trim(), company: data.company.trim(), location: (data.location || '').trim() }
+        view.preview && { url: view.preview.url, text: view.preview.text,
+          title: data.title.trim(), company: data.company.trim(), location: (data.location || '').trim() }
       if (!job) throw Error('Check the posting again.')
       if (!job.title || !job.company) {
         if (action !== 'board-add') return preview(p, job.url, job)
@@ -484,7 +588,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       view.confirmAuto = true
       return modal('Allow Auto-send?', `<form class="board-modal stack" data-action="board-consent">
         <p>For eligible Recruitee jobs, review and confirm a posting in Applications, or separately preapprove one exact match for automatic submission within seven days.</p>
-        <p>Turning this on alone never sends an application. For Workday and other sites, apply yourself.</p>
+        <p>Turning this on alone never sends an application. For Workday, you and your manager can prepare a draft here and finish on the employer’s site.</p>
         <label class="check"><input type="checkbox" name="agree" required> I want to enable Auto-send for ${h(p.name)}.</label>
         ${submit('Enable Auto-send')}</form>`)
     }
@@ -518,5 +622,5 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     }
     throw Error('Check the board settings and try again.')
   }
-  return { show, run, clear, prefill }
+  return { show, run, clear, prefill, nextStep }
 }

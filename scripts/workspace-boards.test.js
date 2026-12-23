@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { boardView } from '../workspace/boards.js'
+import { boardView, postingLink, preparationRequest, savedPosting } from '../workspace/boards.js'
 
 // Synthetic data only. The view receives a stub for every host operation.
 const owner = { id: 'person', role: 'owner', name: 'Sample <Applicant>' }
@@ -36,6 +36,8 @@ test('Managers can save public boards and import a result. Viewers only see publ
   assert.match(show(), /rel="noopener noreferrer"/)
   assert.doesNotMatch(show(), /Login saved|board-manage|board-mode/)
   const guide = await run('help')
+  assert.match(guide, /\/drafts/)
+  assert.match(guide, /Save link for review/)
   assert.match(guide, /Schedule scans/)
   assert.match(guide, /Turn on bot alerts/)
   for (const board of ['Greenhouse', 'Workday', 'Ashby', 'Lever', 'Recruitee']) assert.ok(guide.includes(board))
@@ -54,7 +56,7 @@ test('Managers can save public boards and import a result. Viewers only see publ
   assert.deepEqual(limited.calls, [{ op: 'list' }])
 })
 
-test('Bot links wait for review on the selected profile. A blocked preview allows manual details.', async () => {
+test('Selected profile can still enter details after a blocked preview', async () => {
   const { ui, run, show, calls, added } = await fixture(manager)
   for (const url of ['http://example.org/', 'https://user@example.org/', 'https://127.0.0.1/',
     'https://example.org/login', job.url + '?access_token=private', 'javascript:alert(1)']) {
@@ -73,6 +75,79 @@ test('Bot links wait for review on the selected profile. A blocked preview allow
   assert.match(fallback, /Enter job details/)
   await run('add', { ...job, url: 'https://wrong.example.org/' })
   assert.deepEqual(added, [{ ...job, text: '' }])
+})
+
+test('A failed LinkedIn preview saves just the public posting without typing or retrying', async () => {
+  const { run, added } = await fixture()
+  const url = 'https://www.linkedin.com/jobs/view/123456'
+  const calls = []
+  const fail = async (body) => { calls.push(body); throw Error('Unavailable') }
+  const fallback = await run('preview', {
+    url: url.replace('123456', 'job-title-at-organization-123456/') + '?trackingId=private&refId=source&trk=example#private',
+  }, fail)
+  assert.deepEqual(calls, [{ op: 'preview', url }])
+  assert.match(fallback, /Save link for review/)
+  assert.match(fallback, /Enter job details \(optional\)/)
+  assert.doesNotMatch(fallback, /private|trackingId|refId|trk=|job-title/)
+  assert.equal(added.length, 0)
+  await run('save-link', { url: 'https://wrong.example.org/' }, fail)
+  assert.equal(added.length, 1)
+  assert.equal(added[0].title, 'LinkedIn posting 123456')
+  assert.equal(added[0].company, 'Details unavailable')
+  assert.equal(added[0].url, url)
+  assert.equal(calls.length, 1)
+  await assert.rejects(run('save-link'), /Reopen Job boards/)
+  const viewerView = await fixture(viewer)
+  await assert.rejects(viewerView.run('save-link'), /read only/)
+})
+
+test('Posting identity matches only the selected profile and provider, including older tracked URLs', () => {
+  const linked = 'https://www.linkedin.com/jobs/view/123456'
+  const selected = 'https://www.linkedin.com/jobs/search/?keywords=test&currentJobId=123456&refId=other'
+  const original = 'https://example.wd108.myworkdayjobs.com/External/job/Global/Role_JR345-1'
+  const other = 'https://example.wd108.myworkdayjobs.com/en-US/External/job/Remote/Renamed_JR345-1/apply?source=test'
+  const apps = { linkedin: { url: selected }, workday: { url: original }, noLink: {} }
+  assert.equal(postingLink(selected), linked)
+  assert.equal(postingLink(other), original.replace('Global/Role', 'Remote/Renamed'))
+  assert.equal(savedPosting(apps, linked), 'linkedin')
+  assert.equal(savedPosting(apps, other), 'workday')
+  assert.equal(savedPosting({}, linked), undefined)
+  for (const url of [other.replace('example.', 'other.'), other.replace('External', 'Internal'), other.replace('345', '346')])
+    assert.equal(savedPosting(apps, url), undefined)
+  for (const url of [linked + '?token=private', linked + '?currentJobId=12', selected + '&currentJobId=123456',
+    'https://www.linkedin.com/jobs/search/', 'https://www.linkedin.com/in/user', 'https://www.linkedin.com/jobs/view/abc'])
+    assert.equal(postingLink(url), '')
+})
+
+test('Preparation requests are tied to one owner, job and manager and stop for open or answered requests', async () => {
+  const { ui } = await fixture()
+  const handler = { id: 'helper', role: 'manager', name: '<Helper>' }
+  const team = { members: [owner, handler], jobs: {}, questions: [] }
+  const request = preparationRequest(team, 'one', owner.id)
+  assert.equal(request.kind, 'review')
+  assert.equal(request.job, 'one')
+  assert.equal(request.recipient, handler.id)
+  assert.equal(request.expectedManager, handler.id)
+  assert.match(ui.nextStep(team, 'one', owner.id), /Ask &lt;Helper> to prepare this application/)
+  assert.equal(preparationRequest(team, 'one', handler.id), undefined)
+  team.members.push({ ...handler, id: 'another' })
+  assert.equal(preparationRequest(team, 'one', owner.id), undefined)
+  assert.match(ui.nextStep(team, 'one', owner.id), /Assign manager/)
+  team.jobs.one = { manager: handler.id, status: 'review' }
+  assert.deepEqual(preparationRequest(team, 'one', owner.id), request)
+  team.questions.push({ ...request, assignee: handler.id, answer: null })
+  assert.equal(preparationRequest(team, 'one', owner.id), undefined)
+  assert.match(ui.nextStep(team, 'one', handler.id), /Answer in Questions/)
+  team.questions[0].answer = 'Ready'
+  assert.match(ui.nextStep(team, 'one', owner.id), /View reply in Questions/)
+  assert.equal(preparationRequest(team, 'one', owner.id), undefined)
+  team.questions.length = 0
+  for (const status of ['skipped', 'waiting']) {
+    team.jobs.one.status = status
+    assert.equal(preparationRequest(team, 'one', owner.id), undefined)
+  }
+  team.jobs.one = { manager: owner.id, status: 'active' }
+  assert.equal(preparationRequest(team, 'one', owner.id), undefined)
 })
 
 test('Only the owner can manage a private login or explicitly opt into Auto-send', async () => {

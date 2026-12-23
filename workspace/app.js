@@ -19,7 +19,7 @@ import { pair, readTicket, endpoint, receive, encode, rpc } from './peer.js'
 import { direct } from './direct.js'
 import { isExtension, readProfiles, readProfile, writeProfile } from './extension.js'
 import { renderWork, handleWork, posting } from './work.js'
-import { boardView, publicLink } from './boards.js'
+import { boardView, postingLink, preparationRequest, savedPosting } from './boards.js'
 import { teamView, needsYou, paused } from './team.js'
 
 const $ = (s) => document.querySelector(s)
@@ -36,7 +36,8 @@ function managerCode(value) {
 }
 const pilot = location.origin === 'https://app.easyjobapps.com' && location.pathname === '/workspace/'
 let invitation = initData && pilot ? managerCode(launchParams.get('join') || '') : ''
-let pendingJob = pilot && initData && !invitation ? launchParams.get('job') : ''
+let pendingJob = pilot && initData && !invitation ? postingLink(launchParams.get('job')) : ''
+let focusJob
 let launchUsed = false
 let canRegister = false
 if (initData) history.replaceState(null, '', location.pathname)
@@ -169,6 +170,7 @@ function render() {
         ${waiting && tab !== 'Questions' ? button('page', 'Needs you · ' + waiting + (waiting === 1 ? ' question' : ' questions'), 'Questions', 'small') : ''}
         ${approvals && tab !== 'Sharing' ? button('page', 'Review Telegram requests · ' + approvals, 'Sharing', 'small') : ''}
       </div>` : ''}
+ ${pendingJob && withBoards(p) ? button('pick-applicant', 'Choose applicant for Telegram link') : ''}
  <nav class="tabs" aria-label="Profile pages">${titles(p).map((t) => button('page', t, t, t === tab ? 'on' : '')).join('')}</nav>
  <div class="stack">${tab === 'Profile' ? profileView(p, snapshot) : tab === 'Job boards' ? boardUI.show(p, state.auth?.deliveryEnabled) : tab === 'Applications' ? jobs(p, snapshot, team, uid) : tab === 'Questions' ? teamUI.inbox(team, uid, snapshot) : tab === 'Sync history' ? historyView(p) : tab === 'Work' ? renderWork(p, workSnapshot(p, snapshot)) : sharing(p)}</div>`
     : `<section class="welcome"><small>Workspace</small><h1>${state.auth?.approvalPending ? 'Waiting for approval' : 'Who are you helping?'}</h1>
@@ -177,6 +179,11 @@ function render() {
  ${initData ? '' : `<section class="grid"><div class="card"><h2>On this device</h2><p>Work offline. Pair directly with another device when you want to share updates.</p>${ext ? button('import', 'Import from extension') : ''}</div>
  <div class="card"><h2>On a trusted host</h2><p>Use one account across devices. Invite people as managers or viewers and control access.</p>${button('account', state.auth ? 'Manage account' : 'Sign in or register')}</div></section>`}`
   app.innerHTML = header(p) + `<main><div id="sync-status" role="status"></div>${main}</main>`
+  if (focusJob) {
+    const card = app.querySelector('[data-open-posting]')
+    if (card) card.scrollIntoView({ block: 'start' })
+    focusJob = null
+  }
   dirty = false
   stale = false
   syncStatus()
@@ -278,6 +285,41 @@ function applicationProgress(applications, team, submitted) {
     <p>${remainder} of ${size} · Next update at ${completed + size} submissions</p>
     ${updates.join('')}</div>`
 }
+function openPosting(p, url) {
+  const id = savedPosting(materialize(p.log).applications, url)
+  if (!id) return false
+  tab = 'Applications'
+  focusJob = { profile: p.id, id }
+  return true
+}
+
+async function reviewLink(profile) {
+  if (!pendingJob) return
+  const candidates = state.profiles.filter((p) => withBoards(p) && p.role !== 'viewer')
+  if (!candidates.length) return notice('Choose a profile you can edit, then reopen the job link.')
+  if (!profile && candidates.length > 1) {
+    return modal('Who is this job for?', `<div class="stack">
+      <p>Select the applicant before opening or saving this posting.</p>
+      ${candidates.map((p) => {
+        const saved = savedPosting(materialize(p.log).applications, pendingJob)
+        return button('review-link', p.name + ' · ' + roleLabel(p) + (saved ? ' · Already saved' : ''), p.id)
+      }).join('')}
+    </div>`)
+  }
+  const p = profile ? candidates.find((p) => p.id === profile) : candidates[0]
+  if (!p) throw Error('Check your profile access before opening this link.')
+  if (profile) await syncHosted(state, p)
+  select(state, p.id)
+  moved()
+  if (openPosting(p, pendingJob)) notice('Opened the saved application for ' + p.name + '.')
+  else {
+    await run('page', { key: 'Job boards' })
+    if (!boardUI.prefill(pendingJob)) throw Error('Review this posting in Job boards.')
+    notice('Check /drafts in Telegram for automatic imports. You can also preview the job here.')
+  }
+  pendingJob = ''
+}
+
 function jobs(p, s, team, uid) {
   const locked = p.role === 'viewer'
   const submitted = firstSubmissions(s.submissions)
@@ -289,16 +331,21 @@ function jobs(p, s, team, uid) {
        const editable = canHandle(p, id)
        const onHold = withTeam(p) && (!team || paused(team, id))
        const record = submitted.get(id)
-       return `<article><small>Saved stage · ${h(a.status || 'Considering')}</small><h3>${h(a.title)} · ${h(a.company)}</h3>
+       const opened = focusJob?.profile === p.id && focusJob.id === id
+       const board = withBoards(p)
+       const workday = board && /^https:\/\/[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com\//i.test(a.url)
+       return `<article${opened ? ' data-open-posting' : ''}><small>Saved stage · ${h(a.status || 'Considering')}</small><h3>${h(a.title)} · ${h(a.company)}</h3>
  <p>${record ? 'Submission recorded · ' + h(Number.isFinite(record.time) ? format(record.time) : record.at) : 'No submission recorded'}</p>
+ ${!record && board && team ? boardUI.nextStep(team, id, uid) : ''}
+ ${team ? teamUI.jobLine(team, id, uid, !!record, state.auth.postingsEnabled && a.url) : ''}
+ ${!record && workday ? '<p>Keep the draft here while you prepare. Workday handles sign-in and the final submission.</p>' : ''}
  <p>${h(a.url)}</p>${a.notes?.length > 420 ? `<details><summary>Job description and notes</summary><p class="lines">${h(a.notes)}</p></details>` : `<p class="lines">${h(a.notes)}</p>`}
- ${!record && withBoards(p) && /\.myworkdayjobs\.com\//i.test(a.url) ? '<p>Workday requires you to sign in and finish on the employer site. Your draft stays here.</p>' : ''}
  ${s.duplicates.includes(id) ? '<strong class="alert">Possible duplicate submissions. Check receipts.</strong>' : ''}
  <div class="row">${!editable ? '' : button('job', 'Edit', id) + button('unjob', 'Remove', id, 'subtle')}
- ${p.canSubmit && editable && !record && !onHold ? (a.url ? button('handoff', 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
+ ${p.canSubmit && editable && !record && !onHold ? (a.url ? button('handoff', board ? 'View original posting' : 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
  ${withBoards(p) && p.role === 'owner' && p.canSubmit && !record && !onHold && /^https:\/\/[a-z0-9-]+\.recruitee\.com\/o\//i.test(a.url) ? button('delivery-select', 'Check Auto-send', id) : ''}
  ${hosted(p) && state.auth.browserEnabled && editable && !onHold ? button('hostdraft', 'Create hosted draft PDF', id) : ''}</div>
- ${team ? teamUI.jobLine(team, id, uid, !!record, state.auth.postingsEnabled && a.url) : ''}</article>`
+ </article>`
      })
      .join('') || '<p>Save a job here to track drafts, interviews and offers.</p>'
  }
@@ -516,6 +563,20 @@ function showProof(proof) {
 async function teamAction(action, data, p, call) {
   if (!withTeam(p)) throw Error('Choose an active hosted profile.')
   const name = action.slice('team-'.length)
+  if (name === 'prepare') {
+    if (!withBoards(p) || p.role !== 'owner') throw Error('Only the applicant can ask their manager to prepare a draft.')
+    const [job, manager] = JSON.parse(data.key)
+    await syncHosted(state, p)
+    const snapshot = materialize(p.log)
+    const request = preparationRequest(teamFor(p), job, state.auth.account.id)
+    if (!request || request.recipient !== manager || !Object.hasOwn(snapshot.applications, job) ||
+        Object.values(snapshot.submissions).some((item) => item.job === job))
+      return notice('Check the current assignment and questions before asking for help.')
+    const team = await call('ask', request)
+    setTeam(p, team)
+    focusJob = { profile: p.id, id: job }
+    return notice('Request saved in Questions. No application was submitted.')
+  }
   if (name === 'check-posting') {
     const job = materialize(p.log).applications[data.key]
     confirmAction('Read the public posting for ' + job.title + ' at ' + job.company +
@@ -695,6 +756,10 @@ async function run(action, data, origin) {
   if (action.startsWith('delivery-')) return delivery(action, data, p, s, (body) => call('boards', body))
   if (action.startsWith('board-')) {
     if (!withBoards(p)) throw Error('Reopen the app in Telegram.')
+    if (action === 'board-preview' && p.role !== 'viewer') {
+      await syncHosted(state, p)
+      if (openPosting(p, data.url)) return notice('Opened the saved application for ' + p.name + '.')
+    }
     const savedPdfs = Object.entries(s.documents).filter(([id]) => !id.startsWith('draft-'))
       .map(([id, pdf]) => ({ id, name: pdf.name }))
     const boardCall = async (body) => {
@@ -711,6 +776,9 @@ async function run(action, data, origin) {
     }
     return boardUI.run(action, data, p, boardCall, async (job) => {
       if (p.role === 'viewer') throw Error('This profile is read only.')
+      // Telegram can finish importing while the preview is open.
+      await syncHosted(state, p)
+      if (openPosting(p, job.url)) return notice('Opened the saved application for ' + p.name + '.')
       if (action !== 'board-add' && !job.text) {
         try {
           const detail = await call('boards', { op: 'preview', url: job.url })
@@ -721,8 +789,8 @@ async function run(action, data, origin) {
       }
       await run('save-job', { title: job.title, company: job.company, url: job.url, status: 'Draft',
         notes: [job.location, job.text].filter(Boolean).join('\n\n').slice(0, 64000) })
-      tab = 'Applications'
-      notice('Draft saved for ' + p.name + '. Nothing was sent.')
+      openPosting(p, job.url)
+      notice('Draft added for ' + p.name + '. Keep this window open until it syncs.')
     }, savedPdfs)
   }
   if (action.startsWith('team-')) return teamAction(action, data, p, call)
@@ -745,14 +813,14 @@ async function run(action, data, origin) {
       select(state, key)
       moved()
       return
+    case 'pick-applicant':
+      return reviewLink()
+    case 'review-link':
+      return reviewLink(key)
     case 'page':
       if (key === 'Job boards') {
-        if (tab === 'Job boards' && !pendingJob) return
+        if (tab === 'Job boards') return
         await run('board-load', {})
-        if (pendingJob) {
-          if (!boardUI.prefill(pendingJob)) notice('Select a writable profile and paste a public listing link.')
-          pendingJob = ''
-        }
       }
       tab = key
       historyLimit = 30
@@ -814,15 +882,11 @@ async function run(action, data, origin) {
       if (auth.joined) notice(issue || 'You now have manager access.')
       moved()
       if (first) tab = 'Questions'
-      if (pendingJob && !auth.joined && withBoards(current()) && current().role !== 'owner') {
-        const self = state.profiles.find((person) => hosted(person) && person.role === 'owner')
-        if (self) state.active = self.id
-      }
-      if (pendingJob && withBoards(current())) {
+      if (pendingJob && !auth.joined && withBoards(current())) {
         try {
-          await run('page', { key: 'Job boards' })
+          await reviewLink()
         } catch {
-          notice('Open Job boards to review the link.')
+          notice('Choose an applicant to review the link again.')
         }
       }
       if (auth.proof) showProof(auth.proof)
@@ -836,6 +900,7 @@ async function run(action, data, origin) {
       } catch (e) {
         if (e.status !== 401) throw e
       }
+      pendingJob = ''
       forgetSession(state)
       issue = ''
       if (initData) telegramReady = false
@@ -942,12 +1007,12 @@ async function run(action, data, origin) {
         notice('This job or your access changed. Check the submission log.')
         return
       }
-      const url = withBoards(current()) ? publicLink(job.url) : posting(job.url)
+      const url = withBoards(current()) ? postingLink(job.url) : posting(job.url)
       if (!url) throw Error('Use a public HTTPS posting link without private codes.')
       return modal(
-        'Review for submission',
+        withBoards(current()) ? 'View original posting' : 'Review for submission',
         `<h3>${h(job.title)} · ${h(job.company)}</h3><p>Applying for <strong>${h(live.fields.name || p.name)}</strong></p>
-   <p>Check the applicant and destination first. Opening the posting shares your visit with the site. Complete the application there yourself. Come back and choose Record submission when finished.</p>
+   <p>Opening this site shares your visit with the employer. Your draft stays here. Only choose Record submission after the employer confirms receipt.</p>
    <p>${h(url)}</p><a class="handoff" target="_blank" rel="noopener noreferrer" href="${h(url)}">Open employer site ↗</a>`,
       )
     }
