@@ -157,6 +157,8 @@ test('untrusted labels, malformed requests and non-public links never execute', 
 test('provider settings are local, URL changes forget secrets and disabling clears settings', async (t) => {
   mock(t, 'fetch', () => assert.fail('Saving a provider must not use the network'))
   const a = browser()
+  const options = a.view().match(/<select name="provider">(.*?)<\/select>/)[1]
+  assert.deepEqual([...options.matchAll(/value="([^"]+)"/g)].map((m) => m[1]), ['none', 'local', 'custom'])
   await a.run('provider', local)
   assert.equal(a.p.preferences.other, 'unrelated')
   await a.run('provider', { ...local, key: '', model: 'different' })
@@ -166,15 +168,14 @@ test('provider settings are local, URL changes forget secrets and disabling clea
   await a.run('provider', custom)
   await a.run('provider', { ...custom, key: '', endpoint: 'https://model.example.org/new' })
   assert.equal(a.p.preferences.work.ai.key, '')
-  await a.run('provider', { provider: 'chatkpt', key: 'example-personal-key' })
-  assert.equal(a.p.preferences.work.ai.endpoint, 'https://models.getfrom.net/v1')
-  assert.equal(a.p.preferences.work.ai.model, 'glimmer')
-  assert.doesNotMatch(a.view(), /example-personal-key/)
+  await a.run('provider', custom)
+  assert.deepEqual(a.p.preferences.work.ai, custom)
+  assert.doesNotMatch(a.view(), /example-only-key/)
   await a.run('provider', { provider: 'none' })
   assert.deepEqual(a.p.preferences.work.ai, { provider: 'none' })
   assert.equal(a.p.log.length, 0)
   for (const bad of [
-    { provider: 'chatkpt' },
+    { ...custom, provider: 'retired' },
     { ...local, endpoint: 'https://foo.example.org/' },
     { ...local, endpoint: 'http://127.1/' },
     { ...custom, endpoint: 'https://localhost:12345' },
@@ -184,6 +185,46 @@ test('provider settings are local, URL changes forget secrets and disabling clea
     { ...custom, endpoint: 'https://foo.example.org/#secret' },
   ])
     await assert.rejects(a.run('provider', bad))
+})
+
+test('a saved preset keeps its explicit endpoint and key as a custom server on this device', async (t) => {
+  const calls = []
+  mock(t, 'fetch', async (url, options) => {
+    calls.push({ url, options })
+    return Response.json({ choices: [{ message: { content: 'Test draft' } }] })
+  })
+  const a = browser()
+  a.edit('applications', 'job', job)
+  const ai = { ...custom, provider: 'retired' }
+  a.p.preferences.work = { device: crypto.randomUUID(), ai }
+  const view = a.view()
+  assert.match(view, /value="custom" selected/)
+  assert.ok(view.includes(`value="${custom.endpoint}"`) && view.includes(`value="${custom.model}"`))
+  assert.doesNotMatch(view, /retired|example-only-key/)
+  assert.equal(calls.length, 0)
+  a.confirm = (msg) => msg.includes(custom.endpoint) && msg.includes(custom.model)
+  await a.run('draft', { job: 'job', prompt: 'Prepare a sample.' })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, custom.endpoint + '/chat/completions')
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer ' + custom.key)
+  assert.equal(JSON.parse(calls[0].options.body).model, custom.model)
+  await a.run('provider', { ...custom, key: '' })
+  assert.deepEqual(a.p.preferences.work.ai, custom)
+  a.p.preferences.work.ai = ai
+  await a.run('provider', { ...custom, endpoint: 'https://other.example.org/v1', key: '' })
+  assert.equal(a.p.preferences.work.ai.key, '')
+  assert.doesNotMatch(JSON.stringify(a.p.log), /example-only-key|model\.example\.org/)
+})
+
+test('unconfigured and unsafe old presets stay disabled', async (t) => {
+  mock(t, 'fetch', () => assert.fail('An invalid preset must not make a request'))
+  const a = browser()
+  a.edit('applications', 'job', job)
+  for (const settings of [{}, { ...custom, endpoint: 'http://model.example.org/v1' }, { ...custom, model: '' }]) {
+    a.p.preferences.work = { device: crypto.randomUUID(), ai: { ...settings, provider: 'retired' } }
+    assert.match(a.view(), /value="none" selected/)
+    await assert.rejects(a.run('draft', { job: 'job', prompt: 'test' }), /save a provider/)
+  }
 })
 
 test('model requests need explicit approval, send only listed fields and keep drafts local until reviewed', async (t) => {

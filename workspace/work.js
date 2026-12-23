@@ -2,7 +2,6 @@
 // device labels and review requests, never a model address, API key or prompt.
 const devicePrefix = 'work:device:'
 const requestPrefix = 'work:request:'
-const chatKpt = 'https://models.getfrom.net/v1'
 const uuid = (value) => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value)
 const escape = (value) =>
   String(value ?? '').replace(
@@ -20,7 +19,6 @@ const fail = (message) => {
 }
 const names = {
   none: 'No AI',
-  chatkpt: 'ChatKPT',
   local: 'Local model',
   custom: 'Custom OpenAI-compatible server',
 }
@@ -114,10 +112,26 @@ function queueView(snapshot, work, devices, requests) {
   return entries.length ? `<h3>Review requests</h3>${entries.reverse().join('')}` : ''
 }
 
+// Older presets saved the chosen URL and model. Keep them as a custom server
+// on this device and persist the new selection on the next settings save.
+function workSettings(work) {
+  const ai = work?.ai
+  if (!ai || Object.hasOwn(names, ai.provider)) return work
+  if (typeof ai.provider === 'string' && ai.provider.trim() && ai.endpoint && ai.model) {
+    try {
+      const custom = provider({ ...ai, provider: 'custom' })
+      if (custom.endpoint === ai.endpoint) return { ...work, ai: custom }
+    } catch {
+      // An invalid saved address must never receive a request or a saved key.
+    }
+  }
+  return { ...work, ai: { provider: 'none' } }
+}
+
 export function renderWork(p, snapshot) {
   if (p.role === 'viewer')
     return '<section class="card"><h2>Work</h2><p>Ask the owner for manager access to prepare drafts.</p></section>'
-  const work = p.preferences?.work || {}
+  const work = workSettings(p.preferences?.work) || {}
   const { devices, requests } = desk(snapshot, work)
   const here = devices.get(work.device)
   const jobs = Object.entries(snapshot.applications)
@@ -178,11 +192,11 @@ export function renderWork(p, snapshot) {
         <label>Provider<select name="provider">${Object.entries(names)
           .map(([id, name]) => option(id, name, ai.provider))
           .join('')}</select></label>
-        <label>Local or custom base URL<input name="endpoint" placeholder="http://127.0.0.1:8080/v1" value="${escape((ai.provider !== 'chatkpt' && ai.endpoint) || '')}"></label>
-        <label>Local or custom model<input name="model" maxlength="180" value="${escape((ai.provider !== 'chatkpt' && ai.model) || '')}"></label>
+        <label>Base URL<input name="endpoint" placeholder="https://model.example.org/v1" value="${escape(ai.endpoint)}"></label>
+        <label>Model ID<input name="model" maxlength="180" value="${escape(ai.model)}"></label>
         <label>Personal API key<input type="password" name="key" maxlength="1024" autocomplete="new-password" placeholder="${ai.key ? 'Saved on this device' : 'If required'}"></label>
-        <p class="muted">ChatKPT uses models.getfrom.net and Glimmer with your personal key. A saved key stays in this browser. Changing servers clears it. Choose No AI to forget it.</p>
-        ${isExtension() ? '' : '<p class="muted">Web and Telegram require a server that allows this web origin. Use the Chrome extension for ChatKPT.</p>'}
+        <p class="muted">Use localhost or 127.0.0.1 for a local model and HTTPS for a custom server. A saved key stays in this browser. Changing servers clears it. Choose No AI to forget it.</p>
+        ${isExtension() ? '' : '<p class="muted">For web and Telegram, your server must allow requests from this site.</p>'}
         <button class="btn secondary">Save provider</button>
       </form>
     </details>
@@ -193,12 +207,9 @@ function provider(data, previous) {
   const { provider } = data
   if (!Object.hasOwn(names, provider)) fail('Choose a provider.')
   if (provider === 'none') return { provider }
-  const raw =
-    provider === 'chatkpt'
-      ? chatKpt
-      : String(data.endpoint || '')
-          .trim()
-          .replace(/\/+$/, '')
+  const raw = String(data.endpoint || '')
+    .trim()
+    .replace(/\/+$/, '')
   const match = /^https?:\/\/([a-z0-9.-]+)(?::\d{1,5})?(?:\/[\w-]+)*$/i.exec(raw)
   if (!match || raw.length > 1024 || !URL.canParse(raw))
     fail('Choose a base URL without credentials, query strings or fragments.')
@@ -213,13 +224,13 @@ function provider(data, previous) {
   }
   const base = u.href.replace(/\/+$/, '').replace(/\/v1\/(?:models|chat\/completions)$/, '/v1')
   const endpoint = base.endsWith('/v1') ? base : base + '/v1'
-  const model = provider === 'chatkpt' ? 'glimmer' : String(data.model || '').trim()
+  const model = String(data.model || '').trim()
   if (!/^[a-z0-9][\w./:+@-]{0,179}$/i.test(model) || /\/\/|(?:^|[:/-])(?:sk-|ghp_|github_pat_)/i.test(model)) {
     fail('Enter the model ID from your provider.')
   }
   const keepKey = previous?.provider === provider && previous.endpoint === endpoint
   const key = data.key?.trim() || (keepKey ? previous.key : '')
-  if (!/^[!-~]{0,1024}$/.test(key) || (provider === 'chatkpt' && !key)) {
+  if (!/^[!-~]{0,1024}$/.test(key)) {
     fail('Check the personal API key for this server.')
   }
   return { provider, endpoint, model, key }
@@ -320,7 +331,7 @@ async function openPosting(url, confirm) {
 
 export async function handleWork(action, data, { p, snapshot, edit, save, notice, confirm }) {
   if (!['owner', 'manager'].includes(p.role)) fail('Only owners and managers can prepare drafts.')
-  const work = p.preferences?.work || { device: crypto.randomUUID() }
+  const work = workSettings(p.preferences?.work) || { device: crypto.randomUUID() }
   const { devices, requests } = desk(snapshot, work)
   const remember = (patch) => save({ ...p.preferences, work: { ...work, ...patch } })
   const job = Object.hasOwn(snapshot.applications, data.job) && snapshot.applications[data.job]
