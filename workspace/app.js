@@ -1,0 +1,962 @@
+import { load, save, blank } from './store.js'
+import { materialize, skillKey } from './merge.js'
+import {
+  localProfile,
+  profileById,
+  select,
+  applySnapshot,
+  edit,
+  hosted,
+  api,
+  syncAll,
+  refresh,
+  forgetSession,
+} from './sync.js'
+import { pair, readTicket, endpoint, receive, encode, rpc } from './peer.js'
+import { direct } from './direct.js'
+import { isExtension, readProfiles, readProfile, writeProfile } from './extension.js'
+import { renderWork, handleWork, posting } from './work.js'
+
+const $ = (s) => document.querySelector(s)
+const app = $('#app'),
+  dialog = $('#dialog')
+const initData = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData')
+if (initData) history.replaceState(null, '', location.pathname)
+const scope = initData ? 'telegram-' + crypto.randomUUID() : 'workspace'
+const channel = new BroadcastChannel('fja-' + scope)
+const ext = isExtension()
+const h = (x) =>
+  String(x ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  )
+const button = (action, text, key = '', type = '') =>
+  `<button type="button" data-action="${action}" data-key="${h(key)}" class="${type}">${h(text)}</button>`
+const field = (label, name, value = '', attrs = '') =>
+  `<label>${h(label)}<input name="${name}" value="${h(value)}" ${attrs}></label>`
+const textarea = (label, name, value = '', attrs = '') =>
+  `<label>${h(label)}<textarea name="${name}" ${attrs}>${h(value)}</textarea></label>`
+const submit = (text) => `<button class="primary" type="submit">${h(text)}</button>`
+const format = (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const warning =
+  'Recipients can read past versions and save copies. Removing access stops future sync but cannot erase copies.'
+const access = `<label>Permission<select name="role"><option value="viewer">Viewer · read only</option><option value="manager">Manager · edit and prepare</option></select></label><label class="check"><input type="checkbox" name="allow"> Allow managers to start and record submissions</label>`
+const languages = { local: 'On this device', hosted: 'Hosted', peer: 'Shared device' }
+const titles = ['Profile', 'Applications', 'Work', 'Sharing', 'Sync history']
+let state,
+  tab = 'Profile',
+  timer,
+  busy = false,
+  dirty = false,
+  stale = false,
+  connection,
+  lastStatus = '',
+  issue = '',
+  historyLimit = 30
+let telegramReady = !initData
+const current = () => profileById(state)
+function notice(text) {
+  const box = $('#notice')
+  box.textContent = text
+  box.hidden = !text
+  clearTimeout(timer)
+  timer = setTimeout(() => (box.hidden = true), 6500)
+}
+function problem(e) {
+  const msg = e.message || 'Something went wrong. Try again.'
+  if (dialog.open) $('#problem').textContent = msg
+  else notice(msg)
+}
+function modal(title, body) {
+  dialog.innerHTML = `<div class="row between"><h2>${h(title)}</h2>${button('close', 'Close', '', 'subtle')}</div>${body}<div role="alert" id="problem"></div>`
+  if (!dialog.open) dialog.showModal()
+}
+function secret(title, code, description) {
+  modal(
+    title,
+    `<p>${h(description)}</p><textarea id="code" aria-label="Private code" readonly>${h(code)}</textarea>${button('copy', 'Copy code', '', 'primary')}`,
+  )
+}
+function confirmAction(text) {
+  if (!window.confirm(text)) throw Error('Canceled.')
+}
+function offlineLabel(p) {
+  if (initData)
+    return p.pending?.length ? 'Waiting to sync. Keep this window open.' : 'Telegram session · Stored on the host'
+  if (!navigator.onLine) return 'Offline · Saved on this device'
+  if (p?.error) return p.error
+  if (p?.pending?.length) return p.pending.length + ' waiting to sync'
+  if (p?.updated) return 'Last sync ' + format(p.updated)
+  return 'Saved on this device'
+}
+function header(p) {
+  return `<aside><div class="brand"><b aria-hidden="true">F</b> Free Job Apps</div>
+ <div class="rail"><div class="row between"><small>Applicants</small>${button('new', '+ New', '', 'small')}</div>
+ <nav aria-label="Applicants">${state.profiles.map((x) => `<button type="button" data-action="select" data-key="${h(x.id)}" class="profile ${x.id === p?.id ? 'selected' : ''}"><span class="avatar">${h(x.name.slice(0, 1).toUpperCase())}</span><span>${h(x.name)}<em>${languages[x.mode]} · ${x.role}</em></span></button>`).join('')}</nav>
+ <div class="tools">${button('join', 'Join a profile', '', 'railbtn')}${ext ? button('import', 'Import from extension', '', 'railbtn') : ''}
+ ${button('account', state.auth?.account.name || 'Sign in or register', '', 'railbtn account')}</div></div></aside>`
+}
+function render() {
+  if (!telegramReady || state.auth?.locked || (initData && !state.auth)) {
+    app.innerHTML = `<main><section class="card"><small>Free Job Apps</small><h1>Open your workspace</h1>${button('account', initData ? 'Continue with Telegram' : 'Sign in again', '', 'primary')}</section></main>`
+    return
+  }
+  const p = current()
+  const snapshot = p && materialize(p.log)
+  const main = p
+    ? `<header><div><small>${h(languages[p.mode])} · ${p.role}${p.owner ? ' · Owned by ' + h(p.owner) : ''}</small>
+ <h1>${h(p.name)}</h1><p class="muted">${h(offlineLabel(p))}</p></div>${button('sync', 'Sync now')}</header>
+ <nav class="tabs" aria-label="Profile pages">${titles.map((t) => button('page', t, t, t === tab ? 'on' : '')).join('')}</nav>
+ <div class="stack">${tab === 'Profile' ? profileView(p, snapshot) : tab === 'Applications' ? jobs(p, snapshot) : tab === 'Sync history' ? historyView(p) : tab === 'Work' ? renderWork(p, snapshot) : sharing(p)}</div>`
+    : `<section class="welcome"><small>Workspace</small><h1>Who are you helping?</h1>
+ <p>Keep applications, resumes and updates together for each person. Start on this device or sign in to share a profile.</p>
+ <div class="row">${button('new', 'Create a profile', '', 'primary')}${button('join', 'Join a profile')}</div></section>
+ <section class="grid"><div class="card"><h2>On this device</h2><p>Work offline. Pair directly with another device when you want to share updates.</p>${ext ? button('import', 'Import from extension') : ''}</div>
+ <div class="card"><h2>On a trusted host</h2><p>Use one account across devices. Invite people as managers or viewers and control access.</p>${button('account', state.auth ? 'Manage account' : 'Sign in or register')}</div></section>`
+  app.innerHTML = header(p) + `<main><div id="sync-status" role="status"></div>${main}</main>`
+  dirty = false
+  stale = false
+  syncStatus()
+}
+function syncStatus() {
+  const box = $('#sync-status')
+  if (box) box.textContent = stale ? 'New changes are ready. Finish editing, then refresh.' : issue || lastStatus
+}
+const standard = {
+  name: 'Full name',
+  email: 'Email',
+  phone: 'Phone',
+  location: 'Location',
+  salary: 'Salary preference',
+  bio: 'Experience and goals',
+}
+function profileView(p, s) {
+  const lock = p.role === 'viewer',
+    attr = lock ? 'readonly' : ''
+  const extra = Object.keys(s.fields).filter((k) => !Object.hasOwn(standard, k))
+  return `<section class="card"><div class="row between"><h2>Applicant details</h2>${lock ? 'Read only' : button('field', 'Add field')}</div>
+ <form data-action="details" class="stack"><div class="grid">${Object.keys(standard)
+   .filter((k) => k !== 'bio')
+   .map((key) => field(standard[key], key, s.fields[key], attr))
+   .join('')}</div>
+ ${textarea(standard.bio, 'bio', s.fields.bio, attr)}
+ ${extra.map((k) => `<div>${textarea(k, 'extra:' + k.replace(/[&<>"']/g, (c) => h(c)), s.fields[k], attr)}${lock ? '' : button('remove', 'Remove field', k, 'subtle')}</div>`).join('')}
+ ${lock ? '' : submit('Save details')}</form></section>
+ <section class="card"><h2>Skills</h2><div class="row skills">${
+   Object.entries(s.skills)
+     .map(([key, label]) =>
+       lock ? `<span class="tag">${h(label)}</span>` : button('unskill', label + ' ×', key, 'tag'),
+     )
+     .join('') || '<p>No skills yet.</p>'
+ }</div>
+ ${lock ? '' : `<form data-action="skill" class="row"><input name="label" aria-label="New skill" placeholder="Add a skill" required maxlength="512">${submit('Add skill')}</form>`}</section>
+ <section class="card"><h2>Documents</h2><p>PDF files up to 6 MB. Upload the same file name to keep a new version.</p>
+ ${Object.entries(s.documents)
+   .map(
+     ([id, d]) =>
+       `<div class="line">${button('download', d.name, id, 'subtle')}${lock ? '' : button('undoc', 'Remove', id, 'danger')}</div>`,
+   )
+   .join('')}
+ ${lock ? '' : `<form class="row" data-action="pdf"><input type="file" name="pdf" required accept="application/pdf" aria-label="PDF document">${submit('Save PDF')}</form>`}</section>
+ <div class="row">${ext && p.role === 'owner' ? button('export', 'Copy into extension') : ''}
+ ${p.role === 'owner' && !initData ? button('clone', hosted(p) ? 'Make a local copy' : 'Copy to host') : ''}${p.role === 'owner' || p.mode === 'peer' ? button('delete', p.mode === 'peer' ? 'Leave device share' : 'Delete profile', p.id, 'danger') : ''}</div>`
+}
+function jobs(p, s) {
+  const locked = p.role === 'viewer'
+  return `<section class="card"><div class="row between"><h2>Applications</h2>${locked ? '' : button('job', 'Add application', '', 'primary')}</div>
+ ${
+   Object.entries(s.applications)
+     .map(([id, a]) => {
+       const records = Object.values(s.submissions).filter((x) => x.job === id)
+       return `<article><small>${h(a.status || 'Considering')}</small><h3>${h(a.title)} · ${h(a.company)}</h3><p>${h(a.url)}</p><p class="lines">${h(a.notes)}</p>
+ ${records.length ? `<p>Submission recorded · ${h(records.at(-1).at)}</p>` : ''}
+ ${s.duplicates.includes(id) ? '<strong class="alert">Possible duplicate submissions. Check receipts.</strong>' : ''}
+ <div class="row">${locked ? '' : button('job', 'Edit', id) + button('unjob', 'Remove', id, 'subtle')}
+ ${p.canSubmit && !records.length ? (a.url ? button('handoff', 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
+ ${hosted(p) && state.auth.browserEnabled && !locked ? button('hostdraft', 'Create hosted draft PDF', id) : ''}</div></article>`
+     })
+     .join('') || '<p>Save a job here to track drafts, interviews and offers.</p>'
+ }
+ </section><section class="card"><h2>Submission log</h2><p>Record completed applications here after submitting them yourself. These entries stay in history.</p>${Object.values(
+   s.submissions,
+ )
+   .map((x) => `<p class="line">${h(x.title || x.job)} · ${h(x.at)}</p>`)
+   .join('')}</section>`
+}
+function sharing(p) {
+  if (hosted(p))
+    return `<section class="card"><h2>Account access</h2><p>Hosted at ${h(state.auth.origin)}. Owned by ${h(p.owner)}.</p>${p.role === 'owner' ? `<p>${warning}</p><div class="row">${button('members', 'Manage access', '', 'primary')}${button('invite', 'Invite someone')}${button('transfer', 'Transfer ownership')}</div>` : '<p>Only the owner can invite people or change your access.</p>'}</section>`
+  return `<section class="card"><div class="row between"><h2>Paired devices</h2>${p.mode === 'local' ? button('pair', 'Pair a device', '', 'primary') : ''}</div>
+ <p>Exchange changes directly while both browsers are open, or use an encrypted mailbox to sync at different times.</p><p>${warning}</p>
+ ${p.links
+   .map(
+     (
+       l,
+     ) => `<article><h3>${h(l.label)}</h3><p>${l.role} · ${l.mail ? 'Relay at ' + h(l.mail.origin) : 'Direct only'}${l.disabled ? ' · Blocked, retrying mailbox removal' : ''}</p><p>${h(l.error)}</p>
+ <div class="row">${l.disabled ? '' : button('direct', 'Connect directly', l.id)}${l.host ? button('unpair', l.disabled ? 'Retry removal' : 'Revoke device', l.id, 'danger') : ''}</div></article>`,
+   )
+   .join('')}
+ </section><section class="card"><h2>Sharing by account</h2><p>For invitations, Telegram and ownership transfers, make a separate copy on a trusted host. Local device pairings stay here.</p>${p.mode === 'local' ? button('clone', 'Copy to host') : ''}</section>`
+}
+function historyView(p) {
+  return `<section class="card"><h2>Sync history</h2><p>Separate edits combine. For the same field the newer edit wins. Restoring creates a new edit.</p>
+ ${
+   p.log
+     .slice(-historyLimit)
+     .reverse()
+     .map((c) => {
+       const desc =
+         c.kind === 'remove'
+           ? 'Removed'
+           : c.collection === 'documents'
+             ? c.value.name
+             : typeof c.value === 'string'
+               ? c.value
+               : JSON.stringify(c.value)
+       const who =
+         state.people?.[c.actor] ||
+         (c.device === state.device ? 'This device' : '') ||
+         p.links.find((l) => l.id === c.actor)?.label ||
+         'Account ' + c.actor.slice(0, 8)
+       return `<article><small>${h(who)} · ${format(c.clock[0])}</small><h3>${h(c.collection)} · ${h(c.key)}</h3><p class="lines">${h(desc.slice(0, 500))}</p>${p.role === 'viewer' || ['submissions', 'settings'].includes(c.collection) ? '' : button('restore', 'Restore this version', c.id)}</article>`
+     })
+     .join('') || '<p>Saved changes will appear here.</p>'
+ }
+ ${p.log.length > historyLimit ? button('more', 'Show older changes') : ''}</section>`
+}
+
+function showAccount() {
+  if (initData && (!telegramReady || !state.auth || state.auth.locked))
+    return modal(
+      'Continue with Telegram',
+      `<form data-action="telegram" class="stack"><p>First time? Get a five-minute code from your signed-in account. Leave blank if already linked.</p>${field('Link code', 'code', '', 'autocomplete="off"')}${submit('Continue')}</form>`,
+    )
+  const a = state.auth
+  if (a && !a.locked)
+    return modal(
+      a.account.name,
+      `<p>${h(a.origin)}</p>
+ ${a.telegramEnabled && !initData ? (a.account.telegram ? button('unlink', 'Unlink Telegram') : button('telegram-code', 'Link Telegram')) : ''}
+ <p class="muted">Signing out removes this browser’s hosted copies and their device preferences. Local profiles remain available on this device.</p>${button('logout', 'Sign out', '', 'danger')}`,
+    )
+  modal(
+    'Your account',
+    `<form data-action="signin" class="stack">
+ <p>Choose a host you trust with your profiles. You can continue locally without joining.</p>
+ ${field('Host', 'host', a?.origin || (ext ? 'http://127.0.0.1:18170' : location.origin), 'type="url" required')}
+ ${field('Account name', 'name', a?.account.name, 'required minlength="3" maxlength="48" autocomplete="username"')}
+ ${field('Password · 12 or more characters', 'password', '', 'required type="password" minlength="12" maxlength="256" autocomplete="current-password"')}
+ <div class="row">${submit('Sign in')}<button name="register" value="yes">Create account</button></div></form>`,
+  )
+}
+async function members(p) {
+  const result = await api(state, 'members', { profile: p.id })
+  modal(
+    'Manage access',
+    `<p>Revoking a member cancels all pending invitations for this profile.</p>
+ ${result.members.map((m) => `<div class="line"><span>${h(m.name)} · ${m.role}${m.canSubmit ? ' · Can start and record submissions' : ''}</span>${m.role !== 'owner' ? button('revoke', 'Revoke', m.id, 'danger') : ''}</div>`).join('')}
+ ${result.pending.map((m) => `<div class="line"><span>Pending ${m.role} · Expires ${format(m.expires * 1000)}</span>${button('cancel', 'Cancel invitation', m.id)}</div>`).join('')}`,
+  )
+}
+function showDirect(p, link) {
+  if (!link || link.disabled) throw Error('Select an active pairing.')
+  connection?.close()
+  const { id } = p
+  const status = (text) => {
+    lastStatus = text
+    syncStatus()
+    if ($('#direct-status')) $('#direct-status').textContent = text
+  }
+  connection = direct(
+    link,
+    async () => {
+      const s = await load(scope),
+        current = profileById(s, id)
+      if (!current?.links.some((l) => l.id === link.id && !l.disabled)) throw Error('Pairing removed.')
+      return current
+    },
+    (changes) =>
+      mutate(async () => {
+        const profile = profileById(state, id)
+        receive(
+          profile,
+          profile.links.find((l) => l.id === link.id),
+          changes,
+        )
+        profile.updated = Date.now()
+      }, true),
+    status,
+  )
+  modal(
+    'Direct connection',
+    `<p>Use the same network where possible. Share codes privately. The connection can reveal your network address to this peer.</p>
+ <p>One person creates an offer. The other pastes it below and creates an answer. The first pastes that answer and connects.</p>
+ <div class="stack">${button('offer', 'Create offer')}${textarea('Code from the other device', 'signal')}<div class="row">${button('answer', 'Create answer')}${button('finish', 'Connect', '', 'primary')}</div>
+ <textarea id="code" aria-label="Your connection code" readonly></textarea>${button('copy', 'Copy code')}<div id="direct-status" role="status"></div>${button('disconnect', 'Disconnect')}</div>`,
+  )
+}
+function stopDirect() {
+  connection?.close()
+  connection = null
+  lastStatus = ''
+}
+function modalAction(action, key, p, s) {
+  switch (action) {
+    case 'account':
+      return showAccount()
+    case 'new':
+      return modal(
+        'New profile',
+        `<form data-action="create" class="stack">
+ ${field('Applicant name', 'label', '', 'required maxlength="100"')}
+ <label>Where should it live?<select name="mode">${!initData ? '<option value="local">This device · offline first</option>' : ''}${state.auth ? ' <option value="hosted">Hosted · ' + h(state.auth.origin) + '</option>' : ''}</select></label>
+ <p>${state.auth ? 'Hosted profiles sync through the account server.' : 'Sign in to create a hosted profile.'}</p>${submit('Create profile')}</form>`,
+      )
+    case 'join':
+      return modal(
+        'Join a profile',
+        `<form data-action="claim" class="stack"><p>Use a one-time account invitation or paste a private device pairing code beginning with FJA1.</p>${textarea('Invitation code', 'code', '', 'required autocomplete="off"')}${submit('Join profile')}</form>`,
+      )
+    case 'field':
+      return modal(
+        'New field',
+        `<form data-action="add-field" class="stack">${field('Field name', 'label', '', 'required maxlength="120"')}${textarea('Value', 'value', '', 'required')}${submit('Save field')}</form>`,
+      )
+    case 'job': {
+      const a = Object.hasOwn(s.applications, key) ? s.applications[key] : {}
+      return modal(
+        key ? 'Edit application' : 'Add application',
+        `<form class="stack" data-action="save-job"><input name="id" type="hidden" value="${h(key)}">
+ ${field('Position', 'title', a.title, 'required maxlength="240"')}${field('Company', 'company', a.company, 'required maxlength="240"')}
+ ${field('Posting link', 'url', a.url, 'type="url" maxlength="2048"')}${field('Stage', 'status', a.status || 'Considering', 'maxlength="120"')}${textarea('Notes', 'notes', a.notes)}
+ ${submit('Save application')}</form>`,
+      )
+    }
+    case 'invite':
+      return modal(
+        'Invite someone',
+        `<form data-action="make-invite" class="stack">${access}<p>${warning}</p>${submit('Create invitation')}</form>`,
+      )
+    case 'pair':
+      return modal(
+        'Pair another device',
+        `<form data-action="make-pair" class="stack">
+ ${field('Device or person', 'label', '', 'required maxlength="80"')}${access}
+ <details><summary>Add an encrypted relay (optional)</summary><p>Both devices can exchange changes at different times. The relay sees traffic and packet sizes. Mailboxes expire after 30 days of inactivity.</p>
+ ${field('Relay origin', 'origin', '', 'type="url" placeholder="https://…"')}${field('Mailbox creation code', 'setup', '', 'type="password" autocomplete="off"')}</details>
+ <p>${warning}</p>${submit('Create pairing code')}</form>`,
+      )
+    case 'direct':
+      return showDirect(
+        p,
+        p.links.find((l) => l.id === key),
+      )
+  }
+}
+function moved() {
+  tab = 'Profile'
+  historyLimit = 30
+  dialog.close()
+  stopDirect()
+}
+async function createProfile(name, mode, snapshot) {
+  let p = localProfile(name)
+  if (mode === 'hosted') {
+    if (!state.auth) throw Error('Sign in first.')
+    // Validate a requested local copy before creating anything on the host.
+    if (snapshot) applySnapshot(state, p, snapshot)
+    const result = await api(state, 'create', { name: p.name })
+    p = { ...p, mode, id: result.id, owner: state.auth.account.name, cursor: 0, log: [], pending: [] }
+  }
+  if (snapshot) applySnapshot(state, p, snapshot)
+  state.profiles.push(p)
+  select(state, p.id)
+  moved()
+}
+async function run(action, data, origin) {
+  const p = current(),
+    s = p && materialize(p.log)
+  const key = data.key
+  const change = (collection, key, value) => edit(state, p, collection, key, value)
+  const call = (action, body = {}) => api(state, action, { profile: p.id, ...body })
+  if (action.startsWith('work-')) {
+    await handleWork(action, data, {
+      p,
+      snapshot: s,
+      edit: change,
+      save: (pref) => {
+        p.preferences = pref
+      },
+      notice,
+      confirm: (msg) => window.confirm(msg),
+    })
+    return
+  }
+  switch (action) {
+    case 'select':
+      select(state, key)
+      moved()
+      return
+    case 'page':
+      tab = key
+      historyLimit = 30
+      return
+    case 'more':
+      historyLimit += 30
+      return
+    case 'sync':
+      issue = (await syncAll(state)).join(' ')
+      if (!issue) notice('Up to date.')
+      return
+    case 'signin':
+    case 'telegram': {
+      const target = action === 'telegram' ? location.origin : endpoint(data.host)
+      const req =
+        action === 'telegram' ? { initData, code: data.code.trim() } : { name: data.name, password: data.password }
+      const auth = await rpc(
+        target,
+        '/api/' + (action === 'telegram' ? 'telegram' : data.register ? 'register' : 'login'),
+        null,
+        req,
+      )
+      if (state.auth?.locked && (state.auth.account.id !== auth.account.id || state.auth.origin !== target))
+        throw Error('Sign back into the same account to recover pending edits.')
+      state.auth = { ...auth, origin: target }
+      telegramReady = true
+      issue = (await syncAll(state)).join(' ')
+      state.active = state.profiles.find(hosted)?.id || state.active
+      moved()
+      return
+    }
+    case 'logout':
+      if (state.profiles.some((p) => hosted(p) && p.pending.length))
+        throw Error('Sync pending changes before signing out.')
+      try {
+        await api(state, 'logout')
+      } catch (e) {
+        if (e.status !== 401) throw e
+      }
+      forgetSession(state)
+      issue = ''
+      if (initData) telegramReady = false
+      moved()
+      return
+    case 'telegram-code':
+      return secret(
+        'Link Telegram',
+        (await api(state, 'telegram-link')).code,
+        'Open the bot’s Mini App and paste this code there within five minutes. Never send it in a message.',
+      )
+    case 'unlink':
+      confirmAction('Unlink Telegram and end its sessions?')
+      await api(state, 'telegram-unlink')
+      await refresh(state)
+      break
+    case 'create':
+      return createProfile(data.label, data.mode)
+    case 'details':
+      for (const [name, value] of Object.entries(data)) {
+        const k = name.startsWith('extra:') ? name.slice(6) : name
+        if ((s.fields[k] ?? '') !== value) change('fields', k, value === '' ? undefined : value)
+      }
+      notice('Details saved.')
+      break
+    case 'add-field':
+      if (Object.hasOwn(standard, data.label.trim()) || Object.hasOwn(s.fields, data.label.trim()))
+        throw Error('This field already exists.')
+      change('fields', data.label.trim(), data.value)
+      break
+    case 'skill':
+      change('skills', skillKey(data.label), data.label.trim())
+      break
+    case 'unskill':
+      change('skills', key)
+      break
+    case 'remove':
+      change('fields', key)
+      break
+    case 'pdf': {
+      const f = data.pdf
+      if (!f.size || f.size > 6 * 1024 * 1024) throw Error('Choose a PDF up to 6 MB.')
+      const doc = { name: f.name, mime: 'application/pdf', data: encode(new Uint8Array(await f.arrayBuffer())) }
+      const previous = Object.keys(s.documents).find((k) => s.documents[k].name === doc.name)
+      change('documents', previous || crypto.randomUUID(), doc)
+      break
+    }
+    case 'undoc':
+      confirmAction('Remove this PDF? Earlier versions will remain in history.')
+      change('documents', key)
+      break
+    case 'save-job': {
+      const { id, ...job } = data
+      if (job.url && !/^https?:\/\//i.test(job.url)) throw Error('Use a web link for the posting.')
+      const existing = job.url && Object.entries(s.applications).find(([k, a]) => k !== id && a.url === job.url)
+      if (existing) throw Error('This posting is already saved. Edit the existing application.')
+      if (id && !Object.hasOwn(s.applications, id))
+        throw Error('That application was removed. Check Sync history.')
+      if (id && !Object.keys(job).length) break
+      const jobId =
+        id ||
+        (job.url
+          ? 'job-' +
+            encode(
+              new Uint8Array(
+                await crypto.subtle.digest('SHA-256', new TextEncoder().encode(new URL(job.url).href)),
+              ),
+            )
+              .replaceAll('/', '_')
+              .replaceAll('+', '-')
+              .replaceAll('=', '')
+          : crypto.randomUUID())
+      change('applications', jobId, job)
+      break
+    }
+    case 'unjob':
+      confirmAction('Remove this application? Submission records will remain.')
+      change('applications', key)
+      break
+    case 'handoff': {
+      if (hosted(p)) {
+        issue = (await syncAll(state)).join(' ')
+        if (issue || !current()?.canSubmit || current().id !== p.id || !hosted(current()) || state.auth?.locked) {
+          notice('Check access and sync before starting a submission.')
+          return
+        }
+      }
+      const live = materialize(current().log)
+      const job = live.applications[key]
+      if (
+        !current().canSubmit ||
+        !job ||
+        job.url !== s.applications[key].url ||
+        Object.values(live.submissions).some((x) => x.job === key)
+      ) {
+        notice('This job or your access changed. Check the submission log.')
+        return
+      }
+      const url = posting(job.url)
+      return modal(
+        'Review for submission',
+        `<h3>${h(job.title)} · ${h(job.company)}</h3><p>Applying for <strong>${h(live.fields.name || p.name)}</strong></p>
+   <p>Check the applicant and destination first. Opening the posting shares your visit with the site. Complete the application there yourself. Come back and choose Record submission when finished.</p>
+   <p>${h(url)}</p><a class="handoff" target="_blank" rel="noopener noreferrer" href="${h(url)}">Open employer site ↗</a>`,
+      )
+    }
+    case 'record': {
+      if (Object.values(s.submissions).some((x) => x.job === key)) throw Error('Already recorded.')
+      confirmAction(
+        'Have you already submitted this application? This records it permanently. Nothing will be sent.',
+      )
+      change('submissions', undefined, {
+        job: key,
+        at: new Date().toISOString(),
+        title: s.applications[key].title,
+      })
+      break
+    }
+    case 'hostdraft': {
+      confirmAction(
+        'Use the host’s browser to create a PDF from the saved applicant and job? The PDF will be shared with everyone on this profile. No employer will be contacted.',
+      )
+      if (p.pending.length) throw Error('Sync the profile first.')
+      const { draft } = await call('draft', { job: key })
+      change('documents', 'draft-' + key.slice(0, 500), draft)
+      notice('Draft saved in Documents.')
+      break
+    }
+    case 'restore': {
+      const item = p.log.find((c) => c.id === key)
+      confirmAction('Restore this version of ' + item.key + '? Newer versions remain in history.')
+      edit(state, p, item.collection, item.key, undefined, key)
+      break
+    }
+    case 'clone':
+      if (!state.auth) return showAccount()
+      confirmAction(
+        hosted(p)
+          ? 'Save a separate local copy of the current profile? It stays here after sign-out.'
+          : 'Send a copy of the current applicant, documents, applications and submission log to ' +
+              state.auth.origin +
+              '? The host can read them. Device settings, keys, pairings and previous versions stay here.',
+      )
+      return createProfile(p.name, hosted(p) ? 'local' : 'hosted', s)
+    case 'transfer':
+    case 'make-invite': {
+      const owner = action === 'transfer'
+      if (owner)
+        confirmAction(
+          'Anyone who redeems this private code becomes owner. You will lose access and other invitations will be canceled. Existing managers and viewers keep access. Continue?',
+        )
+      const result = await call('invite', {
+        role: owner ? 'owner' : data.role,
+        canSubmit: !!data.allow && data.role === 'manager',
+      })
+      return secret(
+        owner ? 'Transfer ownership' : 'Invitation ready',
+        result.code,
+        'Share privately with one person. Sign in to ' +
+          state.auth.origin +
+          ' and choose Join a profile. Expires ' +
+          format(result.expires * 1000) +
+          '.',
+      )
+    }
+    case 'claim': {
+      const code = data.code.trim()
+      if (code.startsWith('FJA1.')) {
+        if (initData) throw Error('Pair devices outside Telegram.')
+        const peer = readTicket(code)
+        if (profileById(state, peer.id)) throw Error('This profile is already on your device.')
+        const mail = peer.links[0].mail
+        confirmAction(
+          'Join ' +
+            peer.name +
+            ' as ' +
+            peer.role +
+            '? ' +
+            (mail ? 'Allow ongoing encrypted sync with ' + mail.origin + '?' : 'Use direct sync only.'),
+        )
+        state.profiles.push(peer)
+        state.active = peer.id
+      } else {
+        if (!state.auth) throw Error('Sign in to the same host as the sender before joining.')
+        const result = await api(state, 'claim', { code })
+        issue = (await syncAll(state)).join(' ')
+        select(state, result.id)
+      }
+      moved()
+      break
+    }
+    case 'revoke':
+    case 'cancel':
+      confirmAction(
+        action === 'revoke' ? 'Revoke this member and cancel outstanding invitations?' : 'Cancel this invitation?',
+      )
+      await call(action, action === 'revoke' ? { member: key } : { invite: key })
+      return members(p)
+    case 'make-pair': {
+      let relay = null
+      if (data.origin || data.setup) {
+        const target = endpoint(data.origin)
+        if (!data.setup) throw Error('Enter the relay creation code.')
+        confirmAction('Use ' + target + ' to deliver encrypted profile updates whenever this workspace is open?')
+        relay = { origin: target, ...(await rpc(target, '/mail/create', data.setup.trim(), {})) }
+      }
+      const { link, ticket } = pair(p, data.label.trim(), data.role, !!data.allow, relay)
+      p.links.push(link)
+      return secret(
+        'Private device invitation',
+        ticket,
+        'Give this code to one trusted device only. It contains the pairing secret. On that device choose Join a profile. Revoke this device if the code is copied.',
+      )
+    }
+    case 'unpair': {
+      const link = p.links.find((l) => l.id === key)
+      confirmAction('Stop future exchange with this device? It keeps data it already received.')
+      stopDirect()
+      if (link.mail) {
+        link.disabled = true
+        try {
+          await rpc(link.mail.origin, '/mail/revoke', link.mail.token, {})
+        } catch (e) {
+          if (e.status !== 403) {
+            notice('Blocked here. Relay cleanup pending.')
+            break
+          }
+        }
+      }
+      p.links = p.links.filter((l) => l.id !== key)
+      break
+    }
+    case 'delete':
+      if (p.mode === 'local' && p.links.length) throw Error('Revoke paired devices before deleting this profile.')
+      confirmAction(
+        'Remove ' +
+          p.name +
+          (hosted(p) ? ' from the host for everyone?' : ' and its history from this device?') +
+          ' This cannot be undone.',
+      )
+      if (hosted(p)) await call('delete')
+      state.profiles = state.profiles.filter((x) => x.id !== p.id)
+      state.active = state.profiles[0]?.id || null
+      moved()
+      break
+    case 'import-copy': {
+      const snapshot = await readProfile(data.id)
+      return createProfile(data.label, 'local', snapshot)
+    }
+    case 'export':
+      if (p.role !== 'owner') throw Error('Only owners can copy to the extension.')
+      confirmAction(
+        'Create a separate extension profile with current contact details, bio, editable templates and job data and PDF copies? The independent copy remains even if sharing stops. The existing profile stays unchanged.',
+      )
+      notice('Created ' + (await writeProfile(p.name, s)).label + ' in the extension.')
+      break
+    default:
+      throw Error('Unknown workspace action.')
+  }
+  dialog.close()
+}
+
+// Discarding a stale form is never an implicit side effect of a background pull.
+// Web Locks covers multiple windows. Keep changes in memory only until IDB commits.
+const lock = (fn) => navigator.locks.request('free-job-apps-' + scope, fn)
+async function mutate(fn, background = false) {
+  return lock(async () => {
+    const old = state
+    const fresh = await load(scope)
+    if (old.auth?.account.id !== fresh.auth?.account.id || old.auth?.token !== fresh.auth?.token) {
+      state = fresh
+      dialog.close()
+      stopDirect()
+      render()
+      throw Error('The account changed in another tab. Review the current profile.')
+    }
+    if (!background && old.active !== fresh.active) {
+      state = fresh
+      dialog.close()
+      render()
+      throw Error('The selected profile changed in another tab.')
+    }
+    try {
+      state = fresh
+      await fn()
+      state.revision++
+      await save(scope, state)
+      channel.postMessage({ revision: state.revision, account: state.auth?.account.id })
+    } catch (e) {
+      state = old
+      throw e
+    }
+    if (background && (dirty || dialog.open)) {
+      const profile = current()
+      if (state.active !== old.active || state.auth?.locked || state.auth?.account.id !== old.auth?.account.id) {
+        dialog.close()
+        stopDirect()
+        render()
+      } else {
+        stale = old.profiles.some((p) => profileById(state, p.id)?.log.length !== p.log.length) || stale
+        state = old
+        syncStatus()
+      }
+    } else render()
+  })
+}
+async function hostPermission(raw) {
+  if (!ext || !raw) return
+  const url = endpoint(raw)
+  if (!(await chrome.permissions.request({ origins: [url + '/*'] }))) throw Error('Host permission was declined.')
+}
+async function action(name, data = {}, origin) {
+  if (busy) {
+    notice('A sync or save is in progress. Please try again in a moment.')
+    return
+  }
+  busy = true
+  try {
+    if (name === 'close') return dialog.close()
+    if (name === 'copy') {
+      const code = $('#code')
+      code.select()
+      try {
+        await navigator.clipboard.writeText(code.value)
+        $('#problem').textContent = 'Copied.'
+      } catch {
+        $('#problem').textContent = 'Code selected. Copy it manually.'
+      }
+      return
+    }
+    const p = current()
+    if (name === 'offer' || name === 'answer' || name === 'finish') {
+      const result = await connection[name](dialog.querySelector('[name="signal"]').value.trim())
+      if (result) $('#code').value = result
+      else $('#direct-status').textContent = 'Connecting…'
+      return
+    }
+    if (name === 'disconnect') {
+      stopDirect()
+      return dialog.close()
+    }
+    if (name === 'download') {
+      const doc = materialize(p.log).documents[data.key]
+      const url = URL.createObjectURL(
+        new Blob([Uint8Array.from(atob(doc.data), (c) => c.charCodeAt(0))], { type: 'application/pdf' }),
+      )
+      const a = document.createElement('a')
+      a.href = url
+      a.download = doc.name
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 30000)
+      return
+    }
+    if (dirty && !dialog.open && !origin && name !== 'more') {
+      confirmAction('Discard the unsaved form changes?')
+      render()
+    }
+    if (['new', 'join', 'account', 'job', 'field', 'pair', 'invite', 'direct'].includes(name))
+      return modalAction(name, data.key, p, p && materialize(p.log))
+    if (name === 'members') return members(p)
+    if (name === 'import') {
+      const options = await readProfiles()
+      return modal(
+        'Copy an extension profile',
+        options.length
+          ? `<form class="stack" data-action="import-copy"><p>Only approved applicant fields, editable templates, jobs and documents are copied to this device. Provider credentials stay separate.</p><label>Source<select name="id">${options.map((x) => `<option value="${h(x.id)}">${h(x.label)}</option>`).join('')}</select></label>${field('Name for new copy', 'label', options[0].label, 'required maxlength="100"')}${submit('Copy profile')}</form>`
+          : '<p>No extension profiles yet.</p>',
+      )
+    }
+    if (name === 'signin') await hostPermission(data.host)
+    if (name === 'make-pair') await hostPermission(data.origin)
+    if (name === 'claim' && data.code.trim().startsWith('FJA1.'))
+      await hostPermission(readTicket(data.code.trim()).links[0].mail?.origin)
+    // Only apply fields that were actually edited, even if a peer synced mid-form.
+    if (name === 'details' || name === 'save-job') {
+      for (const input of origin.querySelectorAll('input,textarea')) {
+        if (input.name === 'id' || (name === 'save-job' && !data.id)) continue
+        if (input.value === input.defaultValue) delete data[input.name]
+      }
+    }
+    await mutate(() => run(name, data, origin))
+    if (name !== 'sync' && !name.startsWith('work-draft')) schedule()
+  } catch (e) {
+    problem(e)
+  } finally {
+    busy = false
+  }
+}
+let scheduled
+function schedule() {
+  clearTimeout(scheduled)
+  scheduled = setTimeout(background, 1100)
+}
+// Never hold the editor's write lock over an unattended network request.
+// Only commit the new cursor if the outbox has not changed in the meantime.
+// Operations have stable ids, so the next poll may safely retry after a race.
+async function background() {
+  if (
+    !telegramReady ||
+    state.auth?.locked ||
+    busy ||
+    !navigator.onLine ||
+    (!state.auth && !state.profiles.some((p) => p.links.some((l) => l.mail)))
+  )
+    return
+  try {
+    await navigator.locks.request('fja-poll-' + scope, { ifAvailable: true }, async (lease) => {
+      if (!lease) return
+      const next = await load(scope)
+      if (!next || next.auth?.locked || next.auth?.token !== state.auth?.token) return
+      const issues = await syncAll(next)
+      await lock(async () => {
+        if ((await load(scope)).revision !== next.revision) {
+          schedule()
+          return
+        }
+        const changed =
+          state.active !== next.active ||
+          state.profiles.length !== next.profiles.length ||
+          state.profiles.some((p) => {
+            const n = profileById(next, p.id)
+            return (
+              !n ||
+              p.log.length !== n.log.length ||
+              p.pending?.length !== n.pending?.length ||
+              p.role !== n.role ||
+              p.canSubmit !== n.canSubmit ||
+              p.links.length !== n.links.length
+            )
+          })
+        const reset =
+          state.auth?.token !== next.auth?.token ||
+          next.auth?.locked ||
+          state.active !== next.active ||
+          current()?.role !== profileById(next)?.role ||
+          current()?.canSubmit !== profileById(next)?.canSubmit
+        next.revision++
+        await save(scope, next)
+        issue = issues.join(' ')
+        if (changed || reset) channel.postMessage({ revision: next.revision, account: next.auth?.account.id })
+        if (reset) {
+          stopDirect()
+          dialog.close()
+          state = next
+          render()
+        } else if (!busy && !dirty && !dialog.open) {
+          state = next
+          if (changed) render()
+        } else if (changed) stale = true
+        syncStatus()
+      })
+    })
+  } catch (e) {
+    issue = e.message
+    syncStatus()
+  }
+}
+function resetView() {
+  if (!busy && !dirty && !dialog.open && stale)
+    load(scope).then((s) => {
+      state = s
+      render()
+    })
+}
+dialog.addEventListener('close', () => {
+  dialog.replaceChildren()
+  resetView()
+})
+document.addEventListener('click', (e) => {
+  const target = e.target.closest('button[data-action]')
+  if (!target) return
+  e.preventDefault()
+  action(target.dataset.action, { key: target.dataset.key })
+})
+document.addEventListener('submit', (e) => {
+  e.preventDefault()
+  action(e.target.dataset.action, Object.fromEntries(new FormData(e.target, e.submitter)), e.target)
+})
+app.addEventListener('input', () => {
+  dirty = true
+})
+app.addEventListener('change', () => {
+  dirty = true
+})
+channel.onmessage = async (e) => {
+  if (!telegramReady || !state) return
+  if (e.data.account !== state.auth?.account.id) {
+    stopDirect()
+    dialog.close()
+    state = await load(scope)
+    render()
+  } else {
+    stale = true
+    syncStatus()
+    resetView()
+  }
+}
+window.addEventListener('online', schedule)
+if (initData)
+  window.addEventListener('beforeunload', (event) => {
+    if (dirty || state?.profiles.some((p) => p.pending?.length)) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+  })
+window.addEventListener('pagehide', stopDirect)
+async function start() {
+  await lock(async () => {
+    state = await load(scope)
+    if (!state || initData) {
+      state = blank()
+      await save(scope, state)
+    }
+  })
+  render()
+  if (initData) showAccount()
+  if (!ext && !initData && 'serviceWorker' in navigator)
+    navigator.serviceWorker.register('./sw.js').catch(() => notice('Offline loading unavailable in this browser.'))
+  setInterval(background, 30000)
+  schedule()
+}
+start().catch((e) => {
+  app.textContent = 'Could not open local storage. ' + e.message
+})

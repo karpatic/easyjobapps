@@ -80,6 +80,23 @@ function copyRuntimeResources() {
     }
 }
 
+// Workspace is an unbundled extension page. Only ship its browser entry points
+// and local profile helpers, never a development server or a whole working tree.
+function copyWorkspace() {
+    const assets = [
+        'index.html', 'app.js', 'style.css', 'merge.js', 'peer.js', 'direct.js',
+        'store.js', 'extension.js', 'sync.js', 'sw.js', 'work.js',
+    ];
+    for (const file of assets) {
+        const src = path.join('workspace', file);
+        copyFileWithStructure(src, path.join(outputDir, src));
+        copyFileWithStructure(src, path.join(outputDir, "SOURCE", src));
+    }
+    for (const file of ['client/table.js', 'client/profile_storage.js', 'shared/job_transfer.js', 'miniapp/portable.js']) {
+        copyFileWithStructure(file, path.join(outputDir, file));
+    }
+}
+
 function copyCorrespondingSource() {
     const sourceOutputDir = path.join(outputDir, 'SOURCE');
 
@@ -93,6 +110,7 @@ function copyCorrespondingSource() {
     }
 
     copyFileWithStructure('./SOURCE.md', path.join(sourceOutputDir, 'README.md'));
+    copyFileWithStructure('./docs/workspace.md', path.join(sourceOutputDir, 'docs/workspace.md'));
 }
 
 // Function to process files from the manifest
@@ -148,6 +166,7 @@ function processManifest() {
         console.warn('Dist directory not found, skipping.');
     }
 
+    copyWorkspace();
     copyRuntimeResources();
     copyCorrespondingSource();
 }

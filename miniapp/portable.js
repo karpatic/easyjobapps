@@ -42,6 +42,8 @@ function text(value, max = 500000) {
   return value
 }
 
+export { text as validateTransferText }
+
 function fields(source, names) {
   const result = {}
   for (const name of names) if (Object.hasOwn(source, name)) result[name] = text(source[name])

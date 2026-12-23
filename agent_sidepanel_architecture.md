@@ -2,7 +2,7 @@
 
 This is an agent-oriented working reference for the standalone Free Job Apps Chrome extension. Current source and configuration remain authoritative when they differ from this document.
 
-## The three execution environments
+## Extension execution environments
 
 ### 1. Content scripts: page inspection and interaction
 
@@ -56,6 +56,14 @@ The panel owns:
 - compiling PDFs locally with packaged Pandoc and SwiftLaTeX WebAssembly workers
 
 `client/components/app/content_popup.js` bridges the React page and Chrome APIs. Webpack copies it into `dist/`, and generated `dist/popup.html` loads it before the deferred React bundle.
+
+### 4. Workspace tab
+
+`ProfileSwitcher` opens the packaged `workspace/index.html` through `chrome.tabs.create`. The tab runs native modules. Only the extension context can import `workspace/extension.js` dependencies via `chrome.runtime.getURL`. The adapter uses explicit local copy actions. Account or peer sync operates on the Workspace copy. The legacy side panel keeps its own profile registry, settings, credentials and folder sync.
+
+Coordinate registry changes with `withProfileRegistry` and SQL writes with `withTableLock`. Always acquire the registry lock first when both are needed. Under the SQL lock, re-read tables from IndexedDB so a stale panel cannot erase newly appended rows. Copying into Chrome appends a new profile, preserves the current selection and updates open pickers through a storage change event. Separate IndexedDB entries for PDF copies keep large binary values out of repeated SQL reads. `deleteProfileRecords` removes each profile’s attached PDF copies.
+
+The release ZIP needs the Workspace browser files and helper modules listed in `output.js`. When checking a new import, test the packaged output in a disposable extension profile with synthetic data, since a repository-root load may hide missing package files.
 
 ## Message families
 

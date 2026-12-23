@@ -8,9 +8,15 @@ Free Job Apps is a standalone Chrome extension whose production `dist/` also pow
 - `HtmlWebpackPlugin` writes `dist/index.html` with `<div id="root"></div>` and a `<script src="content_popup.js"></script>` bridge before the React bundle.
 - `CopyWebpackPlugin` copies `client/components/app/content_popup.js`, `pdf.worker.mjs`, the favicon, and the browser-local PDF runtime into `dist/`. Copyleft source archives stay out of executable `dist/pdf` and are included under packaged `SOURCE/`.
 - `npm run build` runs Webpack in production mode, then `node output.js`.
-- `output.js` assembles `output/` from `manifest.json`, raw content scripts, the raw service worker, `dist/`, icons, and top-level template assets in `rsc/`.
+- `output.js` assembles `output/` from `manifest.json`, raw content scripts, the raw service worker, the allowlisted Workspace page and modules, `dist/`, icons, and top-level template assets in `rsc/`.
 - `npm run package` builds `output/` and writes a deterministic ZIP under `packages/`.
 - In development, `npm run start` runs Webpack Dev Server on port `3011` with no backend proxy.
+
+## Optional Workspace tab
+
+Choose **Workspace** beside the profile picker in the Chrome side panel. Chrome opens `workspace/index.html` in its own extension tab. It runs the same unbundled editor as the self-hosted web client. Local profiles and existing panel features remain available without an account. Hosted sharing and peer connections require separate setup in Workspace.
+
+**Import from extension** reads only the selected applicant into a new local workspace. **Copy into extension** creates a separate profile in Chrome and leaves the current profile selected. These are independent copies. Future edits and access changes do not propagate between copies. The adapter carries contact details, bio, skills, plain template text, workspace PDFs and saved jobs. It excludes AI settings, bot credentials, active drafts, custom template code, permissions, submission receipts and change history. Review personal information in free text and documents before sharing.
 
 ## Runtime Detection
 
@@ -87,7 +93,7 @@ The service worker validates the URL against the standalone boundary, performs t
 - Local shared routes use IndexedDB through `client/table.js`.
 - AI calls require `userData.openaikey[0].text` and go to OpenAI directly.
 - PDF generation is browser-local. Pandoc expands the existing YAML/Markdown templates in one worker and SwiftLaTeX compiles the resulting LaTeX in a fresh second worker. No compiler input or output crosses the network.
-- There is no Google sign-in, account auth, JWT, billing, credit balance, Stripe checkout, server `/llm` proxy, or legacy production API path.
+- Only Workspace uses optional host accounts. The original side panel continues to operate locally. The former billing, credit balance, Stripe checkout, server `/llm` proxy and production API remain removed.
 
 ## Package Boundary
 
@@ -97,6 +103,7 @@ The distributable ZIP intentionally includes only:
 - built `dist/` assets without source maps
 - raw service worker and content scripts referenced by the manifest
 - `shared/static_resources.js`, `shared/model_choices.js` and `shared/application_fields.js`
+- unbundled `workspace/` UI files, `client/table.js`, `client/profile_storage.js`, `shared/job_transfer.js` and `miniapp/portable.js`
 - required top-level `rsc` icons/templates/images
 - a `SOURCE/` tree containing Free Job Apps source and exact corresponding-source archives for redistributed copyleft WebAssembly binaries
 

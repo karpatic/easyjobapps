@@ -12,6 +12,8 @@ import { getIndexedDbItem, removeIndexedDbItem, setIndexedDbItem } from '../tabl
 import { telegramCommand } from '../telegram_bridge.js'
 import { createProfileChatRuntime } from '../profile_chat_runtime.js'
 import {
+  PROFILES_KEY,
+  withProfileRegistry,
   createLocalProfile,
   deleteLocalProfile,
   ensureProfileState,
@@ -97,6 +99,15 @@ function ProfileSwitcher({ profiles, activeProfile, onSwitch, onCreate, onRename
           <option key={profile.id} value={profile.id}>{profile.name}</option>
         ))}
       </select>
+      {window.location.protocol === 'chrome-extension:' &&
+        <button type="button" disabled={busy} title="Open profiles, sharing and sync in a new tab"
+          onClick={() => run(async () => {
+            try {
+              await chrome.tabs.create({ url: chrome.runtime.getURL('workspace/index.html') })
+            } catch {
+              showToast('Could not open Workspace. Update the extension and try again.')
+            }
+          })}>Workspace</button>}
       <button type="button" disabled={busy} onClick={handleCreate}>New</button>
       <button type="button" disabled={busy || !activeProfile} onClick={handleRename}>Rename</button>
       <button type="button" className="remove" disabled={busy || !activeProfile} onClick={handleDelete}>Delete</button>
@@ -138,6 +149,20 @@ function App({ initialProfileState, storage }) {
   useEffect(() => {
     localStorage.setItem('tour', tour)
   }, [tour])
+
+  // A copy imported in Workspace appears here without switching the current applicant.
+  useEffect(() => {
+    const changes = globalThis.chrome?.storage?.onChanged
+    if (!changes) return
+    const refresh = (records, area) => {
+      const next = records[PROFILES_KEY]?.newValue
+      if (area === 'local' && Array.isArray(next) && next.some(p => p.id === activeProfileRef.current?.id)) {
+        setProfiles(next)
+      }
+    }
+    changes.addListener(refresh)
+    return () => changes.removeListener(refresh)
+  }, [])
 
   useEffect(() => {
     profilesRef.current = profiles
@@ -204,20 +229,20 @@ function App({ initialProfileState, storage }) {
   }
 
   const handleCreateProfile = async (name) => {
-    const workspace = await createLocalProfile(storage, name, { switchTo: true })
+    const workspace = await withProfileRegistry(() => createLocalProfile(storage, name, { switchTo: true }))
     await activateWorkspace(workspace)
     showToast('Profile created.')
   }
 
   const handleSwitchProfile = async (profileId) => {
     if (!profileId || profileId === activeProfileRef.current?.id) return
-    const workspace = await switchLocalProfile(storage, profileId)
+    const workspace = await withProfileRegistry(() => switchLocalProfile(storage, profileId))
     await activateWorkspace(workspace)
     showToast('Profile switched.')
   }
 
   const handleRenameProfile = async (profileId, name) => {
-    const workspace = await renameLocalProfile(storage, profileId, name)
+    const workspace = await withProfileRegistry(() => renameLocalProfile(storage, profileId, name))
     await activateWorkspace(workspace)
     showToast('Profile renamed.')
   }
@@ -226,7 +251,7 @@ function App({ initialProfileState, storage }) {
     if (window.location.protocol === 'chrome-extension:') {
       await telegramCommand(profileId, 'disconnect')
     }
-    const workspace = await deleteLocalProfile(storage, profileId, { deleteProfileRecords })
+    const workspace = await withProfileRegistry(() => deleteLocalProfile(storage, profileId, { deleteProfileRecords }))
     await activateWorkspace(workspace)
     showToast('Profile deleted.')
   }
@@ -406,7 +431,7 @@ function App({ initialProfileState, storage }) {
 
 (async () => {
   const storage = createStorageAdapter()
-  const profileState = await ensureProfileState(storage)
+  const profileState = await withProfileRegistry(() => ensureProfileState(storage))
   window.activeProfileId = profileState.activeProfile.id
   window.profileSession = 1
   window.userData = profileState.userData

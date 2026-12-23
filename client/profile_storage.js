@@ -170,6 +170,13 @@ function profileUserData(profile, userData = {}) {
   }
 }
 
+// Chrome storage has no compare-and-swap. Serialize whole registry changes
+// across the panel and the separate workspace tab without locking normal edits.
+export function withProfileRegistry(operation) {
+  if (globalThis.location?.protocol !== 'chrome-extension:') return operation()
+  return navigator.locks.request('freejobapps.profile-list', operation)
+}
+
 async function readProfiles(storage) {
   return normalizeProfiles(await storage.get(PROFILES_KEY))
 }

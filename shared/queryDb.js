@@ -1,19 +1,26 @@
 // Local IndexedDB-backed query adapter for the standalone extension.
 
-import { openDatabase, SQLDatabase } from "../client/table.js";
+import { openDatabase, SQLDatabase, withTableLock } from "../client/table.js";
 
 const db = new SQLDatabase();
 
-function queryDb(sql, params = []) { 
-  // console.log('~~~~~~', sql, params);
-  return db.parseQuery(sql, params);
+function queryDb(sql, params = []) {
+  return withTableLock(() => {
+    // Workspace and other panels may have appended records since the last query.
+    if (globalThis.location?.protocol === 'chrome-extension:') db.tables = {};
+    return db.parseQuery(sql, params);
+  });
 }
 
 export { queryDb };
 
 // Import against the latest tables, never a panel's cached snapshot. The company
 // and its new posting must commit together, including when storage is full.
-export async function saveImportedJob({ companyName, jobTitle, text, link }, profileId, isCurrent) {
+export function saveImportedJob(job, profileId, isCurrent) {
+  return withTableLock(() => saveJob(job, profileId, isCurrent));
+}
+
+async function saveJob({ companyName, jobTitle, text, link }, profileId, isCurrent) {
   if (!profileId || !isCurrent()) throw new Error("The active profile changed.");
   const connection = await openDatabase();
   try {

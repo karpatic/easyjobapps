@@ -32,6 +32,17 @@ function openNamedDatabase(name) {
   });
 }
 
+// Keep optional PDF copies outside the hot userinfo table and Chrome storage.
+export function workspaceDocumentsKey(profileId) {
+  return 'workspaceDocuments:' + encodeURIComponent(profileId)
+}
+
+// Whole-table SQL writes in an open panel must not erase a second tab's copy.
+export function withTableLock(operation) {
+  if (globalThis.location?.protocol !== 'chrome-extension:') return operation()
+  return navigator.locks.request('freejobapps.profile-tables', operation)
+}
+
 function openDatabase() {
   return openNamedDatabase(DATABASE_NAME);
 }
@@ -50,6 +61,7 @@ async function setItemInDatabase(databaseName, key, value) {
   const db = await openNamedDatabase(databaseName);
   return new Promise((resolve, reject) => {
     const transaction = db.transaction("store", "readwrite");
+    transaction.oncomplete = transaction.onabort = () => db.close?.();
     const store = transaction.objectStore("store");
     const request = store.put(value, key);
 
@@ -66,6 +78,7 @@ async function removeItemFromDatabase(databaseName, key) {
   const db = await openNamedDatabase(databaseName);
   return new Promise((resolve, reject) => {
     const transaction = db.transaction("store", "readwrite");
+    transaction.oncomplete = transaction.onabort = () => db.close?.();
     const store = transaction.objectStore("store");
     const request = store.delete(key);
 
@@ -86,6 +99,7 @@ async function getItemFromDatabase(databaseName, key) {
   const db = await openNamedDatabase(databaseName);
   return new Promise((resolve, reject) => {
     const transaction = db.transaction("store", "readonly");
+    transaction.oncomplete = transaction.onabort = () => db.close?.();
     const store = transaction.objectStore("store");
     const request = store.get(key);
 
@@ -406,7 +420,7 @@ class SQLDatabase {
 
   // Update Existing Record
   async update(tableName, setClause, params) {
-    const table = this.tables[tableName];
+    const table = await this.fetchTable(tableName);
     if (!table) throw new Error(`Table ${tableName} does not exist.`);
 
     const [setParts, whereClause] = setClause.split(" WHERE ");
@@ -460,7 +474,7 @@ class SQLDatabase {
   // Delete Record
   async delete(tableName, condition, params) {
     console.log("TABLE:DELETE:", { tableName, condition, params });
-    const table = this.tables[tableName];
+    const table = await this.fetchTable(tableName);
     if (!table) throw new Error(`Table ${tableName} does not exist.`);
     const initialCount = table.records.length;
     let filterThese = this.applyCondition(table, condition, params);

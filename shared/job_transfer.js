@@ -15,7 +15,7 @@ function field(value, limit, multiline = false) {
   return value.trim()
 }
 
-function jobLink(value) {
+export function jobLink(value) {
   const link = field(value, 8192)
   try {
     const url = new URL(link)

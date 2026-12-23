@@ -4,6 +4,12 @@ A Chrome side panel for loading job descriptions, drafting résumés and cover l
 
 **On LinkedIn, Apply can submit a real application after a 20-second delay, even when Continuous Mode is off.** Try Manually Load with a sample job first. Review everything the AI writes and verify attachments yourself.
 
+## Workspace
+
+Choose **Workspace** beside the extension's profile picker. Create local profiles, invite a manager or viewer on your own host, or pair devices directly. An optional encrypted mailbox lets two people exchange edits at different times. [Read the setup, privacy and offline guide](docs/workspace.md) before sharing a real profile.
+
+Workspace sync is opt-in. The existing side panel uses independent copies. Its profile data and API keys are never uploaded by opening Workspace.
+
 ## Install the preview
 
 1. Download the extension ZIP from the preview on the [`easyjobapps` releases page](https://github.com/karpatic/easyjobapps/releases). The automatic source downloads require a build.

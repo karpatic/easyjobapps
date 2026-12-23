@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 
 const read = (file) => readFileSync(file, 'utf8')
@@ -35,11 +35,18 @@ test('development reload port is project-local and consistent', () => {
   }
 })
 
-test('packaged output omits the development WebSocket reload loop', () => {
+test('packaged output includes only Workspace assets and omits the development WebSocket reload loop', () => {
   const output = spawnSync(process.execPath, ['output.js'], {
     encoding: 'utf8',
   })
   assert.equal(output.status, 0, output.stderr || output.stdout)
+
+  const assets = ['app.js', 'direct.js', 'extension.js', 'index.html', 'merge.js', 'peer.js',
+    'store.js', 'style.css', 'sw.js', 'sync.js', 'work.js']
+  assert.deepEqual(readdirSync('output/workspace').sort(), assets)
+  for (const file of ['client/table.js', 'client/profile_storage.js', 'shared/job_transfer.js', 'miniapp/portable.js']) {
+    assert.equal(read('output/' + file), read(file))
+  }
 
   const sourceWorker = read('client/components/service-worker.js')
   const outputWorker = read('output/client/components/service-worker.js')

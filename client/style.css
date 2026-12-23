@@ -756,15 +756,45 @@ body[data-chrome-extension="true"] #topnav {
 	flex-wrap: wrap;
 }
 
-body[data-chrome-extension="true"] .profileSwitcher {
-	justify-content: flex-start;
+body[data-chrome-extension="true"] #resumetool .profileSwitcher {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) repeat(4, max-content);
+	box-sizing: border-box;
 	padding: 4px 8px 8px;
 	width: 100%;
 }
 
-body[data-chrome-extension="true"] .profileSwitcher select {
-	flex: 1 1 130px;
+body[data-chrome-extension="true"] #resumetool .profileSwitcher select {
+	min-width: 0;
 	max-width: none;
+}
+
+body[data-chrome-extension="true"] #resumetool .profileSwitcher button {
+	margin: 0;
+	border: 1px solid #b9c9cf;
+	border-radius: 5px;
+	background: white;
+	color: #204453;
+	cursor: pointer;
+}
+
+body[data-chrome-extension="true"] #resumetool .profileSwitcher button:hover {
+	background: #eff6f8;
+}
+
+body[data-chrome-extension="true"] #resumetool .profileSwitcher button.remove {
+	color: #a32b2b;
+}
+
+@media (max-width: 359px) {
+	body[data-chrome-extension="true"] #resumetool .profileSwitcher {
+		grid-template-columns: repeat(4, auto);
+		justify-content: stretch;
+	}
+
+	body[data-chrome-extension="true"] #resumetool .profileSwitcher select {
+		grid-column: 1 / -1;
+	}
 }
 
 body[data-chrome-extension="true"] #popover-welcome {
