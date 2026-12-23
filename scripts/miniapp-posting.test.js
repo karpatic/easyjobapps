@@ -80,11 +80,16 @@ const ready = { phase: 'ready', run: 'mock-run', revision: 0, image: 'iVBORw0KGg
 const review = { ...ready, phase: 'review', revision: 1 }
 
 async function service(t, state, ...responses) {
+  return signedIn(t, { state }, ...responses)
+}
+
+async function signedIn(t, session, ...responses) {
   const calls = []
   const client = createPractice()
+  assert.deepEqual(client.profiles(), [])
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     const body = JSON.parse(options.body)
-    if (url === '/bridge/session') return { ok: true, json: () => ({ token: 'mock', state }) }
+    if (url === '/bridge/session') return { ok: true, json: () => ({ token: 'mock', ...session }) }
     assert.equal(options.headers.Authorization, 'Bearer mock')
     assert.equal(options.method, 'POST')
     assert.equal(url, body.op ? '/bridge/run' : '/bridge/posting')
@@ -154,4 +159,77 @@ test('reopening a draft restores the review and rejects a switch to a regular re
   await assert.rejects(client.run('action', 'finish'))
   await assert.rejects(client.run('action', 'form'), /Invalid practice view/)
   assert.deepEqual(calls, [{ op: 'action', action: 'form', run: ready.run, revision: 1 }])
+})
+
+const first = { id: 'a'.repeat(22), label: 'Fixture one', pages: 1 }
+const second = { id: 'b'.repeat(22), label: 'Fixture two', pages: 2 }
+const profiles = [first, second]
+const privateReady = { ...ready, draft: { ...job, profile: second }, pdfPage: 0, pdfPages: 2 }
+const filled = { ...privateReady, phase: 'review', revision: 1 }
+const pdf = { ...filled, view: 'resume', revision: 2, pdfPage: 1 }
+
+test('authorized profiles only send the chosen ID for a draft and allow bounded PDF paging', async t => {
+  const { client, calls } = await signedIn(t, { state: idle, profiles }, { job, draftId }, privateReady, filled,
+    pdf, { ...pdf, revision: 3, pdfPage: 2 }, { ...pdf, revision: 4 }, { ...filled, revision: 5 }, idle)
+  assert.deepEqual(client.profiles(), profiles)
+  await client.readPosting(link)
+  await assert.rejects(client.run('draft', 'unknown'))
+  await assert.rejects(client.run('draft', second))
+  const started = await client.run('draft', second.id)
+  assert.deepEqual(started.draft.profile, second)
+  await client.run('action', 'fill')
+  for (const action of ['next', 'prev', 'finish', 'agree', 'July']) await assert.rejects(client.run('action', action))
+  assert.equal((await client.run('action', 'resume')).pdfPage, 1)
+  await assert.rejects(client.run('action', 'prev'))
+  assert.equal((await client.run('action', 'next')).pdfPage, 2)
+  await assert.rejects(client.run('action', 'next'))
+  assert.equal((await client.run('action', 'prev')).pdfPage, 1)
+  assert.equal((await client.run('action', 'form')).pdfPage, 0)
+  await client.run('stop')
+  assert.deepEqual(calls, [ref, { op: 'draft', draftId, profileId: second.id },
+    ...['fill', 'resume', 'next', 'prev', 'form'].map((action, revision) =>
+      ({ op: 'action', action, run: ready.run, revision })),
+    { op: 'stop', run: ready.run, revision: 5 }])
+})
+
+test('a sample selection stays anonymous even when named profiles are available', async t => {
+  const { client, calls } = await signedIn(t, { state: idle, profiles }, { job, draftId }, ready)
+  await client.readPosting(link)
+  const started = await client.run('draft')
+  assert.equal(started.draft.profile, undefined)
+  assert.deepEqual(calls, [ref, { op: 'draft', draftId }])
+})
+
+test('private drafts refuse images for a different applicant or run, including after a conflict', async t => {
+  for (const unexpected of [ready, { ...privateReady, run: 'other' },
+    { ...privateReady, draft: { ...job, profile: first }, pdfPages: 1 }]) {
+    const { client, view } = await signedIn(t, { state: pdf, profiles }, 409, unexpected)
+    assert.equal(view.pdfPage, 1)
+    await assert.rejects(client.run('action', 'next'), { status: 409 })
+    await assert.rejects(client.run('state'), { status: 403 })
+    assert.deepEqual(client.profiles(), [])
+    await assert.rejects(client.run('state'))
+    t.mock.restoreAll()
+  }
+})
+
+test('a private draft must match the chosen profile even after the first request is lost', async t => {
+  const { client } = await signedIn(t, { state: idle, profiles }, { job, draftId }, 503, privateReady)
+  await client.readPosting(link)
+  await assert.rejects(client.run('draft', first.id), { status: 503 })
+  await assert.rejects(client.run('state'), { status: 403 })
+  assert.deepEqual(client.profiles(), [])
+})
+
+test('unauthorized, inconsistent and out-of-range data never opens the private viewer', async t => {
+  for (const invalid of [
+    { state: pdf }, { state: pdf, profiles: [first] }, { state: idle, profiles: [first, first] },
+    { state: idle, profiles: [{ ...second, id: 'bad' }] }, { state: idle, profiles: [{ ...second, pages: 7 }] },
+    { state: idle, profiles: [{ ...second, label: 'Sample applicant' }] },
+    { state: { ...privateReady, pdfPage: 1 }, profiles }, { state: { ...pdf, pdfPages: 3 }, profiles },
+    { state: { ...pdf, pdfPage: 0 }, profiles }, { state: { ...pdf, pdfPage: 3 }, profiles },
+  ]) {
+    await assert.rejects(signedIn(t, invalid))
+    t.mock.restoreAll()
+  }
 })

@@ -41,6 +41,7 @@ main.frame>.practice-launch { margin-bottom:18px }
 .practice-progress { color:var(--brand); font-size:14px; font-weight:600 }
 .practice-progress i { width:16px; height:16px; border:2px solid var(--line); border-top-color:currentColor; border-radius:50%; flex:none }
 .posting-reader { padding:20px }
+.posting-reader+.practice-launch { margin-top:18px }
 .posting-reader .eyebrow { color:var(--brand); margin-bottom:12px }
 .posting-reader p,.posting-preview .note p { margin-top:6px }
 .posting-reader form,.posting-reader button,.posting-preview>.wide { margin-top:14px }
@@ -56,6 +57,20 @@ main.frame>.practice-launch { margin-bottom:18px }
 .posting-preview details p { white-space:pre-wrap; color:var(--ink) }
 .posting-draft { display:grid; gap:12px; padding:17px; margin-bottom:16px }
 .posting-draft h2 { color:var(--brand) }
+.posting-reader .applicant-picker { margin-top:14px }
+.applicant-picker legend { font-weight:650; font-size:15px; padding:0 0 7px }
+.applicant-picker>div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr)); gap:7px }
+.applicant-picker label { display:flex; gap:8px; align-items:center; min-width:0; padding:10px; border-radius:13px;
+  border:1px solid var(--line); overflow-wrap:anywhere; cursor:pointer }
+.applicant-picker label.selected { color:var(--brand); border-color:var(--brand); background:var(--soft) }
+.applicant-picker label input[type=radio] { margin:0; height:18px; width:18px; flex:none; accent-color:var(--brand) }
+.applicant-picker small { display:block; margin-top:3px; font-size:12px }
+@media (max-width:560px) {
+  .applicant-picker label:first-child:nth-last-child(odd) { grid-column:1/-1 }
+}
+.pdf-pages { display:flex; justify-content:space-between; align-items:center; gap:5px; font-size:14px }
+.pdf-pages button { padding:10px; font-size:14px; min-width:68px }
+.pdf-pages span { text-align:center; font-variant-numeric:tabular-nums }
 .draft-questions { margin-top:16px }
 [data-draft] .practice-title p { margin-top:4px }
 @media (prefers-reduced-motion:no-preference) {

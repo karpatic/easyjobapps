@@ -44,7 +44,7 @@ node scripts/build-miniapp.js --practice
 node --test scripts/miniapp-practice.test.js scripts/miniapp-posting.test.js
 ```
 
-Both pages in `packages/practice/` need a separately managed, same-origin practice service. Keep them off the public static site. Use only sample applicant data.
+Both pages in `packages/practice/` need a separately managed, same-origin practice service. Keep them off the public static site. Use only sample applicant data in tests.
 
 - `practice-telegram.html` uses the Telegram SDK. Opening the Mini App sends the raw Telegram launch data for validation. The service must verify the signature, age and allowed user before returning a session.
 - `practice.html` is for isolated browser tests without the SDK. The service supplies a one-use link ending in `#practice=<ticket>`. The page removes this fragment and exchanges the ticket once. Keep these links private.
@@ -56,6 +56,8 @@ The practice client posts only launch information to `/bridge/session` and keeps
 To read a real posting, paste a public Greenhouse or Storyblok job link on the start screen and choose **Review posting**. This makes a separate authorized request to `/bridge/posting` with only the board code and job number extracted from the link. The text view shows the description, questions, required fields and available disclosures. Reading a posting never starts Chrome. **Close posting** or Telegram’s Back button discards the preview.
 
 When the service provides a draft ID, choose **Prepare sample draft** to open a separate practice copy from that ID. Chrome uses only the local copy and a fictional applicant. **Fill sample draft** fills it and attaches a sample resume. Review the questions and disclosures on the phone, use **Review attached PDF** to inspect the attachment and choose **End draft** to discard the copy. This flow has no submit step or employer connection. If the preview expires, paste the link again to retrieve a fresh copy.
+
+For accounts that have authorized profiles on the service, **Applicant** appears on the start screen and again on the posting. **Sample applicant** is the default. Selecting a person and choosing **Prepare private draft** sends their profile ID with the draft ID. **Fill private draft** puts their contact information and saved PDF in the private browser for review on this device. **Review attached PDF** shows one page at a time. The employer receives nothing. Choose **End draft** before switching people. The hosted client keeps profiles and images in memory only and rejects a different profile or browser run during review. The service must independently enforce these access controls.
 
 ## Before accepting real payments
 

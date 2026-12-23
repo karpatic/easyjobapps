@@ -12,24 +12,32 @@ const labels = {
   resume: 'Opening the attached PDF…', form: 'Returning to the application…',
   action: 'Updating the form…', finish: 'Checking the practice receipt…',
 }
+const privateLabels = {
+  draft: 'Preparing the private draft…', fill: 'Filling contact details and attaching the saved PDF…',
+  stop: 'Closing the private draft…', form: 'Returning to the draft…',
+  next: 'Loading the next page…', prev: 'Loading the previous page…',
+}
 
 function FormImage({ state }) {
   const dialog = useRef()
   const pdf = state.view === 'resume'
   const name = pdf ? 'PDF' : 'form'
   const company = state.draft?.companyName || 'Cedar Studio'
+  const person = state.draft?.profile
+  const page = 'page ' + state.pdfPage + ' of ' + state.pdfPages
   const image = <img data-practice="image" src={state.image}
-    alt={pdf ? 'Attached sample resume PDF, page 1 of 1' : company + ' sample form in the private browser' +
+    alt={person ? (pdf ? 'Saved resume PDF, ' + page : 'Private draft for ' + person.label)
+      : pdf ? 'Attached sample resume PDF, page 1 of 1' : company + ' sample form in the private browser' +
       (state.phase === 'ready' ? ', ready to fill' : ', filled with fictional details and a sample resume')}/>
   return <div className="practice-preview" data-view={state.view}>
     <button data-practice="zoom" aria-label={'Enlarge ' + name} onClick={() => dialog.current.showModal()}>
       {image}<span><Icon name="scan" size={16}/>Enlarge</span>
     </button>
     <dialog aria-label={'Full size ' + name} ref={dialog}>
-      <div><strong>{pdf ? 'Sample resume · PDF' : company}</strong>
+      <div><strong>{pdf ? (person ? 'Resume · ' + state.pdfPage + ' / ' + state.pdfPages : 'Sample resume · PDF') : company}</strong>
         <button className="circle" aria-label={'Close full size ' + name}
         onClick={() => dialog.current.close()}><Icon name="x"/></button></div>
-      <div className="practice-pan"><img src={state.image} alt={pdf ? 'Full size resume PDF' : 'Full size sample application'}/></div>
+      <div className="practice-pan"><img src={state.image} alt={pdf ? 'Full size resume PDF' : 'Full size draft'}/></div>
     </dialog>
   </div>
 }
@@ -45,12 +53,30 @@ function Progress({ phase }) {
   </ol>
 }
 
-function PostingReader({ disabled, read, error, reading }) {
+function ApplicantPicker({ profiles, person, choose, disabled }) {
+  if (!profiles.length) return null
+  return <fieldset data-profiles="" className="applicant-picker" disabled={disabled}>
+    <legend>Applicant</legend>
+    <div>{[undefined, ...profiles].map(p => {
+      const selected = person === p
+      const name = p?.label || 'Sample applicant'
+      return <label key={p?.id || 'sample'} className={selected ? 'selected' : ''}>
+        <input type="radio" name="applicant" aria-label={name} autoComplete="off" checked={selected}
+          onChange={() => choose(p)}/>
+        <span>{name}<small>{p ? p.pages + (p.pages === 1 ? ' page' : ' pages') + ' · PDF' : 'Fictional details'}</small></span>
+      </label>
+    })}</div>
+  </fieldset>
+}
+
+function PostingReader({ disabled, read, error, reading, picker, person }) {
   const input = useRef()
   return <section className="posting-reader card">
     <span className="eyebrow"><Icon name="jobs" size={14}/> Public job · Read only</span>
     <h2>Review a real posting</h2>
     <p>See the job description and application questions. This won’t start Chrome or apply for the job.</p>
+    {picker}
+    {person && <p className="hint">Only a private draft will use this applicant’s contact details and saved PDF.</p>}
     <form autoComplete="off" onSubmit={event => {
       event.preventDefault()
       if (!disabled) read(input.current.value)
@@ -86,7 +112,7 @@ function Questions({ job }) {
   </>
 }
 
-function Posting({ job, close, prepare, busy, notice }) {
+function Posting({ job, close, prepare, busy, notice, picker, person }) {
   return <section className="posting-preview" data-posting="preview">
     <div className="practice-title">
       <span className="eyebrow">Public job · Read only</span>
@@ -95,11 +121,14 @@ function Posting({ job, close, prepare, busy, notice }) {
     <h1>{job.jobTitle}</h1>
     <p>{job.companyName}{job.location && ' · ' + job.location}</p>
     {job.canDraft && <article className="card posting-draft">
-      <h2>Try a private practice copy</h2>
-      <p>Chrome can fill a local copy with a fictional applicant’s details and resume. It won’t connect to the employer or submit anything.</p>
+      <h2>{person ? 'Prepare a private copy' : 'Try a private practice copy'}</h2>
+      {picker}
+      <p>{person
+        ? <>You’ll see <b>{person.label}</b>’s contact details and saved resume PDF on this device. Chrome fills a private copy without contacting the employer or submitting anything.</>
+        : 'Chrome can fill a local copy with a fictional applicant’s details and resume. It won’t connect to the employer or submit anything.'}</p>
       {notice}
       <button className="primary wide" data-posting="draft" disabled={busy}
-        onClick={prepare}>Prepare sample draft<Icon name="next" size={17}/></button>
+        onClick={prepare}>{person ? 'Prepare private draft' : 'Prepare sample draft'}<Icon name="next" size={17}/></button>
     </article>}
     <Questions job={job}/>
     <details className="card" open>
@@ -132,11 +161,13 @@ export default function Practice({ useTelegram }) {
   const [uncertain, setUncertain] = useState(false)
   const [pending, setPending] = useState('')
   const [job, setJob] = useState(null)
+  const [selection, choose] = useState()
   const [lookupError, setLookupError] = useState('')
   const working = useRef(false)
   function closePosting() {
     if (working.current || uncertain) return
     client.discardPosting()
+    choose(undefined)
     setJob(null)
     setError('')
   }
@@ -165,6 +196,7 @@ export default function Practice({ useTelegram }) {
 
   function requireSignIn() {
     client.discardPosting()
+    choose(undefined)
     setJob(null)
     setState(idle)
     setLocked(true)
@@ -192,12 +224,13 @@ export default function Practice({ useTelegram }) {
     if (busy || locked || working.current || (uncertain && op !== 'state')) return
     working.current = true
     setLookupError('')
-    setBusy(labels[action] ? action : op)
+    if (op === 'start') choose(undefined)
+    setBusy(labels[action] || privateLabels[action] ? action : op)
     setPending(action)
     setError('')
     try {
       let full = false
-      const view = await client.run(op, action).catch(err => {
+      const view = await client.run(op, op === 'draft' ? selection?.id : action).catch(err => {
         full = (op === 'start' || op === 'draft') && err.status === 429
         if (op === 'state' || (!full && err.status !== 409)) throw err
         setBusy('state')
@@ -206,24 +239,27 @@ export default function Practice({ useTelegram }) {
       })
       setState(view)
       setUncertain(false)
+      if (view.phase !== 'idle' || op === 'stop' || !job) choose(undefined)
       if (view.phase !== 'idle') setJob(null)
       if (op === 'draft' && view.phase === 'idle' && !full) {
         setJob(null)
-        setLookupError('Paste the job link again to prepare a fresh sample draft.')
+        choose(undefined)
+        setLookupError('Paste the job link again to prepare a fresh draft.')
         setError('')
       } else if (view.phase === 'idle' && op !== 'stop') setError(full
-        ? 'All practice browsers are busy. Try starting again in a minute.'
-        : 'Practice has ended. Start a new session when you’re ready.')
+        ? 'All ' + (selection ? 'private' : 'practice') + ' browsers are busy. Try starting again in a minute.'
+        : 'This session has ended. Start a new session when you’re ready.')
     } catch (err) {
       if (err.expiredDraft) {
         setJob(null)
-        setLookupError('This preview expired. Paste the job link again to prepare a fresh sample draft.')
+        choose(undefined)
+        setLookupError('This preview expired. Paste the job link again to prepare a fresh draft.')
       } else if (err.status === 401 || err.status === 403) {
         requireSignIn()
       } else {
         setUncertain(true)
         setError(err.status === 409 ? 'The session changed. Check its current state before continuing.'
-          : err.status === 429 ? 'Practice is busy. Wait a moment, then check your session.'
+          : err.status === 429 ? 'The browser is busy. Wait a moment, then check your session.'
           : err.status === 503 ? 'The private browser is unavailable. Try checking again in a moment.'
           : 'Connection interrupted. Check the session to see what happened.')
       }
@@ -235,16 +271,24 @@ export default function Practice({ useTelegram }) {
   }
 
   const { phase, month, agreed, draft } = state
+  const person = draft?.profile
+  const profiles = client.profiles()
+  const disabled = !!busy || uncertain
+  const picker = <ApplicantPicker profiles={profiles} person={selection} choose={choose} disabled={disabled}/>
+  const message = ((person || selection) && privateLabels[busy]) || labels[busy]
   const chosenMonth = pending === 'no-month' ? '' : months.includes(pending) ? pending : month
   const checked = pending === 'agree' || (pending !== 'clear' && agreed)
   const notice = <>
-    <div role="status">{labels[busy] && <div className="practice-progress"><i/>{labels[busy]}</div>}</div>
+    <div role="status">{message && <div className="practice-progress"><i/>{message}</div>}</div>
     {error && <p className="alert" role="alert">{error}</p>}
     {uncertain && <button className="secondary wide" disabled={!!busy} onClick={() => send('state')}>Check session</button>}
   </>
   if (job) return <Frame><Posting job={job} close={closePosting} prepare={() => send('draft')}
-    busy={!!busy || uncertain} notice={notice}/></Frame>
+    busy={disabled} notice={notice} picker={picker} person={selection}/></Frame>
+  const reader = !locked && <PostingReader disabled={disabled} read={read} error={lookupError}
+    reading={busy === 'posting'} picker={picker} person={selection}/>
   if (phase === 'idle') return <Frame>
+    {profiles.length > 0 && reader}
     <section className="practice-launch card">
       <div className="practice-landscape"><Hills/>
         <span className="eyebrow"><Icon name="lock" size={14}/> Private browser · Practice</span>
@@ -258,39 +302,46 @@ export default function Practice({ useTelegram }) {
           onClick={() => send('start')}>Start practice<Icon name="next" size={17}/></button>}
       </div>
     </section>
-    {!locked && <PostingReader disabled={!!busy || uncertain} read={read}
-      error={lookupError} reading={busy === 'posting'}/>}
+    {!profiles.length && reader}
   </Frame>
 
-  return <Frame><section className="practice-room" data-draft={draft ? 'sample' : undefined}>
+  return <Frame><section className="practice-room" data-draft={person ? 'private' : draft ? 'sample' : undefined}>
     <div className="practice-title"><span>
-      <span className="eyebrow">{draft ? 'Private sample draft' : 'Cedar Studio · Practice'}</span>
+      <span className="eyebrow">{person ? 'Private draft' : draft ? 'Private sample draft' : 'Cedar Studio · Practice'}</span>
       <h1>{draft ? draft.jobTitle : 'Product Designer'}</h1>
       {draft && <p>{draft.companyName}{draft.location && ' · ' + draft.location}</p>}
     </span>
       <button className="link" data-practice="stop" disabled={!!busy || uncertain} onClick={() => send('stop')}>
         {draft ? 'End draft' : phase === 'done' ? 'Close' : 'End practice'}</button>
     </div>
-    {draft ? <p className="note">Chrome uses a local practice copy and a fictional applicant. It won’t contact the employer or submit anything.</p>
+    {person ? <p className="note"><b>{person.label}</b> · Private copy with contact details and saved resume PDF. Nothing is sent to the employer.</p>
+      : draft ? <p className="note">Chrome uses a local practice copy and a fictional applicant. It won’t contact the employer or submit anything.</p>
       : <Progress phase={phase}/>}
     <div className="practice-body">
-      <FormImage state={state}/>
+      {person && (uncertain || busy === 'stop') ? null : <FormImage key={state.run + '-' + state.revision} state={state}/>}
       <div className="practice-controls card">
         {phase === 'ready' && <>
           <h2>Ready to fill</h2>
-          <p>{draft ? 'Fill the practice copy, then review the sample resume and the employer’s questions.'
+          <p>{person ? 'Fill the private copy, then review the contact details, resume and questions.'
+            : draft ? 'Fill the practice copy, then review the sample resume and the employer’s questions.'
             : 'Chrome will fill the sample details and attach a resume. You’ll choose a start month and confirm the details.'}</p>
           <button className="primary wide" data-practice="fill" disabled={!!busy || uncertain}
-            onClick={() => send('action', 'fill')}>{draft ? 'Fill sample draft' : 'Fill sample application'}</button>
+            onClick={() => send('action', 'fill')}>{person ? 'Fill private draft' : draft ? 'Fill sample draft' : 'Fill sample application'}</button>
         </>}
         {state.view === 'resume' && <>
           <h2>Attached resume</h2>
-          <p>Sample PDF · 1 page. Tap the image to read it at full size.</p>
+          {person ? <div className="pdf-pages">
+            <button className="secondary" data-practice="prev" aria-label="Previous page"
+              disabled={disabled || state.pdfPage <= 1} onClick={() => send('action', 'prev')}>Previous</button>
+            <span role="status">Page {state.pdfPage} of {state.pdfPages}</span>
+            <button className="secondary" data-practice="next" aria-label="Next page"
+              disabled={disabled || state.pdfPage >= state.pdfPages} onClick={() => send('action', 'next')}>Next</button>
+          </div> : <p>Sample PDF · 1 page. Tap the image to read it at full size.</p>}
           <button className="primary wide" data-practice="form" disabled={!!busy || uncertain}
             onClick={() => send('action', 'form')}>{draft ? 'Back to draft' : 'Back to application'}</button>
         </>}
         {phase === 'review' && state.view === 'form' && <>
-          <h2>{draft ? 'Review the sample draft' : 'Review the application'}</h2>
+          <h2>{person ? 'Review the private draft' : draft ? 'Review the sample draft' : 'Review the application'}</h2>
           <fieldset disabled={!!busy || uncertain}>
             <button className="secondary wide" data-practice="resume"
               onClick={() => send('action', 'resume')}><Icon name="docs" size={17}/> Review attached PDF</button>
