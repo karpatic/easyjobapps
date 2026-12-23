@@ -10,10 +10,11 @@ main.frame>.practice-launch { margin-bottom:18px }
 .practice-intro,.practice-controls,.practice-controls [data-practice=receipt] { padding:17px 19px; display:grid; gap:13px }
 .practice-controls [data-practice=receipt] { padding:0 }
 .practice-controls [data-practice=receipt] h2 { color:var(--brand) }
-.practice-launch [role=status]:empty,.practice-controls [role=status]:empty { display:none }
-.practice-launch .alert,.practice-controls .alert { margin:0 }
+.practice-launch [role=status]:empty,.practice-controls [role=status]:empty,.posting-draft [role=status]:empty { display:none }
+.practice-launch .alert,.practice-controls .alert,.posting-draft .alert { margin:0 }
 .practice-title,.practice-steps,.practice-steps li,.practice-progress,.practice-consent { display:flex; align-items:center; gap:9px }
 .practice-title { justify-content:space-between }
+.practice-title>span,.practice-preview dialog strong { overflow-wrap:anywhere; min-width:0 }
 .practice-title h1 { font-size:23px }
 .practice-title .eyebrow { margin:0 0 3px; color:var(--muted) }
 .practice-title .link { min-height:42px; flex:none }
@@ -53,6 +54,10 @@ main.frame>.practice-launch { margin-bottom:18px }
 .posting-preview li { margin-top:12px }
 .posting-preview small { display:block; margin-top:3px }
 .posting-preview details p { white-space:pre-wrap; color:var(--ink) }
+.posting-draft { display:grid; gap:12px; padding:17px; margin-bottom:16px }
+.posting-draft h2 { color:var(--brand) }
+.draft-questions { margin-top:16px }
+[data-draft] .practice-title p { margin-top:4px }
 @media (prefers-reduced-motion:no-preference) {
   .practice-progress i { animation:practice-wait .9s linear infinite }
   @keyframes practice-wait { to { transform:rotate(1turn) } }

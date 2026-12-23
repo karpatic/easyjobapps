@@ -53,7 +53,9 @@ Opening either page checks for an existing session. **Start practice** opens the
 
 The practice client posts only launch information to `/bridge/session` and keeps the returned token in memory. It sends authorized commands to `/bridge/run` and displays the returned PNG after each step. Changes include the active run and revision. The service must enforce ownership and the allowed actions. The client never sends saved jobs, profile data or documents from the separate preview tools. If a response is lost, **Check session** reads the latest state without repeating the change. After access expires, reopen through Telegram or request a new test link.
 
-To read a real posting, paste a public Greenhouse or Storyblok job link on the start screen and choose **Review posting**. This makes a separate authorized request to `/bridge/posting` with only the board code and job number extracted from the link. The text view shows the description, questions, required fields and available disclosures. It has no application controls and never opens a Chrome session. **Close posting** or Telegram’s Back button discards the preview.
+To read a real posting, paste a public Greenhouse or Storyblok job link on the start screen and choose **Review posting**. This makes a separate authorized request to `/bridge/posting` with only the board code and job number extracted from the link. The text view shows the description, questions, required fields and available disclosures. Reading a posting never starts Chrome. **Close posting** or Telegram’s Back button discards the preview.
+
+When the service provides a draft ID, choose **Prepare sample draft** to open a separate practice copy from that ID. Chrome uses only the local copy and a fictional applicant. **Fill sample draft** fills it and attaches a sample resume. Review the questions and disclosures on the phone, use **Review attached PDF** to inspect the attachment and choose **End draft** to discard the copy. This flow has no submit step or employer connection. If the preview expires, paste the link again to retrieve a fresh copy.
 
 ## Before accepting real payments
 

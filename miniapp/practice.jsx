@@ -6,6 +6,7 @@ const idle = { phase: 'idle' }
 const reopen = 'Open this Mini App again in Telegram or get a new practice link.'
 const labels = {
   connect: 'Checking access…', start: 'Opening your private browser…',
+  draft: 'Opening a private practice copy in Chrome…',
   state: 'Checking your session…', stop: 'Closing practice…',
   fill: 'Filling the form and attaching a sample PDF…',
   resume: 'Opening the attached PDF…', form: 'Returning to the application…',
@@ -16,15 +17,16 @@ function FormImage({ state }) {
   const dialog = useRef()
   const pdf = state.view === 'resume'
   const name = pdf ? 'PDF' : 'form'
+  const company = state.draft?.companyName || 'Cedar Studio'
   const image = <img data-practice="image" src={state.image}
-    alt={pdf ? 'Attached sample resume PDF, page 1 of 1' : 'Cedar Studio sample form in the private browser' +
+    alt={pdf ? 'Attached sample resume PDF, page 1 of 1' : company + ' sample form in the private browser' +
       (state.phase === 'ready' ? ', ready to fill' : ', filled with fictional details and a sample resume')}/>
   return <div className="practice-preview" data-view={state.view}>
     <button data-practice="zoom" aria-label={'Enlarge ' + name} onClick={() => dialog.current.showModal()}>
       {image}<span><Icon name="scan" size={16}/>Enlarge</span>
     </button>
     <dialog aria-label={'Full size ' + name} ref={dialog}>
-      <div><strong>{pdf ? 'Sample resume · PDF' : 'Cedar Studio'}</strong>
+      <div><strong>{pdf ? 'Sample resume · PDF' : company}</strong>
         <button className="circle" aria-label={'Close full size ' + name}
         onClick={() => dialog.current.close()}><Icon name="x"/></button></div>
       <div className="practice-pan"><img src={state.image} alt={pdf ? 'Full size resume PDF' : 'Full size sample application'}/></div>
@@ -65,15 +67,9 @@ function PostingReader({ disabled, read, error, reading }) {
   </section>
 }
 
-function Posting({ job, close }) {
+function Questions({ job }) {
   const required = job.questions.filter(q => q.required).length
-  return <section className="posting-preview" data-posting="preview">
-    <div className="practice-title">
-      <span className="eyebrow">Public job · Read only</span>
-      <button className="link" onClick={close} data-posting="close">Close posting<Icon name="x" size={16}/></button>
-    </div>
-    <h1>{job.jobTitle}</h1>
-    <p>{job.companyName}{job.location && ' · ' + job.location}</p>
+  return <>
     {job.disclosures.length > 0 && <article className="note">
       <h2>Disclosures</h2>
       {job.disclosures.map((text, i) => <p key={i}>{text}</p>)}
@@ -87,11 +83,30 @@ function Posting({ job, close }) {
         </li>)}
       </ol> : <p>No questions were listed for this job.</p>}
     </details>
+  </>
+}
+
+function Posting({ job, close, prepare, busy, notice }) {
+  return <section className="posting-preview" data-posting="preview">
+    <div className="practice-title">
+      <span className="eyebrow">Public job · Read only</span>
+      <button className="link" disabled={busy} onClick={close} data-posting="close">Close posting<Icon name="x" size={16}/></button>
+    </div>
+    <h1>{job.jobTitle}</h1>
+    <p>{job.companyName}{job.location && ' · ' + job.location}</p>
+    {job.canDraft && <article className="card posting-draft">
+      <h2>Try a private practice copy</h2>
+      <p>Chrome can fill a local copy with a fictional applicant’s details and resume. It won’t connect to the employer or submit anything.</p>
+      {notice}
+      <button className="primary wide" data-posting="draft" disabled={busy}
+        onClick={prepare}>Prepare sample draft<Icon name="next" size={17}/></button>
+    </article>}
+    <Questions job={job}/>
     <details className="card" open>
       <summary>Job description</summary>
       <p>{job.text}</p>
     </details>
-    <button className="secondary wide" onClick={close}>Back to start</button>
+    <button className="secondary wide" disabled={busy} onClick={close}>Back to start</button>
   </section>
 }
 
@@ -119,8 +134,13 @@ export default function Practice({ useTelegram }) {
   const [job, setJob] = useState(null)
   const [lookupError, setLookupError] = useState('')
   const working = useRef(false)
-  const closePosting = () => setJob(null)
-  useTelegram(job ? closePosting : null)
+  function closePosting() {
+    if (working.current || uncertain) return
+    client.discardPosting()
+    setJob(null)
+    setError('')
+  }
+  useTelegram(job && !busy && !uncertain ? closePosting : null)
   useEffect(() => { window.scrollTo(0, 0) }, [job, state.phase, state.view])
   useEffect(() => {
     let disposed = false
@@ -144,6 +164,8 @@ export default function Practice({ useTelegram }) {
   }, [client])
 
   function requireSignIn() {
+    client.discardPosting()
+    setJob(null)
     setState(idle)
     setLocked(true)
     setError(reopen)
@@ -176,7 +198,7 @@ export default function Practice({ useTelegram }) {
     try {
       let full = false
       const view = await client.run(op, action).catch(err => {
-        full = op === 'start' && err.status === 429
+        full = (op === 'start' || op === 'draft') && err.status === 429
         if (op === 'state' || (!full && err.status !== 409)) throw err
         setBusy('state')
         if (!full) setError('The session changed. Review the latest form before continuing.')
@@ -184,11 +206,19 @@ export default function Practice({ useTelegram }) {
       })
       setState(view)
       setUncertain(false)
-      if (view.phase === 'idle' && op !== 'stop') setError(full
+      if (view.phase !== 'idle') setJob(null)
+      if (op === 'draft' && view.phase === 'idle' && !full) {
+        setJob(null)
+        setLookupError('Paste the job link again to prepare a fresh sample draft.')
+        setError('')
+      } else if (view.phase === 'idle' && op !== 'stop') setError(full
         ? 'All practice browsers are busy. Try starting again in a minute.'
         : 'Practice has ended. Start a new session when you’re ready.')
     } catch (err) {
-      if (err.status === 401 || err.status === 403) {
+      if (err.expiredDraft) {
+        setJob(null)
+        setLookupError('This preview expired. Paste the job link again to prepare a fresh sample draft.')
+      } else if (err.status === 401 || err.status === 403) {
         requireSignIn()
       } else {
         setUncertain(true)
@@ -204,8 +234,7 @@ export default function Practice({ useTelegram }) {
     }
   }
 
-  if (job) return <Frame><Posting job={job} close={closePosting}/></Frame>
-  const { phase, month, agreed } = state
+  const { phase, month, agreed, draft } = state
   const chosenMonth = pending === 'no-month' ? '' : months.includes(pending) ? pending : month
   const checked = pending === 'agree' || (pending !== 'clear' && agreed)
   const notice = <>
@@ -213,6 +242,8 @@ export default function Practice({ useTelegram }) {
     {error && <p className="alert" role="alert">{error}</p>}
     {uncertain && <button className="secondary wide" disabled={!!busy} onClick={() => send('state')}>Check session</button>}
   </>
+  if (job) return <Frame><Posting job={job} close={closePosting} prepare={() => send('draft')}
+    busy={!!busy || uncertain} notice={notice}/></Frame>
   if (phase === 'idle') return <Frame>
     <section className="practice-launch card">
       <div className="practice-landscape"><Hills/>
@@ -231,45 +262,53 @@ export default function Practice({ useTelegram }) {
       error={lookupError} reading={busy === 'posting'}/>}
   </Frame>
 
-  return <Frame><section className="practice-room">
-    <div className="practice-title"><span><span className="eyebrow">Cedar Studio · Practice</span><h1>Product Designer</h1></span>
+  return <Frame><section className="practice-room" data-draft={draft ? 'sample' : undefined}>
+    <div className="practice-title"><span>
+      <span className="eyebrow">{draft ? 'Private sample draft' : 'Cedar Studio · Practice'}</span>
+      <h1>{draft ? draft.jobTitle : 'Product Designer'}</h1>
+      {draft && <p>{draft.companyName}{draft.location && ' · ' + draft.location}</p>}
+    </span>
       <button className="link" data-practice="stop" disabled={!!busy || uncertain} onClick={() => send('stop')}>
-        {phase === 'done' ? 'Close' : 'End practice'}</button>
+        {draft ? 'End draft' : phase === 'done' ? 'Close' : 'End practice'}</button>
     </div>
-    <Progress phase={phase}/>
+    {draft ? <p className="note">Chrome uses a local practice copy and a fictional applicant. It won’t contact the employer or submit anything.</p>
+      : <Progress phase={phase}/>}
     <div className="practice-body">
       <FormImage state={state}/>
       <div className="practice-controls card">
         {phase === 'ready' && <>
           <h2>Ready to fill</h2>
-          <p>Chrome will fill the sample details and attach a resume. You’ll choose a start month and confirm the details.</p>
+          <p>{draft ? 'Fill the practice copy, then review the sample resume and the employer’s questions.'
+            : 'Chrome will fill the sample details and attach a resume. You’ll choose a start month and confirm the details.'}</p>
           <button className="primary wide" data-practice="fill" disabled={!!busy || uncertain}
-            onClick={() => send('action', 'fill')}>Fill sample application</button>
+            onClick={() => send('action', 'fill')}>{draft ? 'Fill sample draft' : 'Fill sample application'}</button>
         </>}
         {state.view === 'resume' && <>
           <h2>Attached resume</h2>
           <p>Sample PDF · 1 page. Tap the image to read it at full size.</p>
           <button className="primary wide" data-practice="form" disabled={!!busy || uncertain}
-            onClick={() => send('action', 'form')}>Back to application</button>
+            onClick={() => send('action', 'form')}>{draft ? 'Back to draft' : 'Back to application'}</button>
         </>}
         {phase === 'review' && state.view === 'form' && <>
-          <h2>Review the application</h2>
+          <h2>{draft ? 'Review the sample draft' : 'Review the application'}</h2>
           <fieldset disabled={!!busy || uncertain}>
             <button className="secondary wide" data-practice="resume"
               onClick={() => send('action', 'resume')}><Icon name="docs" size={17}/> Review attached PDF</button>
-            <label>Preferred start month
-              <select id="practice-month" value={chosenMonth} onChange={event => send('action', event.target.value || 'no-month')}>
-                <option value="">Choose a month</option>
-                {months.map(name => <option key={name}>{name}</option>)}
-              </select>
-            </label>
-            <label className="practice-consent">
-              <input type="checkbox" id="practice-agree" checked={checked}
-                onChange={event => send('action', event.target.checked ? 'agree' : 'clear')}/>
-              I confirm these fictional details for this test.
-            </label>
-            <button className="primary wide" data-practice="finish" disabled={!month || !agreed}
-              onClick={() => send('action', 'finish')}>Finish practice</button>
+            {!draft && <>
+              <label>Preferred start month
+                <select id="practice-month" value={chosenMonth} onChange={event => send('action', event.target.value || 'no-month')}>
+                  <option value="">Choose a month</option>
+                  {months.map(name => <option key={name}>{name}</option>)}
+                </select>
+              </label>
+              <label className="practice-consent">
+                <input type="checkbox" id="practice-agree" checked={checked}
+                  onChange={event => send('action', event.target.checked ? 'agree' : 'clear')}/>
+                I confirm these fictional details for this test.
+              </label>
+              <button className="primary wide" data-practice="finish" disabled={!month || !agreed}
+                onClick={() => send('action', 'finish')}>Finish practice</button>
+            </>}
           </fieldset>
         </>}
         {phase === 'done' && <div data-practice="receipt">
@@ -279,8 +318,10 @@ export default function Practice({ useTelegram }) {
           <button className="secondary wide" disabled={!!busy || uncertain} onClick={() => send('stop')}>Back to start</button>
         </div>}
         {notice}
-        {phase !== 'done' && <p className="hint">This private session is temporary. End practice to discard it.</p>}
+        {phase !== 'done' && <p className="hint">{draft ? 'End draft to discard this private copy.'
+          : 'This private session is temporary. End practice to discard it.'}</p>}
       </div>
     </div>
+    {draft && state.view === 'form' && <div className="posting-preview draft-questions"><Questions job={draft}/></div>}
   </section></Frame>
 }

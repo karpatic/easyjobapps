@@ -32,13 +32,19 @@ export function postingRef(url) {
   return { board, id }
 }
 
+const string = (value, max) => typeof value === 'string' && value.length <= max && value.trim()
+
 // Keep just the review text. No rendered link or application fields.
 export function postingText(job, ref) {
   const returned = postingRef(job?.link)
   if (!returned || returned.board !== ref.board || returned.id !== ref.id) throw Error('Posting mismatch')
-  const { companyName, jobTitle, location, text, questions, disclosures } = job
-  const string = (value, max) => typeof value === 'string' && value.length <= max && value.trim()
-  if (!string(companyName, 300) || !string(jobTitle, 300) || !string(text, 60000) ||
+  if (!string(job.text, 60000)) throw Error('Invalid description')
+  return { ...postingSummary(job), text: job.text }
+}
+
+export function postingSummary(job) {
+  const { companyName, jobTitle, location, questions, disclosures } = job
+  if (!string(companyName, 300) || !string(jobTitle, 300) ||
       typeof location !== 'string' || location.length > 300 ||
       !Array.isArray(questions) || questions.length > 300 ||
       questions.some(q => !string(q?.label, 1000) || typeof q.required !== 'boolean' ||
@@ -46,6 +52,6 @@ export function postingText(job, ref) {
       !Array.isArray(disclosures) || disclosures.length > 4 || disclosures.some(d => !string(d, 1000))) {
     throw Error('Invalid posting')
   }
-  return { companyName, jobTitle, location, text, disclosures,
+  return { companyName, jobTitle, location, disclosures,
     questions: questions.map(({ label, required, kind }) => ({ label, required, kind })) }
 }

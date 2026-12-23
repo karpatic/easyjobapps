@@ -73,3 +73,85 @@ test('public review uses its own authorized read request with no link, profile o
     ['/bridge/posting', ref], ['/bridge/posting', ref],
   ])
 })
+
+const draftId = 'a-_'.repeat(8)
+const idle = { phase: 'idle' }
+const ready = { phase: 'ready', run: 'mock-run', revision: 0, image: 'iVBORw0KGgo=', draft: job }
+const review = { ...ready, phase: 'review', revision: 1 }
+
+async function service(t, state, ...responses) {
+  const calls = []
+  const client = createPractice()
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const body = JSON.parse(options.body)
+    if (url === '/bridge/session') return { ok: true, json: () => ({ token: 'mock', state }) }
+    assert.equal(options.headers.Authorization, 'Bearer mock')
+    assert.equal(options.method, 'POST')
+    assert.equal(url, body.op ? '/bridge/run' : '/bridge/posting')
+    calls.push(body)
+    const value = responses.shift()
+    if (typeof value === 'number') return { ok: false, status: value }
+    return { ok: true, json: () => value }
+  })
+  const view = await client.connect({ initData: 'mock' })
+  return { client, view, calls }
+}
+
+test('sample drafts send only a server-issued handle, then a restricted list of changes', async t => {
+  const { client, calls } = await service(t, idle, { job, draftId }, ready, review,
+    { ...review, view: 'resume', revision: 2 }, { ...review, revision: 3 }, idle)
+  const listing = await client.readPosting(link + '?ref=ignore')
+  assert.equal(listing.canDraft, true)
+  assert.ok(!JSON.stringify(listing).includes(draftId))
+  const started = await client.run('draft')
+  assert.equal(started.draft.jobTitle, job.jobTitle)
+  assert.ok(!('link' in started.draft || 'text' in started.draft))
+  await client.run('action', 'fill')
+  for (const action of ['fill', 'April', 'no-month', 'agree', 'clear', 'finish']) {
+    await assert.rejects(client.run('action', action))
+  }
+  assert.equal((await client.run('action', 'resume')).view, 'resume')
+  assert.equal((await client.run('action', 'form')).view, 'form')
+  await client.run('stop')
+  await assert.rejects(client.run('draft'))
+  assert.deepEqual(calls, [ref, { op: 'draft', draftId },
+    ...['fill', 'resume', 'form'].map((action, revision) => ({ op: 'action', action, run: ready.run, revision })),
+    { op: 'stop', run: ready.run, revision: 3 }])
+})
+
+test('missing or invalid handles keep the preview read only and closing forgets a valid handle', async t => {
+  const bad = [undefined, '', 123, 'a'.repeat(25), draftId.slice(0, 23) + '/']
+  const { client, calls } = await service(t, idle, ...bad.map(draftId => ({ job, draftId })), { job, draftId })
+  for (const value of bad) {
+    assert.ok(!(await client.readPosting(link)).canDraft)
+    await assert.rejects(client.run('draft', value))
+  }
+  await client.readPosting(link)
+  client.discardPosting()
+  await assert.rejects(client.run('draft', draftId))
+  assert.deepEqual(calls, Array(bad.length + 1).fill(ref))
+})
+
+test('draft capacity needs a state check and stale handles require fresh posting reads', async t => {
+  const { client, calls } = await service(t, idle, { job, draftId }, 429, idle, 410, { job, draftId }, 400, { job, draftId }, 404)
+  await client.readPosting(link)
+  await assert.rejects(client.run('draft'), { status: 429 })
+  await assert.rejects(client.run('draft'))
+  await client.run('state')
+  for (const status of [410, 400, 404]) {
+    if (status !== 410) await client.readPosting(link)
+    await assert.rejects(client.run('draft'), { status, expiredDraft: true })
+    await assert.rejects(client.run('draft'))
+  }
+  assert.deepEqual(calls.map(body => body.op || 'read'), ['read', 'draft', 'state', 'draft', 'read', 'draft', 'read', 'draft'])
+})
+
+test('reopening a draft restores the review and rejects a switch to a regular receipt', async t => {
+  const { client, view, calls } = await service(t, { ...review, view: 'resume' }, { ...review, phase: 'done' })
+  assert.deepEqual(view.draft.questions, job.questions)
+  assert.deepEqual(view.draft.disclosures, job.disclosures)
+  assert.equal(view.view, 'resume')
+  await assert.rejects(client.run('action', 'finish'))
+  await assert.rejects(client.run('action', 'form'), /Invalid practice view/)
+  assert.deepEqual(calls, [{ op: 'action', action: 'form', run: ready.run, revision: 1 }])
+})
