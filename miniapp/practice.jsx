@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Icon, Hills } from './art.jsx'
+import { Brand, Icon, Hills } from './art.jsx'
 import { createPractice, months, takeLaunch } from './practice-client.js'
 
 const idle = { phase: 'idle' }
@@ -39,7 +39,72 @@ function Progress({ phase }) {
   </ol>
 }
 
-export default function Practice({ visible, children }) {
+function PostingReader({ disabled, read, error, reading }) {
+  const input = useRef()
+  return <section className="posting-reader card">
+    <span className="eyebrow"><Icon name="jobs" size={14}/> Public job · Read only</span>
+    <h2>Review a real posting</h2>
+    <p>See the job description and application questions. This won’t start Chrome or apply for the job.</p>
+    <form autoComplete="off" onSubmit={event => {
+      event.preventDefault()
+      if (!disabled) read(input.current.value)
+    }}>
+      <label htmlFor="posting-url">Greenhouse or Storyblok job link</label>
+      <input id="posting-url" type="text" ref={input} inputMode="url" placeholder="Paste the public link"
+        autoComplete="off" autoCapitalize="none" spellCheck={false} required disabled={disabled}
+        aria-describedby="posting-help"/>
+      <p className="hint" id="posting-help">We’ll send just the company code and job number from the link.</p>
+      {error && <p role="alert" className="alert">{error}</p>}
+      <button className="secondary wide" data-posting="read" disabled={disabled}>
+        {reading ? 'Reading the posting…' : 'Review posting'}</button>
+    </form>
+  </section>
+}
+
+function Posting({ job, close }) {
+  const required = job.questions.filter(q => q.required).length
+  return <section className="posting-preview" data-posting="preview">
+    <div className="practice-title">
+      <span className="eyebrow">Public job · Read only</span>
+      <button className="link" onClick={close} data-posting="close">Close posting<Icon name="x" size={16}/></button>
+    </div>
+    <h1>{job.jobTitle}</h1>
+    <p>{job.companyName}{job.location && ' · ' + job.location}</p>
+    {job.disclosures.length > 0 && <article className="note">
+      <h2>Disclosures</h2>
+      {job.disclosures.map((text, i) => <p key={i}>{text}</p>)}
+    </article>}
+    <details className="card" open>
+      <summary>Application questions <span className="status">{required} required</span></summary>
+      {job.questions.length ? <ol>
+        {job.questions.map(({ kind, required, label }, i) => <li key={i}>
+          <b>{label}</b>
+          <small>{kind} · {required ? 'Required' : 'Optional'}</small>
+        </li>)}
+      </ol> : <p>No questions were listed for this job.</p>}
+    </details>
+    <details className="card" open>
+      <summary>Job description</summary>
+      <p>{job.text}</p>
+    </details>
+    <button className="secondary wide" onClick={close}>Back to start</button>
+  </section>
+}
+
+const lookupErrors = {
+  400: 'Paste a public HTTPS job link from Greenhouse or Storyblok. Include the job number.',
+  404: 'This posting wasn’t found. The job may have closed.',
+  429: 'Too many requests. Wait a moment before checking again.',
+}
+
+function Frame({ children }) {
+  return <>
+    <header><div className="frame bar practice-bar"><span className="brand"><Brand/>Free Job Apps</span></div></header>
+    <main className="frame practice-main">{children}</main>
+  </>
+}
+
+export default function Practice({ useTelegram }) {
   const [client] = useState(createPractice)
   const [state, setState] = useState(idle)
   const [busy, setBusy] = useState('connect')
@@ -47,7 +112,12 @@ export default function Practice({ visible, children }) {
   const [locked, setLocked] = useState(false)
   const [uncertain, setUncertain] = useState(false)
   const [pending, setPending] = useState('')
+  const [job, setJob] = useState(null)
+  const [lookupError, setLookupError] = useState('')
   const working = useRef(false)
+  const closePosting = () => setJob(null)
+  useTelegram(job ? closePosting : null)
+  useEffect(() => { window.scrollTo(0, 0) }, [job, state.phase])
   useEffect(() => {
     let disposed = false
     async function begin() {
@@ -69,9 +139,33 @@ export default function Practice({ visible, children }) {
     return () => { disposed = true }
   }, [client])
 
+  function requireSignIn() {
+    setState(idle)
+    setLocked(true)
+    setError(reopen)
+  }
+
+  async function read(url) {
+    if (busy || locked || uncertain || working.current) return
+    working.current = true
+    setBusy('posting')
+    setLookupError('')
+    setError('')
+    try {
+      setJob(await client.readPosting(url))
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) requireSignIn()
+      else setLookupError(lookupErrors[err.status] || 'Couldn’t read this job. Check the link or try again later.')
+    } finally {
+      working.current = false
+      setBusy('')
+    }
+  }
+
   async function send(op, action) {
     if (busy || locked || working.current || (uncertain && op !== 'state')) return
     working.current = true
+    setLookupError('')
     setBusy(action === 'fill' || action === 'finish' ? action : op)
     setPending(action)
     setError('')
@@ -87,9 +181,7 @@ export default function Practice({ visible, children }) {
       if (view.phase === 'idle' && op !== 'stop') setError('Practice has ended. Start a new session when you’re ready.')
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
-        setState(idle)
-        setLocked(true)
-        setError(reopen)
+        requireSignIn()
       } else {
         setUncertain(true)
         setError(err.status === 409 ? 'The session changed. Check its current state before continuing.'
@@ -103,20 +195,20 @@ export default function Practice({ visible, children }) {
     }
   }
 
-  if (!visible) return children
+  if (job) return <Frame><Posting job={job} close={closePosting}/></Frame>
   const { phase, month, agreed } = state
   const chosenMonth = pending === 'no-month' ? '' : months.includes(pending) ? pending : month
   const checked = pending === 'agree' || (pending !== 'clear' && agreed)
   const notice = <>
-    <div role="status">{busy && <div className="practice-progress"><i/>{labels[busy]}</div>}</div>
+    <div role="status">{labels[busy] && <div className="practice-progress"><i/>{labels[busy]}</div>}</div>
     {error && <p className="alert" role="alert">{error}</p>}
     {uncertain && <button className="secondary wide" disabled={!!busy} onClick={() => send('state')}>Check session</button>}
   </>
-  if (phase === 'idle') return <>
+  if (phase === 'idle') return <Frame>
     <section className="practice-launch card">
       <div className="practice-landscape"><Hills/>
         <span className="eyebrow"><Icon name="lock" size={14}/> Private browser · Practice</span>
-        <h2>Product Designer</h2>
+        <h1>Product Designer</h1>
         <p>Cedar Studio · Remote</p>
       </div>
       <div className="practice-intro">
@@ -126,10 +218,11 @@ export default function Practice({ visible, children }) {
           onClick={() => send('start')}>Start practice<Icon name="next" size={17}/></button>}
       </div>
     </section>
-    {children}
-  </>
+    {!locked && <PostingReader disabled={!!busy || uncertain} read={read}
+      error={lookupError} reading={busy === 'posting'}/>}
+  </Frame>
 
-  return <section className="practice-room">
+  return <Frame><section className="practice-room">
     <div className="practice-title"><span><span className="eyebrow">Cedar Studio · Practice</span><h1>Product Designer</h1></span>
       <button className="link" data-practice="stop" disabled={!!busy || uncertain} onClick={() => send('stop')}>
         {phase === 'done' ? 'Close' : 'End practice'}</button>
@@ -172,5 +265,5 @@ export default function Practice({ visible, children }) {
         {phase !== 'done' && <p className="hint">This private session is temporary. End practice to discard it.</p>}
       </div>
     </div>
-  </section>
+  </section></Frame>
 }

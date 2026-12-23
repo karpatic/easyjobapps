@@ -1,4 +1,6 @@
 // A private practice session never reads the browser's profile or saved job.
+import { postingRef, postingText } from './posting.js'
+
 export const months = 'January February March April May June July August September October November December'.split(' ')
 const actions = ['fill', 'no-month', ...months, 'agree', 'clear', 'finish']
 const ticket = /^[A-Za-z0-9_-]{43}$/
@@ -94,5 +96,20 @@ export function createPractice() {
       pending = false
     }
   }
-  return { connect, run }
+  async function readPosting(url) {
+    if (!token || pending || current?.phase !== 'idle') throw Error('No available session')
+    const ref = postingRef(url)
+    if (!ref) throw Object.assign(Error('Invalid link'), { status: 400 })
+    pending = true
+    try {
+      const result = await post('posting', ref, token)
+      return postingText(result?.job, ref)
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) token = null
+      throw err
+    } finally {
+      pending = false
+    }
+  }
+  return { connect, run, readPosting }
 }

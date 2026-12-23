@@ -37,14 +37,14 @@ For a later Telegram trial, serve just the built `index.html` at a dedicated HTT
 
 ## Private browser practice
 
-There is an optional client for testing a fictional Cedar Studio application in a separate Chrome session. The normal build above excludes this client. To build the practice pages alone, run
+There is an optional client with two independent activities, practicing a fictional Cedar Studio application in a private Chrome session and reading a public posting. It has no local profiles, saved jobs, document transfers or offline preview tabs. The normal build above excludes this client. To build the practice pages alone, run
 
 ```sh
 node scripts/build-miniapp.js --practice
-node --test scripts/miniapp-practice.test.js
+node --test scripts/miniapp-practice.test.js scripts/miniapp-posting.test.js
 ```
 
-Both pages in `packages/practice/` need a separately managed, same-origin practice service. Keep them off the public static site. Use only sample data.
+Both pages in `packages/practice/` need a separately managed, same-origin practice service. Keep them off the public static site. Use only sample applicant data.
 
 - `practice-telegram.html` uses the Telegram SDK. Opening the Mini App sends the raw Telegram launch data for validation. The service must verify the signature, age and allowed user before returning a session.
 - `practice.html` is for isolated browser tests without the SDK. The service supplies a one-use link ending in `#practice=<ticket>`. The page removes this fragment and exchanges the ticket once. Keep these links private.
@@ -52,6 +52,8 @@ Both pages in `packages/practice/` need a separately managed, same-origin practi
 Opening either page checks for an existing session. **Start practice** opens the private browser. Tap **Fill sample application** to fill the fictional form and attach the sample resume PDF. Tap the image to enlarge it. Pick a month, confirm the fictional details and choose **Finish practice** to get a sample receipt. Nothing goes to an employer. Choose **End practice** or **Close** to return to the start.
 
 The practice client posts only launch information to `/bridge/session` and keeps the returned token in memory. It sends authorized commands to `/bridge/run` and displays the returned PNG after each step. Changes include the active run and revision. The service must enforce ownership and the allowed actions. The client never sends saved jobs, profile data or documents from the separate preview tools. If a response is lost, **Check session** reads the latest state without repeating the change. After access expires, reopen through Telegram or request a new test link.
+
+To read a real posting, paste a public Greenhouse or Storyblok job link on the start screen and choose **Review posting**. This makes a separate authorized request to `/bridge/posting` with only the board code and job number extracted from the link. The text view shows the description, questions, required fields and available disclosures. It has no application controls and never opens a Chrome session. **Close posting** or Telegram’s Back button discards the preview.
 
 ## Before accepting real payments
 
