@@ -216,22 +216,75 @@ function profileView(p, s) {
  <div class="row">${ext && p.role === 'owner' ? button('export', 'Copy into extension') : ''}
  ${p.role === 'owner' && !initData ? button('clone', hosted(p) ? 'Make a local copy' : 'Copy to host') : ''}${p.role === 'owner' || p.mode === 'peer' ? button('delete', p.mode === 'peer' ? 'Leave device share' : 'Delete profile', p.id, 'danger') : ''}</div>`
 }
+// Rebuild updates from the durable receipts. A job can be removed or have
+// duplicate receipts after an offline sync, but only its first receipt counts.
+function firstSubmissions(submissions) {
+  const records = Object.values(submissions).map(({ job, title, at }) => {
+    const time = Date.parse(at)
+    return { job, title, at, time: Number.isFinite(time) ? time : Infinity }
+  })
+  const first = new Map()
+  for (const record of records.sort((a, b) => a.time - b.time)) {
+    if (!first.has(record.job)) first.set(record.job, record)
+  }
+  return first
+}
+function applicationProgress(applications, team, submitted) {
+  const pending = Object.keys(applications).filter((id) => !submitted.has(id))
+  const teamCounts = []
+  if (team) {
+    const labels = { active: 'in progress', waiting: 'waiting', review: 'ready for review', skipped: 'skipped' }
+    for (const [status, label] of Object.entries(labels)) {
+      const count = pending.filter((id) => team.jobs[id]?.status === status).length
+      if (count) teamCounts.push(count + ' ' + label)
+    }
+  }
+  const size = 20
+  const receipts = [...submitted.values()]
+  const remainder = receipts.length % size
+  const completed = receipts.length - remainder
+  const updates = []
+  for (let end = completed; end > 0; end -= size) {
+    const titles = new Map()
+    for (const record of receipts.slice(end - size, end)) {
+      const title = record.title?.trim() || 'Untitled'
+      titles.set(title, (titles.get(title) || 0) + 1)
+    }
+    const roles = [...titles].sort((a, b) => b[1] - a[1])
+    const breakdown = roles.slice(0, 3).map(([title, n]) => n + ' × ' + h(title.length > 48 ? title.slice(0, 47) + '…' : title))
+    const others = roles.slice(3).reduce((sum, [, n]) => sum + n, 0)
+    if (others) breakdown.push(others + ' more')
+    const date = receipts[end - 1].time
+    updates.push(`<details${end === completed ? ' open' : ''}>
+      <summary>Submissions ${end - size + 1}–${end}${Number.isFinite(date) ? ' · ' + h(new Date(date).toLocaleDateString()) : ''}</summary>
+      <p>${breakdown.join(' · ')}</p></details>`)
+  }
+  return `<div class="application-progress">
+    <strong>${submitted.size} unique submission${submitted.size === 1 ? '' : 's'} recorded</strong>
+    <p>${pending.length} saved without a submission${teamCounts.length ? ' · ' + teamCounts.join(' · ') : ''}</p>
+    <progress aria-label="Submissions toward the next update" value="${remainder}" max="${size}"></progress>
+    <p>${remainder} of ${size} · Next update at ${completed + size} submissions</p>
+    ${updates.join('')}</div>`
+}
 function jobs(p, s, team, uid) {
   const locked = p.role === 'viewer'
+  const submitted = firstSubmissions(s.submissions)
   return `<section class="card"><div class="row between"><h2>Applications</h2>${locked ? '' : button('job', 'Add application', '', 'primary')}</div>
+ ${applicationProgress(s.applications, team, submitted)}
  ${
    Object.entries(s.applications)
      .map(([id, a]) => {
        const editable = canHandle(p, id)
        const onHold = withTeam(p) && (!team || paused(team, id))
-       const records = Object.values(s.submissions).filter((x) => x.job === id)
-       return `<article><small>${h(a.status || 'Considering')}</small><h3>${h(a.title)} · ${h(a.company)}</h3><p>${h(a.url)}</p><p class="lines">${h(a.notes)}</p>
- ${records.length ? `<p>Submission recorded · ${h(records.at(-1).at)}</p>` : ''}
+       const record = submitted.get(id)
+       return `<article><small>Saved stage · ${h(a.status || 'Considering')}</small><h3>${h(a.title)} · ${h(a.company)}</h3>
+ <p>${record ? 'Submission recorded · ' + h(Number.isFinite(record.time) ? format(record.time) : record.at) : 'No submission recorded'}</p>
+ <p>${h(a.url)}</p><p class="lines">${h(a.notes)}</p>
  ${s.duplicates.includes(id) ? '<strong class="alert">Possible duplicate submissions. Check receipts.</strong>' : ''}
  <div class="row">${!editable ? '' : button('job', 'Edit', id) + button('unjob', 'Remove', id, 'subtle')}
- ${p.canSubmit && editable && !records.length && !onHold ? (a.url ? button('handoff', 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
+ ${p.canSubmit && editable && !record && !onHold ? (a.url ? button('handoff', 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
  ${hosted(p) && state.auth.browserEnabled && editable && !onHold ? button('hostdraft', 'Create hosted draft PDF', id) : ''}</div>
- ${team ? teamUI.jobLine(team, id, uid, !!records.length, state.auth.postingsEnabled && a.url) : ''}</article>`
+ ${team ? teamUI.jobLine(team, id, uid, !!record, state.auth.postingsEnabled && a.url) : ''}</article>`
      })
      .join('') || '<p>Save a job here to track drafts, interviews and offers.</p>'
  }

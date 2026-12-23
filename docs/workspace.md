@@ -87,6 +87,7 @@ On a device-only profile, choose **Sharing → Pair a device**. Choose a permiss
 
 Use **Work** to connect browsers or choose an AI provider separately for each browser and profile. Job review requests wait for approval on the other browser. Drafting shows the destination and text before sending. API keys stay on the device.
 
+- **Applications** shows each saved job’s stage and any recorded submission date. Each group of 20 distinct jobs with a submission record gets a summary here. Drafts and repeated receipts for the same job do not add to the count. Update the stage when you hear from an employer.
 - **Check posting for questions** appears on supported public Greenhouse and Storyblok postings when enabled by the host. After confirmation, the host reads the public listing using its board and job number. It sends no applicant data or answers. The check routes selected required questions and skips duplicates, common contact fields and sensitive declarations. Always review the employer’s full form yourself.
 - **Create hosted draft PDF** prints a worksheet without visiting an employer. A draft containing answers is a private download. Other drafts go to the profile’s shared **Documents**. Download private drafts only on a trusted device.
 - **Review for submission** checks the destination before offering a link. Opening the link shares your visit with the employer. **Workspace never submits for you.** Finish on the employer’s site, then choose **Record submission** to log what you did. The original side panel has separate automation controls.

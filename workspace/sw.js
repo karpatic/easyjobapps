@@ -1,5 +1,5 @@
 // Cache only the offline editor. Never cache responses, Telegram launches or credentials.
-const cacheName = 'fja-workspace-v2'
+const cacheName = 'fja-workspace-v3'
 const assets = [
   './',
   'index.html',
