@@ -538,6 +538,66 @@ dialog::backdrop {
 .join-telegram summary {
   margin-bottom: 14px;
 }
+.manager-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.manager-link p {
+  margin: 0;
+  text-wrap: pretty;
+}
+.manager-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.manager-actions button {
+  flex: 1 0 auto;
+  min-height: 44px;
+}
+#manager-link {
+  font: 14px/1.4 ui-monospace, monospace;
+  text-overflow: ellipsis;
+  user-select: all;
+}
+.manager-link figure {
+  margin: 2px 0 0;
+  color: var(--ink);
+  text-align: center;
+}
+.manager-link svg {
+  display: block;
+  width: min(180px, 100%);
+  margin: 0 auto 6px;
+  border-radius: 10px;
+  outline: 1px solid var(--line);
+}
+.manager-link figcaption {
+  font-size: 13px;
+  font-weight: 600;
+}
+.manager-link p:last-child {
+  padding: 9px 12px;
+  color: var(--pine);
+  background: var(--light);
+  border-radius: 10px;
+  font-size: 13px;
+}
+@media (max-height: 650px) {
+  dialog:has(.manager-link) {
+    padding-block: 11px;
+  }
+  dialog:has(.manager-link) > .row:first-child {
+    margin-bottom: 8px;
+  }
+  .manager-link {
+    gap: 6px;
+  }
+  .manager-link svg {
+    width: min(135px, 100%);
+  }
+}
 .proof {
   display: inline-block;
   padding: 8px 13px;

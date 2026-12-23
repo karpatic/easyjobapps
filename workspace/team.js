@@ -62,6 +62,79 @@ function details(team, job, uid) {
   }
 }
 
+// Keep the private link on this device. A manager URL fits QR version 5-M
+// (37 modules, byte mode, two 43-byte blocks, 24 check bytes per block).
+function invitationQR(url) {
+  const bytes = new TextEncoder().encode(url)
+  if (bytes.length > 84) throw Error('Invitation too long for a QR code.')
+  const data = [0x40 | (bytes.length >> 4)]
+  let tail = bytes.length & 15
+  for (const b of bytes) {
+    data.push((tail << 4) | (b >> 4))
+    tail = b & 15
+  }
+  data.push(tail << 4) // four terminator bits
+  for (let i = 0; data.length < 86; i++) data.push(i % 2 ? 0x11 : 0xec)
+
+  // QR Reed-Solomon generator for 24 check bytes, leading coefficient 1 omitted.
+  const generator = [122,118,169,70,178,237,216,102,115,150,229,73,130,72,61,43,206,1,237,247,127,217,144,117]
+  function block(input) {
+    const parity = Array(24).fill(0)
+    for (const value of input) {
+      const factor = parity.shift() ^ value
+      parity.push(0)
+      generator.forEach((coefficient, index) => {
+        let a = factor
+        for (let b = coefficient; b; b >>= 1) {
+          if (b & 1) parity[index] ^= a
+          a = (a << 1) ^ (a & 128 ? 0x11d : 0)
+        }
+      })
+    }
+    return input.concat(parity)
+  }
+  const left = block(data.slice(0, 43)), right = block(data.slice(43))
+  const stream = left.flatMap((value, i) => [value, right[i]])
+  const matrix = Array.from({ length: 37 }, () => Array(37))
+  for (let i = 0; i < 37; i++) matrix[i][6] = matrix[6][i] = !(i % 2)
+  for (const [x, y] of [[3,3], [33,3], [3,33], [30,30]]) {
+    const alignment = x === 30, radius = alignment ? 2 : 4
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (x + dx < 0 || x + dx > 36 || y + dy < 0 || y + dy > 36) continue
+        const d = Math.max(Math.abs(dx), Math.abs(dy))
+        matrix[y + dy][x + dx] = alignment ? d !== 1 : d !== 2 && d !== 4
+      }
+    }
+  }
+  // The two format strips encode level M with mask 0.
+  const strip = [0,1,2,3,4,5,7,8]
+  for (let i = 0; i < 15; i++) {
+    const dark = Boolean(0x5412 & (1 << i))
+    if (i < 8) matrix[strip[i]][8] = matrix[8][36 - i] = dark
+    else matrix[8][strip[14 - i]] = matrix[22 + i][8] = dark
+  }
+  matrix[29][8] = true
+  let bit = 0, up = true
+  for (let col = 36; col > 0; col -= 2) {
+    if (col === 6) col-- // skip the timing column
+    for (let row = 0; row < 37; row++) {
+      const y = up ? 36 - row : row
+      for (const x of [col, col - 1]) {
+        if (matrix[y][x] !== undefined) continue
+        const dark = (stream[bit >> 3] ?? 0) >> (7 - bit % 8) & 1
+        matrix[y][x] = dark ^ ((x + y) % 2 === 0)
+        bit++
+      }
+    }
+    up = !up
+  }
+  let path = ''
+  matrix.forEach((row, y) => row.forEach((dark, x) => { if (dark) path += `M${x} ${y}h1v1h-1z` }))
+  return `<svg role="img" aria-label="Scan to open this manager invitation in Telegram" viewBox="-4 -4 45 45" shape-rendering="crispEdges">
+    <rect x="-4" y="-4" width="45" height="45" fill="white"/><path d="${path}" fill="black"/></svg>`
+}
+
 export function teamView({ h, button, submit, textarea, field, format }) {
   const btn = (action, label, key, type) => button('team-' + action, label, key, type)
   const hidden = (name, value) => '<input type="hidden" name="' + name + '" value="' + h(value) + '">'
@@ -164,6 +237,20 @@ export function teamView({ h, button, submit, textarea, field, format }) {
     }
   }
 
+  function managerLink(url, expires) {
+    const share = typeof globalThis.navigator?.share === 'function'
+    return `<section class="manager-link">
+      <p>Send privately. The first person to accept can edit your profile, read its history, download documents and prepare applications. They can’t submit them. You can revoke access, but downloaded copies remain.</p>
+      <div class="manager-actions">
+        ${button('copy-manager', 'Copy link', '', 'primary')}
+        ${share ? button('share-manager', 'Share link') : ''}
+      </div>
+      <input id="manager-link" aria-label="One-time manager link" readonly autocomplete="off" spellcheck="false" value="${h(url)}">
+      <figure>${invitationQR(url)}<figcaption>Scan to accept in Telegram</figcaption></figure>
+      <p><strong>One use · 10 minutes</strong><br>Expires ${h(format(expires * 1000))}. Cancel in Sharing.</p>
+    </section>`
+  }
+
   function telegram(p, auth, inTelegram) {
     if (!auth?.telegramEnabled || p.mode !== 'hosted') return ''
     const { enabled, alerts, pending = [] } = p.telegram || {}
@@ -177,10 +264,10 @@ export function teamView({ h, button, submit, textarea, field, format }) {
         !inTelegram ? button('telegram-code', 'Link my Telegram') : ''}
       ${enabled && p.role !== 'viewer' ? `<p>${auth.deliveryEnabled ? (alerts ? 'Bot alerts are on.' : 'Bot alerts are off. Check Questions for updates.') : 'Bot delivery is off on this host.'}</p>` : ''}
       ${owner ? `<div class="share-telegram"><h3>Link another person</h3>
-        <p>They’ll use their own Telegram account for this profile. Check their request before granting access.</p>
+        <p>Send a private link to a manager who can help with applications. Inviting the applicant to take ownership still requires your approval.</p>
         <div class="row">${button('tg-create-manager','Invite a manager')}${button('tg-create-owner','Invite the applicant')}</div></div>
         ${pending.map((invite) => `<article>
-          <small>${invite.role === 'owner' ? 'Applicant · new owner' : 'Manager'} · ${invite.proof ? 'Request received' : 'Waiting for request'}</small>
+          <small>${invite.role === 'owner' ? 'Applicant · new owner' : 'Manager'} · ${invite.direct ? 'Link available' : invite.proof ? 'Request received' : 'Waiting for request'}</small>
           ${invite.proof ? `<h3>${h(invite.name)}</h3><p>Compare this code with the person you invited in a separate conversation.</p>
           <strong class="proof">${h(invite.proof)}</strong>
           <p>${invite.role === 'owner' ? 'They become the owner. You stay as a manager without submission permission.' : 'They can edit and prepare applications. You stay the owner.'}</p>` : ''}
@@ -190,7 +277,19 @@ export function teamView({ h, button, submit, textarea, field, format }) {
       </section>`
   }
 
-  function telegramLogin() {
+  function telegramLogin(firstVisit = false, canRegister = false) {
+    if (firstVisit) {
+      const intro = canRegister ? `<form class="stack" data-action="tg-register">
+        <p>Choose a name others will recognize. Telegram will sign you in automatically next time.</p>
+        ${field('Account name', 'name', '', 'required autocomplete="off" minlength="3" maxlength="48"')}
+        ${submit('Create account')}</form>`
+        : '<p>New applicants need approval to join. Helping someone? Ask them for a manager link or QR code and open it in Telegram.</p>'
+      return intro + `<details class="join-telegram"><summary>Use an invitation or link an existing account</summary>
+        <form data-action="telegram" class="stack">
+          ${field('Link code', 'code', '', 'required autocomplete="off" maxlength="128" autocapitalize="off"')}
+          <div data-invite-name hidden>${field('Your name (optional)', 'display', '', 'autocomplete="off" maxlength="48"')}</div>
+          ${submit('Continue')}</form></details>`
+    }
     return `<form data-action="telegram" class="stack"><p>Returning? Leave the code blank. If someone invited you, enter their Telegram invitation code. Have a web account here? Link it first with your own code.</p>
        ${field('Link code', 'code', '', 'autocomplete="off" maxlength="128" autocapitalize="off"')}
        <div data-invite-name hidden>${field('Your name (optional)', 'display', '', 'autocomplete="off" maxlength="48"')}<p>If this invitation creates an account, the person inviting you will see this name.</p></div>
@@ -209,5 +308,5 @@ export function teamView({ h, button, submit, textarea, field, format }) {
       'Personal questions go to ' + owner.name + '. Other questions go to ' + manager.name + '.' :
       'Goes to ' + (applicant.has(select.value) ? owner : manager).name
   }
-  return { inbox, jobLine, show, telegram, telegramLogin, updateRecipient }
+  return { inbox, jobLine, show, managerLink, telegram, telegramLogin, updateRecipient }
 }

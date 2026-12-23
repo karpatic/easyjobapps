@@ -24,10 +24,19 @@ import { teamView, needsYou, paused } from './team.js'
 const $ = (s) => document.querySelector(s)
 const app = $('#app'),
   dialog = $('#dialog')
-const initData = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData')
+// Telegram appends launch parameters to an existing invitation fragment.
+const launchParams = new URLSearchParams(location.hash.slice(1).replaceAll('#', '&'))
+const initData = launchParams.get('tgWebAppData')
+const managerPrefix = 'https://t.me/EasyJobAppsBot?start='
+const managerToken = /^manager_[A-Za-z0-9_-]{32}$/
+function managerCode(value) {
+  const token = value.startsWith(managerPrefix) ? value.slice(managerPrefix.length) : value
+  return managerToken.test(token) ? token : ''
+}
 const pilot = location.origin === 'https://app.easyjobapps.com' && location.pathname === '/workspace/'
-const practiceHash = initData && pilot ? location.hash : ''
+let invitation = initData && pilot ? managerCode(launchParams.get('join') || '') : ''
 let launchUsed = false
+let canRegister = false
 if (initData) history.replaceState(null, '', location.pathname)
 const scope = initData ? 'telegram-' + crypto.randomUUID() : 'workspace'
 const channel = new BroadcastChannel('fja-' + scope)
@@ -117,10 +126,14 @@ function railBadge(p) {
   const count = unread(p) + pendingApprovals(p)
   return count ? '<span class="queue-count" aria-label="' + count + ' need your attention">' + count + '</span>' : ''
 }
+function roleLabel(p) {
+  if (!initData || !hosted(p)) return languages[p.mode] + ' · ' + p.role
+  return { owner: 'You own this profile', manager: 'You manage this profile', viewer: 'View only' }[p.role]
+}
 function header(p) {
   return `<aside><div class="brand"><b aria-hidden="true">F</b> Free Job Apps</div>
  <div class="rail"><div class="row between"><small>Applicants</small>${state.auth?.canCreate === false ? '' : `${button('new', '+ New', '', 'small')}`}</div>
- <nav aria-label="Applicants">${state.profiles.map((x) => `<button type="button" data-action="select" data-key="${h(x.id)}" class="profile ${x.id === p?.id ? 'selected' : ''}"><span class="avatar">${h(x.name.slice(0, 1).toUpperCase())}</span><span>${h(x.name)}<em>${languages[x.mode]} · ${x.role}</em></span>${railBadge(x)}</button>`).join('')}</nav>
+ <nav aria-label="Applicants">${state.profiles.map((x) => `<button type="button" data-action="select" data-key="${h(x.id)}" class="profile ${x.id === p?.id ? 'selected' : ''}"><span class="avatar">${h(x.name.slice(0, 1).toUpperCase())}</span><span>${h(x.name)}<em>${h(roleLabel(x))}</em></span>${railBadge(x)}</button>`).join('')}</nav>
  <div class="tools">${button('join', 'Join a profile', '', 'railbtn')}${ext ? button('import', 'Import from extension', '', 'railbtn') : ''}
  ${button('account', state.auth?.account.name || 'Sign in or register', '', 'railbtn account')}</div></div></aside>`
 }
@@ -137,7 +150,7 @@ function render() {
   const waiting = p && unread(p)
   const approvals = p && pendingApprovals(p)
   const main = p
-    ? `<header><div><small>${h(languages[p.mode])} · ${p.role}${p.owner ? ' · Owned by ' + h(p.owner) : ''}</small>
+    ? `<header><div><small>${h(roleLabel(p))}${p.owner && (!initData || p.role !== 'owner') ? ' · Owned by ' + h(p.owner) : ''}</small>
  <h1>${h(p.name)}</h1><p class="muted">${h(offlineLabel(p))}</p></div>${button('sync', 'Sync now')}</header>
   ${(waiting && tab !== 'Questions') || (approvals && tab !== 'Sharing') ?
       `<div class="next-steps" role="status">
@@ -270,10 +283,18 @@ function historyView(p) {
  ${p.log.length > historyLimit ? button('more', 'Show older changes') : ''}</section>`
 }
 
+function showManagerOffer() {
+  modal('Manager invitation', `<p>Accept only if you know the person who sent this link. You’ll use your Telegram account to view and edit their profile and prepare applications. They keep ownership and submission rights.</p>
+    <p>If you’re new, accepting creates your Free Job Apps account.</p>
+    <div class="row">${button('accept-manager', 'Accept', '', 'primary')}${button('close', 'Cancel', '', 'subtle')}</div>`)
+}
 function showAccount() {
-  if (initData && (!telegramReady || !state.auth || state.auth.locked))
-    return launchUsed ? modal('Reopen from Telegram', '<p>Close this window and tap Open app in the bot again for a fresh sign-in.</p>') : modal('Continue with Telegram', teamUI.telegramLogin() +
-      (practiceHash ? button('practice','Practice with sample data','','subtle') : ''))
+  if (invitation && !launchUsed && !telegramReady) return showManagerOffer()
+  if (initData && (!telegramReady || !state.auth || state.auth.locked)) {
+    if (launchUsed) return modal('Reopen from Telegram', '<p>Close this window and tap Open app in the bot again for a fresh sign-in.</p>')
+    const title = !pilot ? 'Continue with Telegram' : canRegister ? 'Create your account' : 'Private beta'
+    return modal(title, teamUI.telegramLogin(pilot, canRegister))
+  }
   const a = state.auth
   if (a && !a.locked)
     return modal(
@@ -476,6 +497,12 @@ async function telegramAction(action, data, p, call) {
   if (!p || !hosted(p)) throw Error('Choose a hosted profile.')
   if (action === 'tg-create-owner' || action === 'tg-create-manager') {
     const owner = action === 'tg-create-owner'
+    if (!owner && initData && pilot) {
+      const invite = await call('telegram-invite', { role: 'manager', direct: true })
+      if (!managerToken.test(invite.code)) throw Error('Update the workspace before creating a link.')
+      await refresh(state)
+      return modal('Invite a manager', teamUI.managerLink(managerPrefix + invite.code, invite.expires))
+    }
     confirmAction(owner
       ? 'Invite the applicant to own ' + p.name + '? When you approve, you become a manager without submission permission. This replaces any previous ownership invitation.'
       : 'Invite a manager to edit ' + p.name + ' and prepare applications? Once approved they can read earlier versions and save copies.')
@@ -550,6 +577,18 @@ async function run(action, data, origin) {
       if (!issue) notice('Up to date.')
       if (dialog.open && current()) dialog.close()
       return
+    case 'accept-manager':
+      if (!initData || !managerToken.test(invitation)) throw Error('Open the invitation again in Telegram.')
+      if (telegramReady && state.auth && !state.auth.locked) {
+        const result = await api(state, 'telegram-claim', { code: invitation, accept: true })
+        invitation = ''
+        issue = (await syncAll(state)).join(' ')
+        if (profileById(state, result.joined)) state.active = result.joined
+        moved()
+        notice(issue || 'You now have manager access.')
+        return
+      }
+      return run('telegram', { code: invitation, accept: true })
     case 'signin':
     case 'tg-register':
     case 'telegram': {
@@ -558,20 +597,33 @@ async function run(action, data, origin) {
       const req = action === 'tg-register' ? { initData, register: true, name: data.name.trim() }
         : action === 'telegram' ? { initData, code: data.code.trim() } : { name: data.name, password: data.password }
       if (action === 'telegram' && req.code.startsWith('invite_') && data.display?.trim()) req.name = data.display.trim()
-      if (viaTelegram) launchUsed = true
+      if (action === 'telegram' && data.auto === true) req.auto = true
+      if (action === 'telegram' && data.accept === true) req.accept = true
+      if (viaTelegram) {
+        if (launchUsed) throw Error('Reopen the app in Telegram to sign in again.')
+        launchUsed = true
+      }
       const auth = await rpc(
         target,
         '/api/' + (viaTelegram ? 'telegram' : data.register ? 'register' : 'login'),
         null,
         req,
       )
+      if (req.auto && auth.needsRegistration) {
+        launchUsed = false
+        canRegister = auth.canRegister === true
+        showAccount()
+        return
+      }
       if (state.auth?.locked && (state.auth.account.id !== auth.account.id || state.auth.origin !== target))
         throw Error('Sign back into the same account to recover pending edits.')
       state.auth = { token: auth.token, account: auth.account, origin: target }
       telegramReady = true
       issue = (await syncAll(state)).join(' ')
-      const first = viaTelegram && state.profiles.find((profile) => unread(profile))
-      state.active = first?.id || state.profiles.find(hosted)?.id || state.active
+      if (auth.joined) invitation = ''
+      const first = viaTelegram && !auth.joined && state.profiles.find((profile) => unread(profile))
+      state.active = auth.joined || first?.id || state.profiles.find(hosted)?.id || state.active
+      if (auth.joined) notice(issue || 'You now have manager access.')
       moved()
       if (first) tab = 'Questions'
       if (auth.proof) showProof(auth.proof)
@@ -925,8 +977,32 @@ async function action(name, data = {}, origin) {
   }
   busy = true
   try {
-    if (name === 'practice' && practiceHash && !telegramReady && !launchUsed) return location.replace('/' + practiceHash)
     if (name === 'close') return dialog.close()
+    if (name === 'share-manager' || name === 'copy-manager') {
+      const field = $('#manager-link')
+      if (!field || !field.value.startsWith(managerPrefix) || !managerCode(field.value)) return
+      try {
+        if (name === 'share-manager') {
+          await navigator.share({ title: 'Free Job Apps manager invitation', url: field.value })
+          return
+        }
+        await navigator.clipboard.writeText(field.value)
+        $('#problem').textContent = 'Link copied.'
+      } catch (e) {
+        if (e.name === 'AbortError') return
+        field.focus()
+        field.select()
+        $('#problem').textContent = 'Link selected. Copy it to share privately.'
+      }
+      return
+    }
+    if (pilot && initData && (name === 'telegram' || name === 'tg-claim') && !data.auto) {
+      const token = managerCode(data.code.trim())
+      if (token) {
+        invitation = token
+        return showManagerOffer()
+      }
+    }
     if (name === 'copy') {
       const code = $('#code')
       code.select()
@@ -995,7 +1071,10 @@ async function action(name, data = {}, origin) {
     await mutate(() => run(name, data, origin))
     if (name !== 'sync' && !name.startsWith('work-draft')) schedule()
   } catch (e) {
-    if ((name === 'telegram' || name === 'tg-register') && launchUsed) showAccount()
+    if (name === 'accept-manager' && !telegramReady) {
+      invitation = ''
+      modal('Invitation unavailable', '<p>This link may have expired, been used or been cancelled. Ask the profile owner for a new link. To return to your workspace, close this window and open the app from the bot.</p>')
+    } else if ((name === 'telegram' || name === 'tg-register') && launchUsed) showAccount()
     problem(e)
   } finally {
     busy = false
@@ -1140,7 +1219,7 @@ if (initData)
 window.addEventListener('pagehide', stopDirect)
 async function start() {
   if (pilot && !initData) {
-    app.innerHTML = '<main><section class="card"><small>Free Job Apps</small><h1>Open in Telegram</h1><p>Tap Open app in the bot. Have your private invitation code ready if someone invited you.</p><a href="https://t.me/EasyJobAppsBot" rel="noreferrer">Open @EasyJobAppsBot</a></section></main>'
+    app.innerHTML = '<main><section class="card"><small>Free Job Apps</small><h1>Open in Telegram</h1><p>Tap Open app in the bot. If someone sent you a manager link, open that link in Telegram instead.</p><a href="https://t.me/EasyJobAppsBot" rel="noreferrer">Open @EasyJobAppsBot</a></section></main>'
     return
   }
   await lock(async () => {
@@ -1150,8 +1229,14 @@ async function start() {
       await save(scope, state)
     }
   })
-  render()
-  if (initData) showAccount()
+  // An invitation never joins on opening or preview. Only Accept can redeem it.
+  if (initData && pilot && !invitation) {
+    await action('telegram', { auto: true, code: '' })
+    if (!telegramReady) render()
+  } else {
+    render()
+    if (initData) showAccount()
+  }
   if (!ext && !initData && 'serviceWorker' in navigator)
     navigator.serviceWorker.register('./sw.js').catch(() => notice('Offline loading unavailable in this browser.'))
   setInterval(background, 30000)

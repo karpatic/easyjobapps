@@ -26,10 +26,19 @@ from accounts import Accounts
 
 class SampleOnly:
     def __init__(self):
-        self.codes = {"owner-test": 101, "manager-test": 202}
+        self.codes = {"owner-test": 101, "manager-test": 202, "reopen-test": 101,
+                      "new-test": 303, "linked-test": 303, "later-test": 202,
+                      "return-test": 202, "expired-test": 404, "visitor-test": 505}
+
+    def verify_user(self, launch, *, linked=None, **kwargs):
+        if launch not in self.codes:
+            raise ValueError
+        if linked is not None and not linked(self.codes[launch]):
+            return None
+        return {"id": self.verify(launch, **kwargs), "first_name": "Taylor"}
 
     def preapproved(self, uid):
-        return uid == 101
+        return uid in (101, 303, 404)
 
     def verify(self, launch, **kwargs):
         if launch not in self.codes:
@@ -112,7 +121,7 @@ try {
     ],
     env: { PATH: '/usr/bin:/bin', HOME: root, TMPDIR: root },
   })
-  async function register(id, name) {
+  async function register(id, name, pilot = false, invite = "") {
     const p = await browser.newPage({
       viewport: { width: 390, height: 844 },
       isMobile: true,
@@ -125,14 +134,25 @@ try {
     p.on('response', (res) => {
       if (res.status() >= 400) errors.push(res.status() + ' ' + new URL(res.url()).pathname)
     })
-    await p.route('**/*', (route) => {
-      if (new URL(route.request().url()).origin === url) return route.continue()
+    await p.route('**/*', async (route) => {
+      const requested = new URL(route.request().url())
+      if (requested.origin === url) {
+        if (pilot && requested.pathname === '/app.js') {
+          const response = await route.fetch()
+          const body = (await response.text()).replace(
+            "location.origin === 'https://app.easyjobapps.com' && location.pathname === '/workspace/'",
+            'true',
+          )
+          return route.fulfill({ response, body })
+        }
+        return route.continue()
+      }
       errors.push('Unexpected network call')
       return route.abort()
     })
-    await p.goto(url + '/#tgWebAppData=' + id + '-test')
+    await p.goto(url + '/#' + (invite ? 'join=' + invite + '&' : '') + 'tgWebAppData=' + id + '-test')
     if (!name) return p
-    await modal(p).locator('summary').click()
+    if (!pilot) await modal(p).locator('summary').click()
     await fill(p, 'Account name', name)
     await button(modal(p), 'Create account')
     await see(p, 'Who are you helping?')
@@ -235,6 +255,44 @@ try {
   await see(manager, 'Who are you helping?')
   assert.doesNotMatch(await manager.locator('body').innerText(), /Sample profile|Sample Studio|Sample reply/)
   assert.deepEqual(errors, [])
+  const visitor = await register('visitor', null, true)
+  await see(modal(visitor), 'Private beta')
+  assert.equal(await visitor.locator('[data-action=tg-register]').count(), 0)
+  await modal(visitor).locator('summary').click()
+  await modal(visitor).getByLabel('Link code').waitFor()
+  const fresh = await register('new', 'Sam', true)
+  await profile(fresh, 'Test applicant')
+  await tab(fresh, 'Sharing')
+  await button(fresh, 'Invite a manager')
+  const urlField = modal(fresh).getByLabel('One-time manager link')
+  const urlValue = await urlField.inputValue()
+  assert.match(urlValue, /^https:\/\/t\.me\/EasyJobAppsBot[?]start=manager_[a-zA-Z0-9_-]{32}$/)
+  const payload = new URL(urlValue).searchParams.get('start')
+  await modal(fresh).locator('.manager-link svg').waitFor()
+  await button(modal(fresh), 'Close')
+  const receiving = await register('later', null, true, payload)
+  await see(modal(receiving), 'Manager invitation')
+  assert.equal(await receiving.locator('nav .profile').count(), 0)
+  assert.equal(new URL(receiving.url()).hash, '')
+  await button(modal(receiving), 'Accept')
+  await see(receiving.locator('main'), 'Test applicant')
+  await see(receiving.locator('aside'), 'You manage this profile')
+  assert.equal(await receiving.locator('[data-action=delete]').count(), 0)
+  assert.equal(await receiving.locator('.proof').count(), 0)
+  const returning = await register('return', null, true)
+  await see(returning.locator('main'), 'Test applicant')
+  assert.equal(await returning.locator('dialog[open]').count(), 0)
+  const returningOwner = await register('linked', null, true)
+  await see(returningOwner.locator('aside'), 'You own this profile')
+  await tab(returningOwner, 'Sharing')
+  await button(returningOwner, 'Manage access')
+  await modal(returningOwner).getByRole('button', { name: 'Revoke' }).waitFor()
+  const replay = await register('expired', null, true, payload)
+  await button(modal(replay), 'Accept')
+  await see(modal(replay), 'Invitation unavailable')
+  assert.equal(await replay.locator('nav .profile').count(), 0)
+  assert.deepEqual(errors, ['403 /api/telegram'])
+  console.log('Passed mobile registration, QR and link, consent, direct grant, role limits, automatic return and replay rejection.')
   console.log(
     'Passed two Telegram sessions, scope, approval, alert settings, independent jobs, two-way handoff, saved answers, review, volatile storage and revocation.',
   )

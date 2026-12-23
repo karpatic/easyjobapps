@@ -18,11 +18,11 @@ Start the host’s bot in a private chat and tap **Open app**. In the pilot you 
 | Your situation | What to do |
 |---|---|
 | You already use Workspace on the web or in the extension | Link that account first. Select the hosted profile, choose **Sharing → Link my Telegram** and enter the private five-minute code in **Link code** in the Mini App. Never send this code to someone else or paste it into chat. Enable other existing profiles separately. |
-| Someone invited you | Enter their Telegram invitation in **Link code**. You can give a name the owner will recognize. If you have no linked account, the invitation creates a separate account that waits for approval. |
-| You’re new and the host has approved your Telegram ID | Expand **Create a Free Job Apps account with Telegram**, enter your name and select **Create account**. Choose **+ New** to create an applicant profile. A host may also import preassigned contact cards once at registration. |
-| You’ve already connected | Leave **Link code** blank and select **Continue**. You’ll see only the profiles enabled for this Telegram identity. |
+| Someone invited you | Open their private link or scan the QR code. If Telegram asks, tap **Start**. Tap **Open invitation**, then **Accept** if you know the sender. You get your own account and access to that profile. |
+| You’re new and the host has approved your Telegram ID | Choose an account name and tap **Create account**. Choose **Create a profile** to add an applicant. |
+| You’ve already connected | **Open app** signs you in automatically and displays the profiles enabled for this Telegram account. |
 
-The pilot also offers **Practice with sample data** before sign-in. That opens a separate exercise for the approved operator. It has no access to saved applicants. A Workspace invitation alone does not grant practice access.
+The approved operator can send `/practice` to the bot for a separate exercise with a fictional application. It has no access to saved applicants. A workspace invitation alone does not grant practice access.
 
 Launches are single use. After a failed attempt, sign-out or expired session, reopen the Mini App from the bot. Keep it open until your edits sync. Telegram sessions last up to an hour and end on a host restart. The Mini App keeps its workspace state in memory. Synced records persist on the host and downloaded files remain on the device.
 
@@ -30,11 +30,13 @@ Launches are single use. After a failed attempt, sign-out or expired session, re
 
 **Use the applicant as the profile owner.** A manager can handle applications on their behalf. One account can own multiple profiles and manage others.
 
-1. Select the applicant and open **Sharing**. Choose **Invite a manager** to keep ownership. If you created the profile for the applicant, choose **Invite the applicant** to make them the owner. On approval you stay on as a manager without submission permission.
-2. Give the intended recipient the single-use Telegram invitation privately. Finish both the request and approval within ten minutes. If already signed in, the recipient chooses **Join a profile → Telegram invitation code → Request access**. Otherwise they use **Link code** on the sign-in screen.
-3. Compare the confirmation code with the recipient in person or through a separate trusted conversation. In **Sharing** check the name, code and role before choosing **Approve link**. Decline a mismatch. The recipient can choose **Sync now** to see the profile after approval. If the code is lost or expires, cancel the old invitation and start again.
+1. In the private Telegram beta, select the applicant and choose **Sharing → Invite a manager**.
+2. Send the link privately or let your manager scan the QR code. Both contain the same invitation. The first person to accept within ten minutes gets manager access. Anyone who receives a forwarded copy could use it first. Use **Cancel invitation** in Sharing if it goes to the wrong person.
+3. Open **Sharing → Manage access** to revoke access later. The ten minutes apply only to accepting the invitation. Revoking access cannot remove downloaded copies.
 
-**The private pilot uses Telegram invitations with owner approval.** Its managers can prepare drafts and answer questions. They cannot start a submission handoff or record a submission. Viewers and regular transfer codes are available only on hosts that enable regular invitations.
+A manager can read the profile and earlier versions, download documents, edit information, prepare drafts and answer questions. They cannot submit or record a submission through this invitation.
+
+**Ownership changes still require approval.** Choose **Invite the applicant** only to transfer ownership and stay on as a manager. For this and older two-step invitations, the recipient enters the code in **Join a profile** or **Use an invitation or link an existing account**. Compare the confirmation code through a separate trusted conversation before choosing **Approve link**. Complete both steps within ten minutes.
 
 Where enabled, choose **Sharing → Invite someone** for a viewer or manager, including a manager who needs permission to start and record submissions. The recipient signs in on the same host and uses **Join a profile** with the regular invitation field. This code grants access on first use and expires after 48 hours. Share it privately.
 
@@ -112,4 +114,4 @@ node scripts/workspace-extension-smoke.mjs
 node scripts/workspace-team-smoke.mjs
 ```
 
-The team check exercises two synthetic Telegram sessions against a temporary loopback host. It covers approval, alert preferences, handoff, answer reuse, mobile layout, session storage and revocation without messaging real people or contacting employers.
+The team check uses fictional Telegram identities and a temporary loopback host. It covers automatic sign-in, the private beta gate, one-use manager links and QR codes, consent, older invitations, alerts, handoff, answer reuse, mobile layout, volatile storage and revocation without messaging real people or contacting employers.
