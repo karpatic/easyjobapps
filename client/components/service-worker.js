@@ -178,16 +178,16 @@ const fetchData = async (req) => {
   }
 
   let ai
-  const changed = { error: 'The profile or AI settings changed. Try again.' }
+  const changed = { error: 'The profile or AI settings changed. Try again.', reason: 'changed' }
   if (!url.startsWith(chrome.runtime.getURL(''))) {
     const userData = req.profileId && await loadUserData(req.profileId)
     if (!userData) return changed
     ai = FreeJobModels.connection(userData)
     if (!ai.ready || url !== ai.base + '/chat/completions' || fetchOptions.method !== 'POST') {
-      return { error: 'Check the profile AI settings.' }
+      return { error: 'Check the profile AI settings.', reason: 'settings' }
     }
     if (ai.local && !await FreeJobModels.serverAccess(ai.base)) {
-      return { error: 'Allow access to the selected AI server in Settings.' }
+      return { error: 'Allow access to the selected AI server in Settings.', reason: 'permission' }
     }
     if (ai.local && !await sameFormProvider(req.profileId, ai)) return changed
     fetchOptions.redirect = 'error'
@@ -197,22 +197,27 @@ const fetchData = async (req) => {
   }
 
   let response = false
+  let contentType, content
   try {
     response = await fetch(url, fetchOptions)
+    contentType = response.headers.get('Content-Type') || ''
+    if (contentType.includes('application/json')) {
+      content = await response.json()
+    } else if (contentType.includes('application/octet-stream') || contentType.includes('application/pdf') || contentType.startsWith('image/')) {
+      const arrayBuffer = await response.arrayBuffer()
+      content = Array.from(new Uint8Array(arrayBuffer))
+    } else {
+      content = await response.text()
+    }
   } catch (error) {
     if (ai && !await sameFormProvider(req.profileId, ai)) return changed
+    // A malformed error body must not turn a rejected key into a retry.
+    if (response && !response.ok) return { ok: false, status: response.status }
+    if (fetchOptions.signal?.aborted || error?.name === 'TimeoutError') {
+      return { error: 'Fetch timed out.', networkError: true, reason: 'timeout' }
+    }
+    if (response) return { error: 'Could not read the response.', reason: 'invalid' }
     return { error: 'Fetch failed.', networkError: true }
-  }
-  const contentType = response.headers.get('Content-Type') || ''
-  let content
-
-  if (contentType?.includes('application/json')) {
-    content = await response.json()
-  } else if (contentType?.includes('application/octet-stream') || contentType?.includes('application/pdf') || contentType?.startsWith('image/')) {
-    const arrayBuffer = await response.arrayBuffer()
-    content = Array.from(new Uint8Array(arrayBuffer))
-  } else {
-    content = await response.text()
   }
 
   if (ai && !await sameFormProvider(req.profileId, ai)) return changed

@@ -101,7 +101,8 @@ window.applicationForm = (() => {
 
   async function answers(fields, source) {
     const questions = fields.filter(f => f.editable && empty(f)).map(publicField)
-    if (!questions.length || !source.hasKey) return []
+    if (!questions.length) return {}
+    if (!source.hasKey) return { problem: 'Check your AI provider, key and model in Settings to enable autofill.' }
     const { bio, editorData } = source.userData
     const context = {
       questions, bio: bio?.[0]?.text || '', resume: editorData?.resume?.text || '',
@@ -113,15 +114,16 @@ window.applicationForm = (() => {
       'Use exact option labels. Omit unknown, legal, sensitive, consent and eligibility answers.',
       'Do not include code, actions, selectors, placeholders or invented facts.',
     ].join(' ')
-    const result = await callChatGPT([{ role: 'system', content: prompt }, { role: 'user', content: JSON.stringify(context) }])
-    const data = result && JSON.parse(result)
-    if (!Array.isArray(data?.answers)) return []
+    const { value, problem } = await requestPageModel([{ role: 'system', content: prompt }, { role: 'user', content: JSON.stringify(context) }])
+    if (problem) return { problem }
+    const data = value && JSON.parse(value)
+    if (!Array.isArray(data?.answers)) return { problem: 'Could not read the AI answer. Try another model.' }
     const missing = questions.filter(q => !data.answers.some(a => a?.id === q.id && a.value))
     if (missing.length) chrome.runtime.sendMessage({ toAppAction: 'catalogApplicantInfo', data: {
       source: 'apply', profileId: source.profileId, profileSession: source.profileSession,
       context: { formFields: missing },
     } }).catch(() => {})
-    return data.answers
+    return { proposals: data.answers }
   }
 
   function handoff(source, fields, filled, message, target = {}) {
@@ -164,7 +166,9 @@ window.applicationForm = (() => {
     if (!todo.length) return { stage: 'complete', filled: 0, message: 'All recognized fields already have values. Review the page.' }
     const fresh = todo.filter(f => !source.processed?.has(f.el))
     fresh.forEach(f => source.processed?.add(f.el))
-    const proposals = await answers(fresh, source).catch(() => [])
+    const { proposals = [], problem } = await answers(fresh, source).catch(() => ({
+      problem: 'Could not read the AI answer. Try another model.',
+    }))
     if (!(await current(source))) return { stage: 'blocked', filled: 0, message: 'Tab, page, job or profile changed. Check the form before trying again.' }
     // A repeated ID is ambiguous. Leave that field for review even if it appears again.
     const unique = new Map()
@@ -193,7 +197,7 @@ window.applicationForm = (() => {
     const message = 'Filled ' + count + ' of ' + todo.length + ' fields needing attention. '
     if (!remaining.length && count < todo.length) return handoff(source, [], count, message + 'The form changed. Check the page.')
     if (!remaining.length) return { stage: 'complete', filled: count, message: message + 'Check the application and attachments before submitting.' }
-    return handoff(source, remaining, count, message + 'Review the rest below.')
+    return handoff(source, remaining, count, message + (problem || 'Review the rest below.'))
   }
 
   async function reviewField({ reviewId, fieldId, profileId, profileSession, action, value }) {

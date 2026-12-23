@@ -44,7 +44,7 @@ function worker({ check, reply, store = { freeJobAppsActiveProfileId: 'sample', 
       onMessage: { addListener(fn) { receive = fn } }, onInstalled: { addListener() {} },
     },
     contextMenus: { onClicked: { addListener() {} } },
-    permissions: { contains: async () => { check?.(store); return true } },
+    permissions: { contains: async () => check?.(store) !== false },
     storage: { local: { get(keys, callback) {
       const result = structuredClone(Object.fromEntries(keys.map(key => [key, store[key]])))
       return callback ? callback(result) : Promise.resolve(result)
@@ -57,6 +57,7 @@ function worker({ check, reply, store = { freeJobAppsActiveProfileId: 'sample', 
     async fetch(url, options) {
       calls.push({ url, options })
       const content = reply?.(store) ?? 'synthetic answer'
+      if (content instanceof Response) return content
       return Response.json({ choices: [{ message: { content } }] })
     },
   })
@@ -124,7 +125,10 @@ test('form pipeline applies a current answer and leaves an obsolete answer for r
     assert.equal(calls.length, 1)
     assert.equal(result.filled, edit ? 0 : 1)
     assert.equal(name.value, edit ? '' : 'Jana')
-    if (edit) assert.equal(result.stage, 'review')
+    if (edit) {
+      assert.equal(result.stage, 'review')
+      assert.match(result.message, /settings changed/)
+    }
   }
 })
 
@@ -137,4 +141,66 @@ test('network failure after a key change must not trigger another attempt', asyn
   assert.equal(calls.length, 1)
   assert.ok(result.error)
   assert.equal(result.networkError, undefined)
+})
+
+const rejected = status => Response.json({ error: { message: 'private-details' } }, { status })
+const malformed = status => new Response('private-details', { status, headers: { 'Content-Type': 'application/json' } })
+
+for (const [name, reply, warning, attempts] of [
+  ['bad key', () => rejected(401), /API key/, 1],
+  ['forbidden with malformed body', () => malformed(403), /model access/, 1],
+  ['rate limit', () => rejected(429), /request limit/, 2],
+  ['server failure', () => rejected(500), /unavailable/, 2],
+  ['lost connection', () => { throw new Error('private-details') }, /connection/, 2],
+  ['timeout', () => { throw new DOMException('private-details', 'TimeoutError') }, /timed out/, 2],
+  ['invalid HTTP body', () => malformed(200), /read the AI answer/, 1],
+  ['invalid model output', () => 'private-details', /read the AI answer/, 1],
+  ['missing answers', () => '{"private-details":true}', /read the AI answer/, 1],
+  ['refusal', () => Response.json({ choices: [{ message: { refusal: 'private-details' } }] }), /declined/, 1],
+]) {
+  test('Apply explains ' + name + ' without disclosing the provider response', async () => {
+    const field = new Control('First name')
+    const { apply, context, storage, review } = page([field])
+    const { calls, run } = worker({ store: storage, reply })
+    context.chrome.runtime.sendMessage = message => run(message)
+    const result = await apply()
+    assert.equal(calls.length, attempts)
+    assert.equal(field.value, '')
+    assert.equal(result.stage, 'review')
+    assert.match(result.message, warning)
+    assert.equal(result.review.status, result.message)
+    assert.doesNotMatch(JSON.stringify(result), /private-details|fixture-custom-key|models\.example/)
+    assert.ok((await review(result.review, { fieldId: 'review_1', value: 'Jana' })).ok)
+    assert.equal(field.value, 'Jana')
+  })
+}
+
+test('missing server access explains how to grant it and still attaches an existing PDF', async () => {
+  const file = new Control('Resume/CV', '', 'file')
+  const { apply, context, storage } = page([new Control('First name'), file])
+  storage.postData.resume64 = 'data:application/pdf;base64,' + btoa('sample')
+  const { calls, run } = worker({ store: storage, check: () => false })
+  context.chrome.runtime.sendMessage = message => run(message)
+  const result = await apply()
+  assert.equal(calls.length, 0)
+  assert.match(result.message, /Filled 1 of 2.*List models.*Chrome/)
+  assert.equal(await file.files[0].text(), 'sample')
+})
+
+test('only the final model result appears, including a valid response with no answers', async () => {
+  for (const [final, expected, name] of [
+    [rejected(401), /API key/, ''],
+    ['{"answers":[]}', /Review the rest below/, ''],
+    ['{"answers":[{"id":"field_1","value":"Jana"}]}', /Filled 1 of 2.*Review the rest below/, 'Jana'],
+  ]) {
+    const field = new Control('First name')
+    const { apply, context, storage } = page([field, new Control('Veteran status')])
+    const { calls, run } = worker({ store: storage, reply: () => calls.length === 1 ? rejected(429) : final })
+    context.chrome.runtime.sendMessage = async message => message.toSwAction === 'fetchData' ? run(message) : undefined
+    const result = await apply()
+    assert.equal(calls.length, 2)
+    assert.doesNotMatch(result.message, /request limit/)
+    assert.match(result.message, expected)
+    assert.equal(field.value, name)
+  }
 })

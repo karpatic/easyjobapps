@@ -62,22 +62,46 @@ async function handlePageAction(action, data) {
   }
 }
 
-async function callChatGPT(post, type = FreeJobModels.defaultModel, max_tokens = 4096, tools = false, chat = false, task = 'forms') {
+// Never pass provider error text, response headers or rejected inputs into the review.
+function formModelProblem(response) {
+  const { reason, status } = response || {}
+  if (reason === 'permission') return 'In Settings, choose List models and allow Chrome access to this server.'
+  if (reason === 'changed') return 'The profile or AI settings changed. Check them before trying again.'
+  if (reason === 'timeout' || status === 408 || status === 504) return 'The AI request timed out. Try again later.'
+  if (!response) return 'Could not reach the extension. Refresh the job page and try again.'
+  if (response.networkError) return 'Could not reach the AI provider. Check your connection and server URL.'
+  if (status === 401 || status === 403) return 'Check your API key and model access in Settings.'
+  if (status === 429) return 'You reached the AI provider’s request limit. Try again later.'
+  if (status >= 500) return 'The AI provider is unavailable. Try again later.'
+  if (reason === 'invalid') return 'Could not read the AI answer. Try another model.'
+  return 'Check the AI provider and model in Settings.'
+}
+
+async function requestPageModel(post, type = FreeJobModels.defaultModel, max_tokens = 4096, tools = false, chat = false, task = 'forms') {
   const user = window.userData
   const ai = FreeJobModels.connection(user)
-  return FreeJobModels.run(user, task, type, async (model, hasFallback) => {
+  let problem
+  const value = await FreeJobModels.run(user, task, type, async (model, hasFallback) => {
     const data = FreeJobModels.payload(model, post, max_tokens, tools, chat, ai.local)
     const response = await chrome.runtime.sendMessage({
       toSwAction: 'fetchData', url: ai.base + '/chat/completions',
       profileId: user.profileId, hasFallback,
       options: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) },
     }).catch(() => null)
-    if (!response || response.networkError) return null
-    if (!response.ok) return FreeJobModels.retryable(response.status, response.content?.error) ? null : false
+    if (!response?.ok) {
+      problem = formModelProblem(response)
+      return !response || response.networkError || FreeJobModels.retryable(response.status, response.content?.error) ? null : false
+    }
     const message = response.content?.choices?.[0]?.message
-    if (!message || message.refusal) return false
-    return (tools ? message.tool_calls?.[0] : message.content) || false
+    problem = message?.refusal ? 'The model declined this request. Fill in the remaining fields manually.' : ''
+    if (problem) return false
+    return (tools ? message?.tool_calls?.[0] : message?.content) || false
   })
+  return { value, problem }
+}
+
+async function callChatGPT(...args) {
+  return (await requestPageModel(...args)).value
 }
 
 if (jobPage.site && (jobPage.site !== 'LinkedIn' || location.pathname.startsWith('/jobs/'))) {
