@@ -1,5 +1,30 @@
 import { makeChange, restoreChange, mergeChanges } from './merge.js'
 import { batches, rpc, mailbox } from './peer.js'
+// Questions, approval replies and reusable answers never enter the offline log.
+// A server revision selects this tab's current view, scoped to a single grant.
+const teams = new Map()
+export function teamFor(p) {
+  const view = teams.get(p?.id)
+  if (view && p.teamVersion === view.version && p.role === view.role) return view.data
+}
+export function setTeam(p, team) {
+  if (!team || !hosted(p) || p.role === 'viewer') {
+    teams.delete(p.id)
+    delete p.teamVersion
+    return
+  }
+  const prior = teams.get(p.id)
+  if (
+    prior &&
+    prior.role === p.role &&
+    prior.version === p.teamVersion &&
+    JSON.stringify(prior.data) === JSON.stringify(team)
+  )
+    return
+  const version = team.version || crypto.randomUUID()
+  p.teamVersion = version
+  teams.set(p.id, { data: team, version, role: p.role })
+}
 export const hosted = (p) => p.mode === 'hosted'
 export function profileById(state, id = state.active) {
   return state.profiles.find((p) => p.id === id)
@@ -54,6 +79,7 @@ export function applySnapshot(state, p, snapshot) {
 }
 export const api = (state, action, data = {}) => rpc(state.auth.origin, '/api/' + action, state.auth.token, data)
 export function forgetSession(state) {
+  teams.clear()
   state.profiles = state.profiles.filter((p) => !hosted(p))
   if (!profileById(state)) state.active = state.profiles[0]?.id || null
   state.auth = null
@@ -62,6 +88,12 @@ export function forgetSession(state) {
 export async function refresh(state) {
   const me = await api(state, 'me')
   if (me.account.id !== state.auth.account.id) throw Error('Account changed. Sign in again.')
+  state.auth.canCreate = me.canCreate !== false
+  state.auth.inviteOnly = !!me.inviteOnly
+  state.auth.approvalPending = !!me.approvalPending
+  state.auth.teamEnabled = !!me.teamEnabled
+  state.auth.deliveryEnabled = !!me.deliveryEnabled
+  state.auth.postingsEnabled = !!me.postingsEnabled
   state.auth.account = me.account
   state.auth.telegramEnabled = me.telegramEnabled
   state.auth.browserEnabled = me.browserEnabled
@@ -78,9 +110,17 @@ export async function refresh(state) {
     if (p && !hosted(p)) throw Error('Conflicting profile identity.')
     if (!p || p.role !== row.role || p.canSubmit !== row.canSubmit)
       p = { mode: 'hosted', id: row.id, log: [], cursor: 0, pending: [], links: [] }
-    return Object.assign(p, { name: row.name, role: row.role, owner: row.owner, canSubmit: row.canSubmit })
+    if (p.role !== row.role || !me.teamEnabled || row.role === 'viewer') setTeam(p, null)
+    return Object.assign(p, {
+      name: row.name,
+      role: row.role,
+      owner: row.owner,
+      canSubmit: row.canSubmit,
+      telegram: row.telegram,
+    })
   })
   const removed = state.profiles.filter((p) => hosted(p) && !profiles.some((r) => r.id === p.id))
+  for (const row of removed) teams.delete(row.id)
   state.profiles = [...local, ...profiles]
   if (!profileById(state)) state.active = profiles[0]?.id || local[0]?.id || null
   return removed.length
@@ -91,7 +131,13 @@ export async function syncHosted(state, p, call = api) {
   let more = false
   do {
     const push = parts.shift() || []
-    const result = await call(state, 'sync', { profile: p.id, cursor: p.cursor, changes: push })
+    const withTeam = !!state.auth?.teamEnabled && p.role !== 'viewer' && !parts.length
+    const result = await call(state, 'sync', {
+      profile: p.id,
+      cursor: p.cursor,
+      changes: push,
+      ...(withTeam ? { withTeam } : {}),
+    })
     if (
       result.changes.some((op) => op.profile !== p.id) ||
       !Number.isSafeInteger(result.cursor) ||
@@ -103,6 +149,7 @@ export async function syncHosted(state, p, call = api) {
     state.people = { ...state.people, ...result.authors }
     p.cursor = result.cursor
     more = result.more
+    if (withTeam && !more) setTeam(p, result.team)
     for (const op of push) waiting.delete(op.id)
     p.pending = [...waiting]
   } while (more || parts.length)
@@ -120,11 +167,13 @@ export async function syncAll(state) {
           delete p.error
         } catch (e) {
           if (e.status === 401 || e.status === 403) throw e
+          setTeam(p, null)
           p.error = e.message
           issues.push(p.name + ': ' + e.message)
         }
       }
     } catch (e) {
+      teams.clear()
       if ([401, 403].includes(e.status)) {
         if (state.profiles.some((p) => hosted(p) && p.pending.length)) state.auth.locked = true
         else forgetSession(state)

@@ -484,3 +484,119 @@ dialog::backdrop {
   border-radius: 9px;
   font-weight: 600;
 }
+
+/* Applicant-specific routing and Telegram access. */
+.queue-count {
+  background: var(--gold);
+  color: var(--pine);
+  border-radius: 20px;
+  min-width: 23px;
+  padding: 3px 7px;
+  margin-left: auto;
+  font-size: 12px;
+  text-align: center;
+}
+.next-steps,
+.telegram-entry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.next-steps {
+  margin-top: 12px;
+}
+.next-steps button,
+.attention {
+  background: #fff2d1;
+  border-color: #ecd593;
+  color: #73450b;
+}
+.telegram-entry {
+  justify-content: space-between;
+  background: #e9f2f8;
+  border: 1px solid #d3e6f2;
+  color: #215575;
+  padding: 11px 16px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.telegram-entry button {
+  border-color: #c6dae8;
+}
+.telegram > .row + p {
+  margin: 12px 0;
+}
+.share-telegram,
+.join-telegram {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding: 14px 0;
+}
+.share-telegram p,
+.join-telegram summary {
+  margin-bottom: 14px;
+}
+.proof {
+  display: inline-block;
+  padding: 8px 13px;
+  background: var(--light);
+  color: var(--pine);
+  font: 650 19px/1.4 monospace;
+  letter-spacing: 3px;
+  border-radius: 9px;
+  user-select: all;
+}
+.routing {
+  margin: 14px 0;
+  display: grid;
+  gap: 10px;
+  background: #f6f8f5;
+  padding: 12px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.routing .row,
+.question .row:first-child {
+  margin-top: 0;
+}
+.routing .row:empty {
+  display: none;
+}
+.question h3 {
+  margin-top: 12px;
+}
+.question > p {
+  font-size: 15px;
+  color: var(--ink);
+}
+.answer,
+[data-recipient] {
+  background: var(--light);
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: var(--green);
+}
+dialog form[data-action="team-event"] button {
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .next-steps button,
+  .telegram-entry button,
+  .telegram .row button,
+  .routing .row button {
+    flex: 1 0 auto;
+    min-height: 42px;
+  }
+  .routing .row button {
+    font-size: 13px;
+  }
+  .question button {
+    min-height: 44px;
+  }
+  .telegram h2 {
+    max-width: 100%;
+  }
+}

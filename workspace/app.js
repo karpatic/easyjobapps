@@ -9,18 +9,25 @@ import {
   hosted,
   api,
   syncAll,
+  syncHosted,
   refresh,
   forgetSession,
+  teamFor,
+  setTeam,
 } from './sync.js'
 import { pair, readTicket, endpoint, receive, encode, rpc } from './peer.js'
 import { direct } from './direct.js'
 import { isExtension, readProfiles, readProfile, writeProfile } from './extension.js'
 import { renderWork, handleWork, posting } from './work.js'
+import { teamView, needsYou, paused } from './team.js'
 
 const $ = (s) => document.querySelector(s)
 const app = $('#app'),
   dialog = $('#dialog')
 const initData = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData')
+const pilot = location.origin === 'https://app.easyjobapps.com' && location.pathname === '/workspace/'
+const practiceHash = initData && pilot ? location.hash : ''
+let launchUsed = false
 if (initData) history.replaceState(null, '', location.pathname)
 const scope = initData ? 'telegram-' + crypto.randomUUID() : 'workspace'
 const channel = new BroadcastChannel('fja-' + scope)
@@ -38,11 +45,15 @@ const textarea = (label, name, value = '', attrs = '') =>
   `<label>${h(label)}<textarea name="${name}" ${attrs}>${h(value)}</textarea></label>`
 const submit = (text) => `<button class="primary" type="submit">${h(text)}</button>`
 const format = (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const teamUI = teamView({ h, button, submit, field, textarea, format })
+const withTeam = (p) => p && hosted(p) && state.auth?.teamEnabled && p.role !== 'viewer'
+const pendingApprovals = (p) => p.telegram?.pending?.filter((x) => x.proof).length || 0
+const unread = (p) => withTeam(p) ? needsYou(teamFor(p), state.auth.account.id) : 0
 const warning =
   'Recipients can read past versions and save copies. Removing access stops future sync but cannot erase copies.'
 const access = `<label>Permission<select name="role"><option value="viewer">Viewer · read only</option><option value="manager">Manager · edit and prepare</option></select></label><label class="check"><input type="checkbox" name="allow"> Allow managers to start and record submissions</label>`
 const languages = { local: 'On this device', hosted: 'Hosted', peer: 'Shared device' }
-const titles = ['Profile', 'Applications', 'Work', 'Sharing', 'Sync history']
+const titles = (p) => ['Profile', 'Applications', ...(withTeam(p) ? ['Questions'] : []), 'Work', 'Sharing', 'Sync history']
 let state,
   tab = 'Profile',
   timer,
@@ -53,8 +64,21 @@ let state,
   lastStatus = '',
   issue = '',
   historyLimit = 30
+let draftUrl
 let telegramReady = !initData
 const current = () => profileById(state)
+function canHandle(p, job) {
+  if (p.role === 'viewer') return false
+  if (!withTeam(p) || p.role === 'owner') return true
+  const team = teamFor(p)
+  const route = team?.jobs[job]
+  return !!team && (!route || route.manager === state.auth.account.id)
+}
+function workSnapshot(p, snapshot) {
+  if (!withTeam(p) || p.role !== 'manager') return snapshot
+  const jobs = Object.entries(snapshot.applications).filter(([id]) => canHandle(p, id))
+  return { ...snapshot, applications: Object.fromEntries(jobs) }
+}
 function notice(text) {
   const box = $('#notice')
   box.textContent = text
@@ -89,10 +113,14 @@ function offlineLabel(p) {
   if (p?.updated) return 'Last sync ' + format(p.updated)
   return 'Saved on this device'
 }
+function railBadge(p) {
+  const count = unread(p) + pendingApprovals(p)
+  return count ? '<span class="queue-count" aria-label="' + count + ' need your attention">' + count + '</span>' : ''
+}
 function header(p) {
   return `<aside><div class="brand"><b aria-hidden="true">F</b> Free Job Apps</div>
- <div class="rail"><div class="row between"><small>Applicants</small>${button('new', '+ New', '', 'small')}</div>
- <nav aria-label="Applicants">${state.profiles.map((x) => `<button type="button" data-action="select" data-key="${h(x.id)}" class="profile ${x.id === p?.id ? 'selected' : ''}"><span class="avatar">${h(x.name.slice(0, 1).toUpperCase())}</span><span>${h(x.name)}<em>${languages[x.mode]} · ${x.role}</em></span></button>`).join('')}</nav>
+ <div class="rail"><div class="row between"><small>Applicants</small>${state.auth?.canCreate === false ? '' : `${button('new', '+ New', '', 'small')}`}</div>
+ <nav aria-label="Applicants">${state.profiles.map((x) => `<button type="button" data-action="select" data-key="${h(x.id)}" class="profile ${x.id === p?.id ? 'selected' : ''}"><span class="avatar">${h(x.name.slice(0, 1).toUpperCase())}</span><span>${h(x.name)}<em>${languages[x.mode]} · ${x.role}</em></span>${railBadge(x)}</button>`).join('')}</nav>
  <div class="tools">${button('join', 'Join a profile', '', 'railbtn')}${ext ? button('import', 'Import from extension', '', 'railbtn') : ''}
  ${button('account', state.auth?.account.name || 'Sign in or register', '', 'railbtn account')}</div></div></aside>`
 }
@@ -103,16 +131,26 @@ function render() {
   }
   const p = current()
   const snapshot = p && materialize(p.log)
+  if (p && !titles(p).includes(tab)) tab = 'Profile'
+  const team = withTeam(p) && teamFor(p)
+  const uid = state.auth?.account.id
+  const waiting = p && unread(p)
+  const approvals = p && pendingApprovals(p)
   const main = p
     ? `<header><div><small>${h(languages[p.mode])} · ${p.role}${p.owner ? ' · Owned by ' + h(p.owner) : ''}</small>
  <h1>${h(p.name)}</h1><p class="muted">${h(offlineLabel(p))}</p></div>${button('sync', 'Sync now')}</header>
- <nav class="tabs" aria-label="Profile pages">${titles.map((t) => button('page', t, t, t === tab ? 'on' : '')).join('')}</nav>
- <div class="stack">${tab === 'Profile' ? profileView(p, snapshot) : tab === 'Applications' ? jobs(p, snapshot) : tab === 'Sync history' ? historyView(p) : tab === 'Work' ? renderWork(p, snapshot) : sharing(p)}</div>`
-    : `<section class="welcome"><small>Workspace</small><h1>Who are you helping?</h1>
- <p>Keep applications, resumes and updates together for each person. Start on this device or sign in to share a profile.</p>
- <div class="row">${button('new', 'Create a profile', '', 'primary')}${button('join', 'Join a profile')}</div></section>
- <section class="grid"><div class="card"><h2>On this device</h2><p>Work offline. Pair directly with another device when you want to share updates.</p>${ext ? button('import', 'Import from extension') : ''}</div>
- <div class="card"><h2>On a trusted host</h2><p>Use one account across devices. Invite people as managers or viewers and control access.</p>${button('account', state.auth ? 'Manage account' : 'Sign in or register')}</div></section>`
+  ${(waiting && tab !== 'Questions') || (approvals && tab !== 'Sharing') ?
+      `<div class="next-steps" role="status">
+        ${waiting && tab !== 'Questions' ? button('page', 'Needs you · ' + waiting + (waiting === 1 ? ' question' : ' questions'), 'Questions', 'small') : ''}
+        ${approvals && tab !== 'Sharing' ? button('page', 'Review Telegram requests · ' + approvals, 'Sharing', 'small') : ''}
+      </div>` : ''}
+ <nav class="tabs" aria-label="Profile pages">${titles(p).map((t) => button('page', t, t, t === tab ? 'on' : '')).join('')}</nav>
+ <div class="stack">${tab === 'Profile' ? profileView(p, snapshot) : tab === 'Applications' ? jobs(p, snapshot, team, uid) : tab === 'Questions' ? teamUI.inbox(team, uid, snapshot) : tab === 'Sync history' ? historyView(p) : tab === 'Work' ? renderWork(p, workSnapshot(p, snapshot)) : sharing(p)}</div>`
+    : `<section class="welcome"><small>Workspace</small><h1>${state.auth?.approvalPending ? 'Waiting for approval' : 'Who are you helping?'}</h1>
+ <p>${initData ? (state.auth?.approvalPending ? 'Compare the confirmation code with the person who invited you. Sync again after they accept.' : state.auth?.canCreate === false ? 'Ask for a new invitation to open another profile.' : 'Create an applicant profile or join someone else’s.') : 'Keep applications, resumes and updates together for each person. Start on this device or sign in to share a profile.'}</p>
+ <div class="row">${state.auth?.canCreate === false ? '' : `${button('new', 'Create a profile', '', 'primary')}`}${button('join', 'Join a profile')}${initData ? button('sync', 'Sync now') : ''}</div></section>
+ ${initData ? '' : `<section class="grid"><div class="card"><h2>On this device</h2><p>Work offline. Pair directly with another device when you want to share updates.</p>${ext ? button('import', 'Import from extension') : ''}</div>
+ <div class="card"><h2>On a trusted host</h2><p>Use one account across devices. Invite people as managers or viewers and control access.</p>${button('account', state.auth ? 'Manage account' : 'Sign in or register')}</div></section>`}`
   app.innerHTML = header(p) + `<main><div id="sync-status" role="status"></div>${main}</main>`
   dirty = false
   stale = false
@@ -134,7 +172,11 @@ function profileView(p, s) {
   const lock = p.role === 'viewer',
     attr = lock ? 'readonly' : ''
   const extra = Object.keys(s.fields).filter((k) => !Object.hasOwn(standard, k))
-  return `<section class="card"><div class="row between"><h2>Applicant details</h2>${lock ? 'Read only' : button('field', 'Add field')}</div>
+  const link = hosted(p) && state.auth?.telegramEnabled
+  return `${link ? `<div class="telegram-entry">
+      <span>${p.telegram?.enabled ? 'Connected to Telegram' : 'Telegram for ' + h(p.name)}</span>
+      ${button('page', p.telegram?.enabled ? 'Manage Telegram' : 'Link to Telegram', 'Sharing', 'small')}</div>` : ''}
+    <section class="card"><div class="row between"><h2>Applicant details</h2>${lock ? 'Read only' : button('field', 'Add field')}</div>
  <form data-action="details" class="stack"><div class="grid">${Object.keys(standard)
    .filter((k) => k !== 'bio')
    .map((key) => field(standard[key], key, s.fields[key], attr))
@@ -161,19 +203,22 @@ function profileView(p, s) {
  <div class="row">${ext && p.role === 'owner' ? button('export', 'Copy into extension') : ''}
  ${p.role === 'owner' && !initData ? button('clone', hosted(p) ? 'Make a local copy' : 'Copy to host') : ''}${p.role === 'owner' || p.mode === 'peer' ? button('delete', p.mode === 'peer' ? 'Leave device share' : 'Delete profile', p.id, 'danger') : ''}</div>`
 }
-function jobs(p, s) {
+function jobs(p, s, team, uid) {
   const locked = p.role === 'viewer'
   return `<section class="card"><div class="row between"><h2>Applications</h2>${locked ? '' : button('job', 'Add application', '', 'primary')}</div>
  ${
    Object.entries(s.applications)
      .map(([id, a]) => {
+       const editable = canHandle(p, id)
+       const onHold = withTeam(p) && (!team || paused(team, id))
        const records = Object.values(s.submissions).filter((x) => x.job === id)
        return `<article><small>${h(a.status || 'Considering')}</small><h3>${h(a.title)} · ${h(a.company)}</h3><p>${h(a.url)}</p><p class="lines">${h(a.notes)}</p>
  ${records.length ? `<p>Submission recorded · ${h(records.at(-1).at)}</p>` : ''}
  ${s.duplicates.includes(id) ? '<strong class="alert">Possible duplicate submissions. Check receipts.</strong>' : ''}
- <div class="row">${locked ? '' : button('job', 'Edit', id) + button('unjob', 'Remove', id, 'subtle')}
- ${p.canSubmit && !records.length ? (a.url ? button('handoff', 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
- ${hosted(p) && state.auth.browserEnabled && !locked ? button('hostdraft', 'Create hosted draft PDF', id) : ''}</div></article>`
+ <div class="row">${!editable ? '' : button('job', 'Edit', id) + button('unjob', 'Remove', id, 'subtle')}
+ ${p.canSubmit && editable && !records.length && !onHold ? (a.url ? button('handoff', 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
+ ${hosted(p) && state.auth.browserEnabled && editable && !onHold ? button('hostdraft', 'Create hosted draft PDF', id) : ''}</div>
+ ${team ? teamUI.jobLine(team, id, uid, !!records.length, state.auth.postingsEnabled && a.url) : ''}</article>`
      })
      .join('') || '<p>Save a job here to track drafts, interviews and offers.</p>'
  }
@@ -185,7 +230,7 @@ function jobs(p, s) {
 }
 function sharing(p) {
   if (hosted(p))
-    return `<section class="card"><h2>Account access</h2><p>Hosted at ${h(state.auth.origin)}. Owned by ${h(p.owner)}.</p>${p.role === 'owner' ? `<p>${warning}</p><div class="row">${button('members', 'Manage access', '', 'primary')}${button('invite', 'Invite someone')}${button('transfer', 'Transfer ownership')}</div>` : '<p>Only the owner can invite people or change your access.</p>'}</section>`
+    return `${teamUI.telegram(p, state.auth, !!initData)}<section class="card"><h2>Account access</h2><p>Hosted at ${h(state.auth.origin)}. Owned by ${h(p.owner)}.</p>${p.role === 'owner' ? `<p>${warning}</p><div class="row">${button('members', 'Manage access', '', 'primary')}${state.auth.inviteOnly ? '' : `${button('invite', 'Invite someone')}${button('transfer', 'Transfer ownership')}`}</div>` : '<p>Only the owner can invite people or change your access.</p>'}</section>`
   return `<section class="card"><div class="row between"><h2>Paired devices</h2>${p.mode === 'local' ? button('pair', 'Pair a device', '', 'primary') : ''}</div>
  <p>Exchange changes directly while both browsers are open, or use an encrypted mailbox to sync at different times.</p><p>${warning}</p>
  ${p.links
@@ -218,7 +263,7 @@ function historyView(p) {
          (c.device === state.device ? 'This device' : '') ||
          p.links.find((l) => l.id === c.actor)?.label ||
          'Account ' + c.actor.slice(0, 8)
-       return `<article><small>${h(who)} · ${format(c.clock[0])}</small><h3>${h(c.collection)} · ${h(c.key)}</h3><p class="lines">${h(desc.slice(0, 500))}</p>${p.role === 'viewer' || ['submissions', 'settings'].includes(c.collection) ? '' : button('restore', 'Restore this version', c.id)}</article>`
+       return `<article><small>${h(who)} · ${format(c.clock[0])}</small><h3>${h(c.collection)} · ${h(c.key)}</h3><p class="lines">${h(desc.slice(0, 500))}</p>${p.role === 'viewer' || (c.collection === 'applications' && !canHandle(p,c.key)) || ['submissions', 'settings'].includes(c.collection) ? '' : button('restore', 'Restore this version', c.id)}</article>`
      })
      .join('') || '<p>Saved changes will appear here.</p>'
  }
@@ -227,16 +272,14 @@ function historyView(p) {
 
 function showAccount() {
   if (initData && (!telegramReady || !state.auth || state.auth.locked))
-    return modal(
-      'Continue with Telegram',
-      `<form data-action="telegram" class="stack"><p>First time? Get a five-minute code from your signed-in account. Leave blank if already linked.</p>${field('Link code', 'code', '', 'autocomplete="off"')}${submit('Continue')}</form>`,
-    )
+    return launchUsed ? modal('Reopen from Telegram', '<p>Close this window and tap Open app in the bot again for a fresh sign-in.</p>') : modal('Continue with Telegram', teamUI.telegramLogin() +
+      (practiceHash ? button('practice','Practice with sample data','','subtle') : ''))
   const a = state.auth
   if (a && !a.locked)
     return modal(
       a.account.name,
       `<p>${h(a.origin)}</p>
- ${a.telegramEnabled && !initData ? (a.account.telegram ? button('unlink', 'Unlink Telegram') : button('telegram-code', 'Link Telegram')) : ''}
+ ${a.telegramEnabled && !initData ? (a.account.telegram ? button('unlink', 'Unlink Telegram from account') : '<p>To link Telegram, select the hosted applicant and open Sharing.</p>') : ''}
  <p class="muted">Signing out removes this browser’s hosted copies and their device preferences. Local profiles remain available on this device.</p>${button('logout', 'Sign out', '', 'danger')}`,
     )
   modal(
@@ -315,7 +358,10 @@ function modalAction(action, key, p, s) {
     case 'join':
       return modal(
         'Join a profile',
-        `<form data-action="claim" class="stack"><p>Use a one-time account invitation or paste a private device pairing code beginning with FJA1.</p>${textarea('Invitation code', 'code', '', 'required autocomplete="off"')}${submit('Join profile')}</form>`,
+        `${initData ? `<form class="stack" data-action="tg-claim"><p>Request access from the person who invited you, then compare the confirmation code.</p>
+          ${field('Telegram invitation code', 'code', '', 'required autocomplete="off" maxlength="128" autocapitalize="off"')}
+          ${submit('Request access')}</form>` : ''}
+        ${state.auth?.inviteOnly ? '' : `<form data-action="claim" class="stack"><p>${initData ? 'Have a regular Workspace invitation instead?' : 'Use a one-time account invitation or paste a private device pairing code beginning with FJA1.'}</p>${textarea('Invitation code', 'code', '', 'required autocomplete="off"')}${submit('Join profile')}</form>`}`,
       )
     case 'field':
       return modal(
@@ -373,16 +419,111 @@ async function createProfile(name, mode, snapshot) {
   select(state, p.id)
   moved()
 }
+function showProof(proof) {
+  modal('Access requested', `<p>Compare this code with the person who invited you in a separate conversation.</p>
+    <strong class="proof">${h(proof)}</strong><p>They need to approve your request. Sync after they approve to open the profile.</p>
+    ${button('sync', 'Sync now', '', 'primary')}`)
+}
+async function teamAction(action, data, p, call) {
+  if (!withTeam(p)) throw Error('Choose an active hosted profile.')
+  const name = action.slice('team-'.length)
+  if (name === 'check-posting') {
+    const job = materialize(p.log).applications[data.key]
+    confirmAction('Read the public posting for ' + job.title + ' at ' + job.company +
+      ' and route its required questions to this team? Only the listing is fetched. No applicant data or submission goes to the employer.')
+    const trigger = [...app.querySelectorAll('[data-action="team-check-posting"]')].find((b) => b.dataset.key === data.key)
+    if (trigger) {
+      trigger.disabled = true
+      trigger.textContent = 'Checking posting…'
+    }
+    try {
+      if (p.pending?.length) await syncHosted(state, p)
+      const { added, ...team } = await call(name, { job: data.key })
+      setTeam(p, team)
+      tab = 'Questions'
+      notice(added ? 'Added ' + added + (added === 1 ? ' question.' : ' questions.') : 'No new questions found.')
+    } finally {
+      if (trigger) {
+        trigger.disabled = false
+        trigger.textContent = 'Check posting for questions'
+      }
+    }
+    return
+  }
+  if (p.pending?.length) await syncHosted(state, p)
+  if (name === 'redirect') confirmAction('Pass this question to the other person?')
+  if (name === 'forget') confirmAction('Stop using this answer for future questions? Past replies will remain.')
+  if (name === 'event' && data.kind === 'skip') confirmAction('Skip this job and pause its questions?')
+  const request = name === 'redirect' || name === 'forget' ? { id: data.key }
+    : name === 'answer' ? { id: data.id, answer: data.answer.trim(), remember: !!data.remember }
+    : data
+  const team = await call(name, request)
+  setTeam(p, team)
+  dialog.close()
+  if (name === 'ask') tab = 'Questions'
+  if (name === 'answer') {
+    const q = team.questions.find((q) => q.id === data.id)
+    notice(q && team.jobs[q.job]?.status === 'review' ? 'Answer saved. Ready for review.' : 'Answer saved.')
+  } else notice(({ ask: 'Question saved.', redirect: 'Question reassigned.', assign: 'Assignment saved.',
+    event: 'Team updated.', forget: 'Answer removed from reuse.' })[name])
+}
+async function telegramAction(action, data, p, call) {
+  if (action === 'tg-claim') {
+    if (!initData) throw Error('Open the Mini App in Telegram first.')
+    const result = await api(state, 'telegram-claim', { code: data.code.trim() })
+    return showProof(result.proof)
+  }
+  if (!p || !hosted(p)) throw Error('Choose a hosted profile.')
+  if (action === 'tg-create-owner' || action === 'tg-create-manager') {
+    const owner = action === 'tg-create-owner'
+    confirmAction(owner
+      ? 'Invite the applicant to own ' + p.name + '? When you approve, you become a manager without submission permission. This replaces any previous ownership invitation.'
+      : 'Invite a manager to edit ' + p.name + ' and prepare applications? Once approved they can read earlier versions and save copies.')
+    const invite = await call('telegram-invite', { role: owner ? 'owner' : 'manager' })
+    await refresh(state)
+    return secret(owner ? 'Applicant invitation' : 'Manager invitation', invite.code,
+      'Share privately with the intended person. They enter this code in the Telegram Mini App, then compare the confirmation code with you. Expires ' + format(invite.expires * 1000) + '.')
+  }
+  if (action === 'tg-approve' || action === 'tg-cancel') {
+    const request = p.telegram?.pending?.find((i) => i.id === data.key)
+    if (!request) throw Error('Check the current invitations and try again.')
+    const approve = action === 'tg-approve'
+    if (approve) {
+      if (!request.proof) throw Error('Wait for the recipient to request access.')
+      confirmAction('Does ' + request.name + ' have code ' + request.proof + '? Approving grants access to ' +
+        p.name + ' and its history. ' + (request.role === 'owner'
+          ? 'They become owner and you remain a manager without submission permission.'
+          : 'They become a manager without submission permission.'))
+    }
+    await call(approve ? 'telegram-approve' : 'telegram-cancel', { id: request.id })
+  } else {
+    if (action === 'tg-disable') {
+      if (p.pending?.length) throw Error('Sync pending changes before disconnecting.')
+      confirmAction('Turn off access to ' + p.name + ' through your Telegram and stop its alerts? Re-enable access on the web or in the extension.')
+    }
+    if (action === 'tg-notify') confirmAction('Send bot alerts for ' + p.name + ' to your Telegram chat?')
+    await call('telegram-settings', { enabled: action !== 'tg-disable', alerts: action === 'tg-notify' })
+  }
+  issue = (await syncAll(state)).join(' ')
+  if (state.active !== p.id) moved()
+  if (!issue) notice('Telegram access updated.')
+}
 async function run(action, data, origin) {
   const p = current(),
     s = p && materialize(p.log)
   const key = data.key
-  const change = (collection, key, value) => edit(state, p, collection, key, value)
+  const change = (collection, key, value) => {
+    if (collection === 'applications' && Object.hasOwn(s.applications, key) && !canHandle(p,key))
+      throw Error('Check the assigned manager before updating this job.')
+    edit(state, p, collection, key, value)
+  }
   const call = (action, body = {}) => api(state, action, { profile: p.id, ...body })
+  if (action.startsWith('team-')) return teamAction(action, data, p, call)
+  if (action.startsWith('tg-') && action !== 'tg-register') return telegramAction(action, data, p, call)
   if (action.startsWith('work-')) {
     await handleWork(action, data, {
       p,
-      snapshot: s,
+      snapshot: workSnapshot(p, s),
       edit: change,
       save: (pref) => {
         p.preferences = pref
@@ -407,25 +548,33 @@ async function run(action, data, origin) {
     case 'sync':
       issue = (await syncAll(state)).join(' ')
       if (!issue) notice('Up to date.')
+      if (dialog.open && current()) dialog.close()
       return
     case 'signin':
+    case 'tg-register':
     case 'telegram': {
-      const target = action === 'telegram' ? location.origin : endpoint(data.host)
-      const req =
-        action === 'telegram' ? { initData, code: data.code.trim() } : { name: data.name, password: data.password }
+      const viaTelegram = action !== 'signin'
+      const target = viaTelegram ? location.origin : endpoint(data.host)
+      const req = action === 'tg-register' ? { initData, register: true, name: data.name.trim() }
+        : action === 'telegram' ? { initData, code: data.code.trim() } : { name: data.name, password: data.password }
+      if (action === 'telegram' && req.code.startsWith('invite_') && data.display?.trim()) req.name = data.display.trim()
+      if (viaTelegram) launchUsed = true
       const auth = await rpc(
         target,
-        '/api/' + (action === 'telegram' ? 'telegram' : data.register ? 'register' : 'login'),
+        '/api/' + (viaTelegram ? 'telegram' : data.register ? 'register' : 'login'),
         null,
         req,
       )
       if (state.auth?.locked && (state.auth.account.id !== auth.account.id || state.auth.origin !== target))
         throw Error('Sign back into the same account to recover pending edits.')
-      state.auth = { ...auth, origin: target }
+      state.auth = { token: auth.token, account: auth.account, origin: target }
       telegramReady = true
       issue = (await syncAll(state)).join(' ')
-      state.active = state.profiles.find(hosted)?.id || state.active
+      const first = viaTelegram && state.profiles.find((profile) => unread(profile))
+      state.active = first?.id || state.profiles.find(hosted)?.id || state.active
       moved()
+      if (first) tab = 'Questions'
+      if (auth.proof) showProof(auth.proof)
       return
     }
     case 'logout':
@@ -444,8 +593,8 @@ async function run(action, data, origin) {
     case 'telegram-code':
       return secret(
         'Link Telegram',
-        (await api(state, 'telegram-link')).code,
-        'Open the bot’s Mini App and paste this code there within five minutes. Never send it in a message.',
+        (await call('telegram-link')).code,
+        'For your own Telegram only. Enter this code in the Mini App within five minutes to open ' + p.name + '. Never share this sign-in code or send it in a chat.',
       )
     case 'unlink':
       confirmAction('Unlink Telegram and end its sessions?')
@@ -523,6 +672,14 @@ async function run(action, data, origin) {
           return
         }
       }
+      if (withTeam(current())) {
+        const latest = await call('team')
+        setTeam(current(), latest)
+        if (!canHandle(current(), key) || paused(latest, key)) {
+          notice('Check the assignment and resolve any blockers before submission.')
+          return
+        }
+      }
       const live = materialize(current().log)
       const job = live.applications[key]
       if (
@@ -543,6 +700,14 @@ async function run(action, data, origin) {
       )
     }
     case 'record': {
+      if (withTeam(p)) {
+        const team = await call('team')
+        setTeam(p, team)
+        if (!canHandle(p, key) || paused(team, key)) {
+          notice('Resolve this job’s questions or resume it before recording a submission.')
+          return
+        }
+      }
       if (Object.values(s.submissions).some((x) => x.job === key)) throw Error('Already recorded.')
       confirmAction(
         'Have you already submitted this application? This records it permanently. Nothing will be sent.',
@@ -556,16 +721,22 @@ async function run(action, data, origin) {
     }
     case 'hostdraft': {
       confirmAction(
-        'Use the host’s browser to create a PDF from the saved applicant and job? The PDF will be shared with everyone on this profile. No employer will be contacted.',
+        'Create a PDF with the hosted browser? Drafts with answers are private downloads. Other drafts go to shared Documents. No employer will be contacted.',
       )
       if (p.pending.length) throw Error('Sync the profile first.')
-      const { draft } = await call('draft', { job: key })
+      const { draft, private: personal } = await call('draft', { job: key })
+      if (personal) {
+        draftUrl = URL.createObjectURL(new Blob([Uint8Array.from(atob(draft.data), (c) => c.charCodeAt(0))], { type: 'application/pdf' }))
+        return modal('Private application draft', `<p>Your PDF contains answers. Only download it on a trusted device. It stays out of shared Documents.</p>
+          <a class="handoff" download="Application draft.pdf" href="${h(draftUrl)}">Download private draft</a>`)
+      }
       change('documents', 'draft-' + key.slice(0, 500), draft)
       notice('Draft saved in Documents.')
       break
     }
     case 'restore': {
       const item = p.log.find((c) => c.id === key)
+      if (item.collection === 'applications' && !canHandle(p, item.key)) throw Error('Check the job assignment before restoring.')
       confirmAction('Restore this version of ' + item.key + '? Newer versions remain in history.')
       edit(state, p, item.collection, item.key, undefined, key)
       break
@@ -754,6 +925,7 @@ async function action(name, data = {}, origin) {
   }
   busy = true
   try {
+    if (name === 'practice' && practiceHash && !telegramReady && !launchUsed) return location.replace('/' + practiceHash)
     if (name === 'close') return dialog.close()
     if (name === 'copy') {
       const code = $('#code')
@@ -795,6 +967,10 @@ async function action(name, data = {}, origin) {
     }
     if (['new', 'join', 'account', 'job', 'field', 'pair', 'invite', 'direct'].includes(name))
       return modalAction(name, data.key, p, p && materialize(p.log))
+    if (['team-compose','team-reply','team-choose','team-events'].includes(name))
+      return teamUI.show(name, data.key, {
+        team: teamFor(p), uid: state.auth.account.id, snapshot: materialize(p.log), modal,
+      })
     if (name === 'members') return members(p)
     if (name === 'import') {
       const options = await readProfiles()
@@ -819,6 +995,7 @@ async function action(name, data = {}, origin) {
     await mutate(() => run(name, data, origin))
     if (name !== 'sync' && !name.startsWith('work-draft')) schedule()
   } catch (e) {
+    if ((name === 'telegram' || name === 'tg-register') && launchUsed) showAccount()
     problem(e)
   } finally {
     busy = false
@@ -854,6 +1031,10 @@ async function background() {
         }
         const changed =
           state.active !== next.active ||
+          state.auth?.account.telegram !== next.auth?.account.telegram ||
+          state.auth?.deliveryEnabled !== next.auth?.deliveryEnabled ||
+          state.auth?.teamEnabled !== next.auth?.teamEnabled ||
+          state.auth?.postingsEnabled !== next.auth?.postingsEnabled ||
           state.profiles.length !== next.profiles.length ||
           state.profiles.some((p) => {
             const n = profileById(next, p.id)
@@ -863,6 +1044,8 @@ async function background() {
               p.pending?.length !== n.pending?.length ||
               p.role !== n.role ||
               p.canSubmit !== n.canSubmit ||
+              p.teamVersion !== n.teamVersion ||
+              JSON.stringify(p.telegram) !== JSON.stringify(n.telegram) ||
               p.links.length !== n.links.length
             )
           })
@@ -901,6 +1084,11 @@ function resetView() {
     })
 }
 dialog.addEventListener('close', () => {
+  if (dialog.open) return
+  if (draftUrl) {
+    URL.revokeObjectURL(draftUrl)
+    draftUrl = null
+  }
   dialog.replaceChildren()
   resetView()
 })
@@ -913,6 +1101,14 @@ document.addEventListener('click', (e) => {
 document.addEventListener('submit', (e) => {
   e.preventDefault()
   action(e.target.dataset.action, Object.fromEntries(new FormData(e.target, e.submitter)), e.target)
+})
+dialog.addEventListener('input', (e) => {
+  if (e.target.matches('form[data-action="telegram"] [name="code"]'))
+    dialog.querySelector('[data-invite-name]').hidden = !e.target.value.trim().startsWith('invite_')
+})
+dialog.addEventListener('change', (e) => {
+  if (e.target.matches('[data-action="team-ask"] [name="kind"]'))
+    teamUI.updateRecipient(e.target, teamFor(current()), state.auth.account.id)
 })
 app.addEventListener('input', () => {
   dirty = true
@@ -943,6 +1139,10 @@ if (initData)
   })
 window.addEventListener('pagehide', stopDirect)
 async function start() {
+  if (pilot && !initData) {
+    app.innerHTML = '<main><section class="card"><small>Free Job Apps</small><h1>Open in Telegram</h1><p>Tap Open app in the bot. Have your private invitation code ready if someone invited you.</p><a href="https://t.me/EasyJobAppsBot" rel="noreferrer">Open @EasyJobAppsBot</a></section></main>'
+    return
+  }
   await lock(async () => {
     state = await load(scope)
     if (!state || initData) {

@@ -1,6 +1,7 @@
 // State is local to this installation. Serialise edits across tabs; commit a
 // complete checkpoint (outbox + received cursor + log) in one IDB transaction.
-const database = new Promise((resolve, reject) => {
+let connection
+const database = () => connection ??= new Promise((resolve, reject) => {
   const request = indexedDB.open('FreeJobAppsWorkspace', 1)
   request.onupgradeneeded = () => request.result.createObjectStore('checkpoints')
   request.onsuccess = () => resolve(request.result)
@@ -9,7 +10,7 @@ const database = new Promise((resolve, reject) => {
 let volatile
 export async function load(scope) {
   if (scope.startsWith('telegram-')) return structuredClone(volatile)
-  const db = await database
+  const db = await database()
   return new Promise((resolve, reject) => {
     const req = db.transaction('checkpoints').objectStore('checkpoints').get(scope)
     req.onsuccess = () => resolve(req.result)
@@ -21,7 +22,7 @@ export async function save(scope, state) {
     volatile = structuredClone(state)
     return
   }
-  const db = await database
+  const db = await database()
   return new Promise((resolve, reject) => {
     const tx = db.transaction('checkpoints', 'readwrite')
     tx.objectStore('checkpoints').put(state, scope)

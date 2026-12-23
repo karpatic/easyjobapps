@@ -1,5 +1,5 @@
 // Cache only the offline editor. Never cache responses, Telegram launches or credentials.
-const cacheName = 'fja-workspace-v1'
+const cacheName = 'fja-workspace-v2'
 const assets = [
   './',
   'index.html',
@@ -11,6 +11,7 @@ const assets = [
   'store.js',
   'style.css',
   'sync.js',
+  'team.js',
   'work.js',
 ]
 self.addEventListener('install', (e) => e.waitUntil(caches.open(cacheName).then((c) => c.addAll(assets))))

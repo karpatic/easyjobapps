@@ -11,21 +11,67 @@ In the extension, select **Workspace** next to the profile picker. You can also 
 
 Use one private browser profile per person. Everyone who can open this browser can open its local profiles. Signing out removes hosted copies and their local preferences. Local profiles remain. A hosted workspace saves readable data on the chosen server. Only use a host you trust.
 
+## Open a hosted workspace in Telegram
+
+Start the host’s bot in a private chat and tap **Open app**. The private pilot uses [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) and requires a fresh Telegram launch. Opening the pilot in an ordinary browser points you back to the bot. Use **Continue with Telegram** to get back to the sign-in screen if you close it. Use a separate account for each person, even when you share a profile.
+
+| Your situation | What to do |
+|---|---|
+| You already use Workspace on the web or in the extension | Link that account first. Select the hosted profile, choose **Sharing → Link my Telegram** and enter the private five-minute code in **Link code** in the Mini App. Never send this code to someone else or paste it into chat. Enable other existing profiles separately. |
+| Someone invited you | Enter their Telegram invitation in **Link code**. You can give a name the owner will recognize. If you have no linked account, the invitation creates a separate account that waits for approval. |
+| You’re new and the host has approved your Telegram ID | Expand **Create a Free Job Apps account with Telegram**, enter your name and select **Create account**. Choose **+ New** to create an applicant profile. A host may also import preassigned contact cards once at registration. |
+| You’ve already connected | Leave **Link code** blank and select **Continue**. You’ll see only the profiles enabled for this Telegram identity. |
+
+The pilot also offers **Practice with sample data** before sign-in. That opens a separate exercise for the approved operator. It has no access to saved applicants. A Workspace invitation alone does not grant practice access.
+
+Launches are single use. After a failed attempt, sign-out or expired session, reopen the Mini App from the bot. Keep it open until your edits sync. Telegram sessions last up to an hour and end on a host restart. The Mini App keeps its workspace state in memory. Synced records persist on the host and downloaded files remain on the device.
+
 ## Work with another person
 
-Choose **Sharing → Invite someone** on a hosted profile. Give the code privately to the recipient. They sign in on the same host and select **Join a profile**. The invitation works once and expires after 48 hours. Use **Manage access** to cancel pending invitations or revoke a member. To change a role, revoke the old grant and invite the person again.
+**Use the applicant as the profile owner.** A manager can handle applications on their behalf. One account can own multiple profiles and manage others.
+
+1. Select the applicant and open **Sharing**. Choose **Invite a manager** to keep ownership. If you created the profile for the applicant, choose **Invite the applicant** to make them the owner. On approval you stay on as a manager without submission permission.
+2. Give the intended recipient the single-use Telegram invitation privately. Finish both the request and approval within ten minutes. If already signed in, the recipient chooses **Join a profile → Telegram invitation code → Request access**. Otherwise they use **Link code** on the sign-in screen.
+3. Compare the confirmation code with the recipient in person or through a separate trusted conversation. In **Sharing** check the name, code and role before choosing **Approve link**. Decline a mismatch. The recipient can choose **Sync now** to see the profile after approval. If the code is lost or expires, cancel the old invitation and start again.
+
+**The private pilot uses Telegram invitations with owner approval.** Its managers can prepare drafts and answer questions. They cannot start a submission handoff or record a submission. Viewers and regular transfer codes are available only on hosts that enable regular invitations.
+
+Where enabled, choose **Sharing → Invite someone** for a viewer or manager, including a manager who needs permission to start and record submissions. The recipient signs in on the same host and uses **Join a profile** with the regular invitation field. This code grants access on first use and expires after 48 hours. Share it privately.
 
 | Action | Owner | Manager | Viewer |
 |---|---|---|---|
 | Read applicant records and earlier versions | Yes | Yes | Yes |
-| Edit details, jobs, skills and PDFs | Yes | Yes | No |
-| Prepare drafts or request a browser review | Yes | Yes | No |
-| Start and record a submission in Workspace | Yes | If granted | No |
+| Edit shared applicant details, skills and PDFs | Yes | Yes | No |
+| Edit jobs and prepare drafts | Yes | Unassigned jobs or their own assignments | No |
+| Read job questions and answers | Yes | Assigned jobs only | No |
+| Start a handoff and record a submission | Yes | If granted and handling the job | No |
 | Manage access, transfer ownership or delete the profile | Yes | No | No |
 
-**Transfer ownership** creates a code that gives the recipient ownership when claimed. You immediately lose access. Other managers and viewers keep their permissions. Revoking access cannot recall copies or undo a download. A disconnected browser can still display cached information until it reconnects.
+On a password-enabled host, **Transfer ownership** creates a regular code that gives the recipient ownership when claimed. You immediately lose access. Other managers and viewers keep their permissions. Use the Telegram **Invite the applicant** option above if you want to stay on as a manager.
 
-For Telegram, first link the account from a web or extension login. Choose **Link Telegram**, open the same bot’s Mini App and paste the five-minute code into the app. Do not send it to the chat. On future launches leave the field blank. A fresh signed launch is required each time. The host must have enabled and approved your Telegram ID. Keep the Mini App open until edits sync. Its temporary session and drafts use memory only.
+Use **Sharing → Manage access → Revoke** to remove a member. This cancels pending invitations and returns that manager’s jobs to the owner. To change roles, revoke the old grant and invite the person again. Revoking access cannot recall copies or undo a download. A disconnected browser can still display cached information until it reconnects.
+
+For an account with a password, **Disconnect this profile** stops your Telegram access and alerts for that profile. Use the web app or extension to enable it again. **Unlink Telegram from account** there ends all of your account’s Telegram sessions. Telegram-only accounts must keep their sign-in method and can mute alerts instead.
+
+## Decide who answers
+
+In **Applications**, save a job. The owner can use **Assign manager** to select who handles that specific application, including the owner. A manager who adds a job handles it automatically. For an unassigned job started by the owner, the only manager is selected by default. With multiple managers, the owner handles it until someone is assigned. Reassigning a job gives the new manager access to the job’s previous answers.
+
+Choose **Ask a question** and check the topic. Auto-detection uses the wording, so choose a specific topic when the recipient matters.
+
+| Topic or update | Who gets it |
+|---|---|
+| Work history, eligibility, salary or personal details | Applicant (profile owner) |
+| Resume choice, application decisions, review, browser problems or an unrecognized topic | Person handling that job |
+| Interview invitation | Both |
+
+Open **Questions** to answer or choose **Ask** followed by the other person’s name to pass it over. Only the current recipient can reply. Only the owner and assigned manager can read the conversation. Keep private answers out of shared job notes and **Documents**.
+
+An open question pauses that job’s draft and submission handoff. Other jobs continue. The last reply marks the job ready for review. Use **Update team** to flag a problem, request review, report an interview or skip a job. **Resume application** reopens any unanswered questions. The team still reviews the draft manually.
+
+Only the owner can opt into **Reuse my answer** for a personal question. A later question with matching text and topic on that profile can then receive the saved answer automatically. The assigned manager can read the resulting answer. **Questions → Saved answers → Stop reusing** prevents future reuse and keeps past replies. Ownership changes clear the reusable answers.
+
+**Bot alerts are optional.** Each owner or manager starts the bot in a private chat and chooses **Sharing → Turn on bot alerts** per profile. Alerts identify the type of update. Names, employers, questions, answers and documents stay out of the message. Telegram receives the recipient ID, update type and delivery time. **Mute bot alerts** stops future alerts. Messages already in flight may arrive. If delivery is unavailable or an alert expires, check **Questions** and **Applications** in the app.
 
 ## Share without an account server
 
@@ -37,11 +83,21 @@ On a device-only profile, choose **Sharing → Pair a device**. Choose a permiss
 
 ## Day-to-day use
 
-Use **Applications** to save a posting. Use **Work** to connect browsers or choose an AI provider separately for each browser and profile. Job review requests wait for approval on the other browser. Drafting shows the destination and text before sending. API keys stay on the device. A server with browser drafting enabled can print a job worksheet from the current profile. It does not visit an employer. **Review for submission** checks the destination and opens a handoff. You finish the form yourself and choose **Record submission** afterward. Workspace never submits a job automatically. The original side panel has separate automation controls.
+Use **Work** to connect browsers or choose an AI provider separately for each browser and profile. Job review requests wait for approval on the other browser. Drafting shows the destination and text before sending. API keys stay on the device.
+
+- **Check posting for questions** appears on supported public Greenhouse and Storyblok postings when enabled by the host. After confirmation, the host reads the public listing using its board and job number. It sends no applicant data or answers. The check routes selected required questions and skips duplicates, common contact fields and sensitive declarations. Always review the employer’s full form yourself.
+- **Create hosted draft PDF** prints a worksheet without visiting an employer. A draft containing answers is a private download. Other drafts go to the profile’s shared **Documents**. Download private drafts only on a trusted device.
+- **Review for submission** checks the destination before offering a link. Opening the link shares your visit with the employer. **Workspace never submits for you.** Finish on the employer’s site, then choose **Record submission** to log what you did. The original side panel has separate automation controls.
 
 The extension and web editor keep a local change log in IndexedDB. Open the web app online once before working offline. With the workspace open, sync runs after edits, on reconnect and about every 30 seconds. Use **Sync now** to refresh immediately. Different fields combine and edits to the same field use the newest edit time, with a deterministic tie breaker. Device clocks should be accurate. Changes over five minutes ahead are rejected until the clock catches up. A removal blocks old offline edits from restoring that item.
 
 **Sync history** identifies authors and devices. Restoring an old field, job or document creates a new edit. Replace a PDF with the same file name to retain earlier versions. Submission records are permanent while the profile exists. The same posting URL gives independent applicants' copies of that job a consistent identifier within a profile. Conflicting submissions are flagged for review. Different links to the same posting can still look like different jobs.
+
+## Hosting choices
+
+The extension and device pairing work without a hosted account. For shared accounts, use a compatible companion host. A loopback host is suitable for a local trial. A remote Mini App requires HTTPS, a verified Telegram launch and the host’s approval or invitation policy. A private operator can keep password registration closed and allow invited Telegram users to request access. Browser drafts, public posting reads and bot delivery can be enabled independently. Bot delivery also needs a running sender.
+
+Keep credentials, account storage and Telegram launch data out of published assets, caches and logs. Serve the editor with its matching modules and service worker. Only static editor files are eligible for offline caching. The Mini App does not register the offline worker. A standalone installation may omit the pilot’s practice page entirely.
 
 ## Local verification
 
@@ -53,4 +109,7 @@ export FJA_PLAYWRIGHT=/path/to/playwright-core/index.mjs
 export FJA_CHROME=/path/to/chromium
 node scripts/workspace-smoke.mjs
 node scripts/workspace-extension-smoke.mjs
+node scripts/workspace-team-smoke.mjs
 ```
+
+The team check exercises two synthetic Telegram sessions against a temporary loopback host. It covers approval, alert preferences, handoff, answer reuse, mobile layout, session storage and revocation without messaging real people or contacting employers.
