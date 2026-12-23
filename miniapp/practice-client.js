@@ -2,7 +2,7 @@
 import { postingRef, postingText } from './posting.js'
 
 export const months = 'January February March April May June July August September October November December'.split(' ')
-const actions = ['fill', 'no-month', ...months, 'agree', 'clear', 'finish']
+const reviewActions = ['resume', 'no-month', ...months, 'agree', 'clear', 'finish']
 const ticket = /^[A-Za-z0-9_-]{43}$/
 
 export function takeLaunch({ location, history, Telegram }) {
@@ -19,13 +19,14 @@ export function takeLaunch({ location, history, Telegram }) {
 function snapshot(state) {
   if (state?.phase === 'idle') return { phase: 'idle' }
   if (!['ready', 'review', 'done'].includes(state?.phase) ||
+      (state.view !== undefined && state.view !== 'form' && !(state.phase === 'review' && state.view === 'resume')) ||
       typeof state.run !== 'string' || !state.run || !Number.isSafeInteger(state.revision) ||
       state.revision < 0 || typeof state.image !== 'string' || state.image.length > 1024 * 1024 ||
       !state.image.startsWith('iVBORw0KGgo') || !/^[A-Za-z0-9+/]+=*$/.test(state.image)) {
     throw Error('Invalid practice view')
   }
   return {
-    phase: state.phase, run: state.run, revision: state.revision,
+    phase: state.phase, run: state.run, revision: state.revision, view: state.view || 'form',
     month: months.includes(state.month) ? state.month : '', agreed: state.agreed === true,
     image: 'data:image/png;base64,' + state.image,
   }
@@ -78,7 +79,10 @@ export function createPractice() {
       body.run = current.run
       body.revision = current.revision
       if (op === 'action') {
-        if (!actions.includes(action)) throw Error('Invalid practice action')
+        const allowed = current.view === 'resume' ? action === 'form'
+          : current.phase === 'ready' ? action === 'fill'
+          : current.phase === 'review' && reviewActions.includes(action)
+        if (!allowed) throw Error('Invalid practice action')
         body.action = action
       }
     } else if (op !== 'state' && (op !== 'start' || current?.phase !== 'idle')) {

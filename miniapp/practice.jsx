@@ -8,22 +8,26 @@ const labels = {
   connect: 'Checking access…', start: 'Opening your private browser…',
   state: 'Checking your session…', stop: 'Closing practice…',
   fill: 'Filling the form and attaching a sample PDF…',
+  resume: 'Opening the attached PDF…', form: 'Returning to the application…',
   action: 'Updating the form…', finish: 'Checking the practice receipt…',
 }
 
 function FormImage({ state }) {
   const dialog = useRef()
+  const pdf = state.view === 'resume'
+  const name = pdf ? 'PDF' : 'form'
   const image = <img data-practice="image" src={state.image}
-    alt={'Cedar Studio sample form in the private browser' +
+    alt={pdf ? 'Attached sample resume PDF, page 1 of 1' : 'Cedar Studio sample form in the private browser' +
       (state.phase === 'ready' ? ', ready to fill' : ', filled with fictional details and a sample resume')}/>
-  return <div className="practice-preview">
-    <button data-practice="zoom" aria-label="Enlarge form" onClick={() => dialog.current.showModal()}>
+  return <div className="practice-preview" data-view={state.view}>
+    <button data-practice="zoom" aria-label={'Enlarge ' + name} onClick={() => dialog.current.showModal()}>
       {image}<span><Icon name="scan" size={16}/>Enlarge</span>
     </button>
-    <dialog aria-label="Full size form" ref={dialog}>
-      <div><strong>Cedar Studio</strong><button className="circle" aria-label="Close full size form"
+    <dialog aria-label={'Full size ' + name} ref={dialog}>
+      <div><strong>{pdf ? 'Sample resume · PDF' : 'Cedar Studio'}</strong>
+        <button className="circle" aria-label={'Close full size ' + name}
         onClick={() => dialog.current.close()}><Icon name="x"/></button></div>
-      <div className="practice-pan"><img src={state.image} alt="Full size sample application"/></div>
+      <div className="practice-pan"><img src={state.image} alt={pdf ? 'Full size resume PDF' : 'Full size sample application'}/></div>
     </dialog>
   </div>
 }
@@ -117,7 +121,7 @@ export default function Practice({ useTelegram }) {
   const working = useRef(false)
   const closePosting = () => setJob(null)
   useTelegram(job ? closePosting : null)
-  useEffect(() => { window.scrollTo(0, 0) }, [job, state.phase])
+  useEffect(() => { window.scrollTo(0, 0) }, [job, state.phase, state.view])
   useEffect(() => {
     let disposed = false
     async function begin() {
@@ -126,7 +130,7 @@ export default function Practice({ useTelegram }) {
         if (!disposed) setState(view)
       } catch (err) {
         if (!disposed) {
-          setError(err.status === 503 || err.status === 409
+          setError([503, 409, 429].includes(err.status)
             ? 'Practice is unavailable right now. Try opening it again in a moment.'
             : reopen)
           setLocked(true)
@@ -166,25 +170,30 @@ export default function Practice({ useTelegram }) {
     if (busy || locked || working.current || (uncertain && op !== 'state')) return
     working.current = true
     setLookupError('')
-    setBusy(action === 'fill' || action === 'finish' ? action : op)
+    setBusy(labels[action] ? action : op)
     setPending(action)
     setError('')
     try {
+      let full = false
       const view = await client.run(op, action).catch(err => {
-        if (op === 'state' || err.status !== 409) throw err
+        full = op === 'start' && err.status === 429
+        if (op === 'state' || (!full && err.status !== 409)) throw err
         setBusy('state')
-        setError('The session changed. Review the latest form before continuing.')
+        if (!full) setError('The session changed. Review the latest form before continuing.')
         return client.run('state')
       })
       setState(view)
       setUncertain(false)
-      if (view.phase === 'idle' && op !== 'stop') setError('Practice has ended. Start a new session when you’re ready.')
+      if (view.phase === 'idle' && op !== 'stop') setError(full
+        ? 'All practice browsers are busy. Try starting again in a minute.'
+        : 'Practice has ended. Start a new session when you’re ready.')
     } catch (err) {
       if (err.status === 401 || err.status === 403) {
         requireSignIn()
       } else {
         setUncertain(true)
         setError(err.status === 409 ? 'The session changed. Check its current state before continuing.'
+          : err.status === 429 ? 'Practice is busy. Wait a moment, then check your session.'
           : err.status === 503 ? 'The private browser is unavailable. Try checking again in a moment.'
           : 'Connection interrupted. Check the session to see what happened.')
       }
@@ -237,9 +246,17 @@ export default function Practice({ useTelegram }) {
           <button className="primary wide" data-practice="fill" disabled={!!busy || uncertain}
             onClick={() => send('action', 'fill')}>Fill sample application</button>
         </>}
-        {phase === 'review' && <>
+        {state.view === 'resume' && <>
+          <h2>Attached resume</h2>
+          <p>Sample PDF · 1 page. Tap the image to read it at full size.</p>
+          <button className="primary wide" data-practice="form" disabled={!!busy || uncertain}
+            onClick={() => send('action', 'form')}>Back to application</button>
+        </>}
+        {phase === 'review' && state.view === 'form' && <>
           <h2>Review the application</h2>
           <fieldset disabled={!!busy || uncertain}>
+            <button className="secondary wide" data-practice="resume"
+              onClick={() => send('action', 'resume')}><Icon name="docs" size={17}/> Review attached PDF</button>
             <label>Preferred start month
               <select id="practice-month" value={chosenMonth} onChange={event => send('action', event.target.value || 'no-month')}>
                 <option value="">Choose a month</option>

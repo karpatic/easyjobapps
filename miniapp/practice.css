@@ -27,6 +27,7 @@ main.frame>.practice-launch { margin-bottom:18px }
 .practice-body { display:grid; gap:13px; align-items:start }
 .practice-preview>button { display:block; position:relative; border-radius:16px; border:1px solid var(--line); overflow:hidden; width:100%; background:#fafaf8; cursor:zoom-in }
 .practice-preview>button>img { display:block; width:100%; height:auto; max-height:36dvh; object-fit:contain }
+.practice-preview[data-view=resume]>button>img { max-height:50dvh }
 .practice-preview>button>span { position:absolute; top:9px; right:8px; background:#153b33; color:white; display:flex; align-items:center; gap:5px; border-radius:18px; padding:6px 9px; font-size:12px; box-shadow:var(--shadow) }
 .practice-preview dialog { max-width:685px }
 .practice-preview dialog>div:first-child { display:flex; justify-content:space-between; align-items:center; padding:9px 16px }

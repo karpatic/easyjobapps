@@ -73,6 +73,45 @@ test('practice sends only the chosen actions and server-issued revisions, never 
   ])
 })
 
+test('the attached PDF is a separate review view with only return or stop available', async t => {
+  const application = { ...review, agreed: true, month: 'May' }
+  const pdf = { ...application, image: 'iVBORw0KGgoAAA==', view: 'resume', revision: 2 }
+  const calls = bridge(t, session(application), pdf, { ...application, view: 'form', revision: 3 },
+    { ...pdf, revision: 4 }, idle)
+  const app = createPractice()
+  const first = await app.connect({ initData })
+  assert.equal(first.view, 'form')
+  await assert.rejects(app.run('action', 'form'))
+  const page = await app.run('action', 'resume')
+  assert.equal(page.phase, 'review')
+  assert.equal(page.view, 'resume')
+  assert.equal(page.image, 'data:image/png;base64,' + pdf.image)
+  for (const action of ['resume', 'fill', 'April', 'agree', 'clear', 'finish']) {
+    await assert.rejects(app.run('action', action))
+  }
+  assert.deepEqual(await app.run('action', 'form'), { ...first, revision: 3 })
+  await app.run('action', 'resume')
+  assert.deepEqual(await app.run('stop'), idle)
+  assert.deepEqual(calls, [
+    { initData },
+    { op: 'action', action: 'resume', run: ready.run, revision: 1 },
+    { op: 'action', action: 'form', run: ready.run, revision: 2 },
+    { op: 'action', action: 'resume', run: ready.run, revision: 3 },
+    { op: 'stop', run: ready.run, revision: 4 },
+  ])
+})
+
+test('a full browser pool allows a manual retry only after checking the session', async t => {
+  const calls = bridge(t, session(idle), 429, idle, ready)
+  const app = createPractice()
+  await app.connect({ ticket })
+  await assert.rejects(app.run('start'), { status: 429 })
+  await assert.rejects(app.run('start'))
+  assert.deepEqual(await app.run('state'), idle)
+  assert.deepEqual(calls, [{ ticket }, { op: 'start' }, { op: 'state' }])
+  assert.equal((await app.run('start')).phase, 'ready')
+})
+
 test('lost replies, conflicts and unavailable workers need a fresh view before another change', async t => {
   for (const failure of [409, 503, Error('disconnected')]) {
     const calls = bridge(t, session(ready), failure, review, idle)
