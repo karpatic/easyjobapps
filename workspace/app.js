@@ -170,7 +170,7 @@ function render() {
         ${approvals && tab !== 'Sharing' ? button('page', 'Review Telegram requests · ' + approvals, 'Sharing', 'small') : ''}
       </div>` : ''}
  <nav class="tabs" aria-label="Profile pages">${titles(p).map((t) => button('page', t, t, t === tab ? 'on' : '')).join('')}</nav>
- <div class="stack">${tab === 'Profile' ? profileView(p, snapshot) : tab === 'Job boards' ? boardUI.show(p) : tab === 'Applications' ? jobs(p, snapshot, team, uid) : tab === 'Questions' ? teamUI.inbox(team, uid, snapshot) : tab === 'Sync history' ? historyView(p) : tab === 'Work' ? renderWork(p, workSnapshot(p, snapshot)) : sharing(p)}</div>`
+ <div class="stack">${tab === 'Profile' ? profileView(p, snapshot) : tab === 'Job boards' ? boardUI.show(p, state.auth?.deliveryEnabled) : tab === 'Applications' ? jobs(p, snapshot, team, uid) : tab === 'Questions' ? teamUI.inbox(team, uid, snapshot) : tab === 'Sync history' ? historyView(p) : tab === 'Work' ? renderWork(p, workSnapshot(p, snapshot)) : sharing(p)}</div>`
     : `<section class="welcome"><small>Workspace</small><h1>${state.auth?.approvalPending ? 'Waiting for approval' : 'Who are you helping?'}</h1>
  <p>${initData ? (state.auth?.approvalPending ? 'Compare the confirmation code with the person who invited you. Sync again after they accept.' : state.auth?.canCreate === false ? 'Ask for a new invitation to open another profile.' : 'Create an applicant profile or join someone else’s.') : 'Keep applications, resumes and updates together for each person. Start on this device or sign in to share a profile.'}</p>
  <div class="row">${state.auth?.canCreate === false ? '' : `${button('new', 'Create a profile', '', 'primary')}`}${button('join', 'Join a profile')}${initData ? button('sync', 'Sync now') : ''}</div></section>
@@ -675,6 +675,23 @@ async function run(action, data, origin) {
     edit(state, p, collection, key, value)
   }
   const call = (action, body = {}) => api(state, action, { profile: p.id, ...body })
+  if (action === 'tg-ai-connect' || action === 'tg-ai-remove') {
+    if (!pilot || !initData || !hosted(p) || state.auth?.origin !== location.origin ||
+        !state.auth.deliveryEnabled || !p.telegram?.enabled || p.role === 'viewer')
+      throw Error('Open your account in Telegram.')
+    const connect = action === 'tg-ai-connect'
+    if (connect) {
+      if (!data.consent) throw Error('Confirm which provider receives your messages.')
+      const target = new URL(data.endpoint.trim())
+      if (target.protocol !== 'https:' || target.password || target.username || target.search || target.hash)
+        throw Error('Use a public HTTPS base URL without credentials or query parameters.')
+      confirmAction('Connect your Telegram chat to ' + target.hostname + '? The provider may charge for messages.')
+    } else confirmAction('Disconnect AI for your Telegram account across profiles and clear recent context?')
+    await call('telegram-settings', connect ? { chat: 'connect', endpoint: data.endpoint.trim(),
+      key: data.providerKey.trim(), model: data.model.trim(), consent: true } : { chat: 'remove' })
+    await refresh(state)
+    return notice(connect ? 'Settings saved. Ask the bot a question to try your connection.' : 'AI disconnected.')
+  }
   if (action.startsWith('delivery-')) return delivery(action, data, p, s, (body) => call('boards', body))
   if (action.startsWith('board-')) {
     if (!withBoards(p)) throw Error('Reopen the app in Telegram.')
@@ -1365,7 +1382,9 @@ document.addEventListener('click', (e) => {
 })
 document.addEventListener('submit', (e) => {
   e.preventDefault()
-  action(e.target.dataset.action, Object.fromEntries(new FormData(e.target, e.submitter)), e.target)
+  const values = Object.fromEntries(new FormData(e.target, e.submitter))
+  if (e.target.dataset.action === 'tg-ai-connect') e.target.elements.providerKey.value = ''
+  action(e.target.dataset.action, values, e.target)
 })
 dialog.addEventListener('input', (e) => {
   if (e.target.matches('form[data-action="telegram"] [name="code"]'))

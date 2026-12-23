@@ -73,7 +73,23 @@ An open question pauses that job’s draft and submission handoff. Other jobs co
 
 Only the owner can opt into **Reuse my answer** for a personal question. A later question with matching text and topic on that profile can then receive the saved answer automatically. The assigned manager can read the resulting answer. **Questions → Saved answers → Stop reusing** prevents future reuse and keeps past replies. Ownership changes clear the reusable answers.
 
-**Bot alerts are optional.** Each owner or manager starts the bot in a private chat and chooses **Sharing → Turn on bot alerts** per profile. Alerts identify the type of update. Names, employers, questions, answers and documents stay out of the message. Telegram receives the recipient ID, update type and delivery time. **Mute bot alerts** stops future alerts. Messages already in flight may arrive. If delivery is unavailable or an alert expires, check **Questions** and **Applications** in the app.
+### Telegram alerts and AI chat
+
+**Alerts are optional.** Start a private chat with [@EasyJobAppsBot](https://t.me/EasyJobAppsBot). Owners and managers can use **Sharing → Turn on bot alerts** for each profile. Job match alerts tell you there are new listings. Open **Job boards** to see them. The bot leaves applicant names, employers, answers and documents out of alerts. Telegram receives the recipient ID, alert type and delivery time. To stop future alerts for one profile, choose **Mute bot alerts**. Messages already in flight may arrive.
+
+**Answer the right question.** Compare the short question number on the alert with **Questions** in the app. Within 24 hours, use Telegram’s **Reply** on that specific alert to send your answer to the application. Your reply goes through Telegram and stays out of AI chat. For private details, expired alerts or a failed reply, answer in **Questions** instead.
+
+**AI chat is optional.** Open **Sharing → Telegram AI** and enter your OpenAI-compatible provider’s public HTTPS base URL ending in `/v1`, model ID and personal API key. Review the provider and charges before choosing **Connect AI chat**. Keep the key out of chat. The host stores it encrypted and uses it for your Telegram account across profiles. Other profile members cannot access it.
+
+Send an ordinary message to ask your provider a question. The provider receives that message and up to three recent exchanges. The bot does not attach stored profiles or documents. Telegram receives the conversation. The host clears temporary chat context after 30 minutes of inactivity. Clearing that context does not erase messages already delivered to Telegram or a provider.
+
+| Bot command | Action |
+|---|---|
+| `/alerts` | Check alert settings. |
+| `/alerts_on` | Turn on alerts. |
+| `/alerts_off` | Mute alerts. |
+| `/clear` | Clear recent AI chat context. |
+| `/chat_off` | Disconnect your AI provider and clear recent context. |
 
 ## Share without an account server
 
@@ -85,7 +101,7 @@ On a device-only profile, choose **Sharing → Pair a device**. Choose a permiss
 
 ## Day-to-day use
 
-Use **Work** to connect browsers or choose an AI provider separately for each browser and profile. Job review requests wait for approval on the other browser. Drafting shows the destination and text before sending. API keys stay on the device.
+Use **Work** to connect browsers or choose an AI provider separately for each browser and profile. Job review requests wait for approval on the other browser. Drafting shows the destination and text before sending. Keys entered in **Work** stay on the device. The optional Telegram AI connection uses a separate key on the host.
 
 - **Applications** shows each saved job’s stage and any recorded submission date. Each group of 20 distinct jobs with a submission record gets a summary here. Drafts and repeated receipts for the same job do not add to the count. Update the stage when you hear from an employer.
 - **Check posting for questions** appears on supported public Greenhouse and Storyblok postings when enabled by the host. After confirmation, the host reads the public listing using its board and job number. It sends no applicant data or answers. The check routes selected required questions and skips duplicates, common contact fields and sensitive declarations. Always review the employer’s full form yourself.
@@ -96,10 +112,13 @@ Use **Work** to connect browsers or choose an AI provider separately for each br
 
 1. **Already have a link?** Paste one public posting URL in the private [bot chat](https://t.me/EasyJobAppsBot) and tap **Review job**. You can also paste the link inside **Job boards**. Check whose name appears, tap **Preview job**, then **Add to Applications**. Enter the title and company yourself if the site blocks the preview.
 2. **Looking for openings?** Under **Job boards**, tap **+ Add board** and save a company careers page. Supported Workday, Greenhouse, Lever, Ashby and Recruitee pages have **Check for jobs**. For example, use a company’s Workday careers homepage, without the individual job path. Workday receives the search words and returns up to 20 results. Other supported boards show up to 30. Other sites are bookmarks.
-3. **Want the app to keep looking?** The owner can start hourly checks on up to five supported boards per profile. Use role keywords only. Profile members can read board links and search terms. Reopen Job boards or refresh hourly results to see matches. Stop a search there at any time. Checking a board alone never applies to a job.
+3. **Want the app to keep looking?** Open **Hourly checks or daily schedule** under a supported board. The owner can schedule up to five boards per profile. Pick **Start hourly checks** or **Set daily schedule**. For daily scans, choose the time zone and scan time, then tap **Save daily schedule**. Allow up to ten minutes after the chosen time for the scan to start. Use role keywords only. Profile members can read board links and filters. Tap **Refresh results** for matches. Scheduling a scan alone never sends an application.
 4. **Need to apply?** Draft is the default. Open **Applications** for the draft PDF, questions and employer link. Use **Review for submission** to open the employer site. Sign in and finish Workday there. After a manual submission, choose **Record submission** once.
 5. **Want the app to send it?** Only the owner can turn on **Auto-send** in **Job boards**. For a simple Recruitee posting, choose **Check Auto-send** in **Applications**, select a résumé PDF, check the employer, details and document, and confirm **Send application now**. This is a real submission for one job. Recruitee can send a confirmation email. Required questions, sign-in steps or unsupported forms need manual completion. If delivery is uncertain, check your email and the site before taking further action. The app will not retry.
-6. **Want one application sent while you’re away?** On an employer’s Recruitee board, start **Hourly checks** and enable **Auto-send**. Tap **Preapprove one match**, enter the exact job title and location as listed and select a saved résumé PDF. Check the employer’s domain and contact information before confirming. The next hourly check with one eligible matching posting can send it without another tap, even if the job is already listed. The approval expires after seven days at most. Only one approval can be active per profile. Use **Cancel preapproval** to stop it before it runs. Ambiguous matches, extra questions, changes to your details or PDF and previous applications stop delivery. Check **Job boards** for the outcome and **Applications** for the receipt. If the outcome is uncertain, check with the employer before trying again.
+6. **Want one application sent while you’re away?** Enable **Auto-send** on an employer’s Recruitee board. For hourly checks, the next scan can send one eligible match. For daily scans, choose **Set an Auto-send time** when setting or editing the schedule. Choose a time at least five minutes after the scan on the same day. Save the schedule. Reserving a time does not grant permission to apply.
+7. **Approve one exact match.** Tap **Preapprove one match**, enter the exact title and location as listed, then select a saved résumé PDF. Check the employer’s domain, your contact details and the document before confirming. Existing postings count. After a successful daily scan, the app can send within ten minutes of the chosen Auto-send time. Keep Telegram handy during that window. Only one approval can be active per profile. It lasts up to seven days. Choose **Cancel preapproval** before it runs to withdraw permission.
+
+**If a job is blocked**, check **Job boards** for the reason and **Applications** for a receipt. Multiple matches, extra questions, changes to contact details or the PDF, and previous applications stop delivery. Review the job manually. If delivery is uncertain, check with the employer before trying again.
 
 **Private logins.** Each owner can choose **Manage** beside a board to save, replace or clear a username and password. Use only the exact official site. Never put passwords or private sign-in URLs into chat, job links or profile notes. The host can decrypt saved logins. Managers cannot read them. They stay out of shared history and exports. Scans use only public listings. Saving a login does not sign you in. Transferring ownership clears saved logins, watches and Auto-send permission.
 

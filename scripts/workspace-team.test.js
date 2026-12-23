@@ -119,3 +119,18 @@ test('Check posting respects supported boards, active assignment and status', ()
   team.jobs.j1.status = 'skipped'
   assert.doesNotMatch(view.jobLine(team, 'j1', owner.id, false, posting), /Check posting for questions/)
 })
+
+test('Only a linked Telegram user can connect their own bot AI', () => {
+  const auth = { telegramEnabled: true, deliveryEnabled: true, account: { telegram: true, telegramOnly: true } }
+  const p = { ...owner, mode: 'hosted', telegram: { enabled: true, aiConnected: false } }
+  const html = view.telegram(p, auth, true)
+  assert.match(html, /tg-ai-connect/)
+  assert.match(html, /Personal API key/)
+  assert.match(html, /three recent exchanges/)
+  for (const other of [{ ...p, role: 'viewer' }, { ...p, telegram: { enabled: false }}])
+    assert.doesNotMatch(view.telegram(other,auth,true), /tg-ai-connect/)
+  assert.doesNotMatch(view.telegram(p, auth, false), /tg-ai-connect/)
+  p.telegram.aiConnected = true
+  assert.match(view.telegram(p, auth, true), /tg-ai-remove/)
+  assert.doesNotMatch(view.telegram(p, auth, true), /Personal API key/)
+})

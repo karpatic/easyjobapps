@@ -6,7 +6,13 @@ Free Job Apps helps you prepare applications in your browser or work with a mana
 
 ## Private Telegram beta
 
-Open [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) in Telegram and tap **Open app**. Approved applicants create their own account once. Returning users sign in automatically. To give someone access to one profile, select **Sharing → Invite a manager**. Send the link or show the QR code privately. The first person to accept within ten minutes can edit that profile, see its history, download documents and prepare drafts. Only the owner can manage access. Paste one public posting link into the bot to get started. [Job boards and sending](docs/workspace.md#job-boards-in-telegram) covers hourly searches, private logins and the difference between saved drafts and eligible owner-approved submissions.
+Open [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) in Telegram and tap **Open app**. Approved applicants create their own account once. Returning users sign in automatically.
+
+- **Find jobs.** Paste one public posting link into the bot. In **Job boards**, save company careers pages and check for matches hourly or at a daily time you choose.
+- **Choose when to apply.** Draft is the default. The owner can send one eligible Recruitee application now or preapprove one exact match. A daily Auto-send time must be at least five minutes after the scan. Blocked jobs need manual review. Finish Workday on the employer’s site. [Read the job board guide](docs/workspace.md#job-boards-in-telegram).
+- **Get alerts.** Turn on bot alerts for new matches and questions. Use Telegram’s **Reply** on a question alert within 24 hours or answer in **Questions**. [See alert and chat commands](docs/workspace.md#telegram-alerts-and-ai-chat).
+- **Chat with your own AI provider.** Under **Sharing → Telegram AI**, enter your provider’s HTTPS base URL ending in `/v1`, model ID and personal key. The host encrypts the key. Your provider receives ordinary chat messages and up to three recent exchanges. Temporary context expires after 30 minutes of inactivity. Replies to question alerts stay out of AI chat.
+- **Invite a manager.** Choose **Sharing → Invite a manager**. Send the link or show the QR code privately. The first person to accept within ten minutes can edit that profile, see its history, download documents and prepare drafts. You retain ownership and can revoke access.
 
 This hosted workspace is separate from local browser profiles, the offline demo and the extension’s optional personal bot. [Read the sharing guide](docs/workspace.md) before you accept or send an invitation.
 

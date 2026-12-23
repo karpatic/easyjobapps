@@ -768,6 +768,65 @@ dialog form[data-action="team-event"] button {
 .board-watch[open] summary {
   border-bottom: 1px solid var(--line);
 }
+.board-actions {
+  gap: 8px;
+}
+.board-actions button {
+  flex: 1 1 auto;
+}
+.board-schedule {
+  gap: 14px;
+}
+.board-schedule :is(input[type='time'], select) {
+  min-height: 46px;
+  min-width: 0;
+}
+.board-slot-time {
+  margin-top: 12px;
+}
+.board-schedule p {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.board-alerts,
+.board-times {
+  background: var(--light);
+  border-radius: 12px;
+  padding: 12px 14px;
+  color: var(--pine);
+}
+.board-alerts {
+  margin-block: 12px;
+  font-size: 14px;
+}
+.board-alerts p {
+  font-size: 13px;
+}
+.board-alerts button {
+  margin-top: 8px;
+}
+.board-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin-block: 14px 8px;
+}
+.board-times > div:only-of-type {
+  grid-column: 1 / -1;
+}
+.board-times strong {
+  display: block;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+.board-times span {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--muted);
+}
+.board-results .board-times {
+  background: white;
+}
 .board-results {
   color: var(--pine);
   background: var(--light);

@@ -36,7 +36,8 @@ test('Managers can save public boards and import a result. Viewers only see publ
   assert.match(show(), /rel="noopener noreferrer"/)
   assert.doesNotMatch(show(), /Login saved|board-manage|board-mode/)
   const guide = await run('help')
-  assert.equal(guide.match(/<li>/g).length, 3)
+  assert.match(guide, /Schedule scans/)
+  assert.match(guide, /Turn on bot alerts/)
   for (const board of ['Greenhouse', 'Workday', 'Ashby', 'Lever', 'Recruitee']) assert.ok(guide.includes(board))
   await run('save', { name: ' Example ', url: board.url })
   assert.deepEqual(calls.at(-1), { op: 'save', name: 'Example', url: board.url })
@@ -176,6 +177,108 @@ const plan = { id: employer.id, title: job.title, location: job.location, host: 
   digest: 'sample-digest', proof: 'sample-proof', expires: now + 300, until: now + 604800 }
 const rule = { id: employer.id, title: job.title, location: job.location, file: pdf.name, expires: plan.until, state: 'armed' }
 const auto = { mode: 'auto', boards: [employer, { ...employer, id: 'other' }] }
+const daily = { zone: 'America/New_York', scan: '08:30', apply: '09:00' }
+const scheduled = { ...employer, watch: { ...employer.watch, schedule: daily, nextScan: now, nextApply: now + 1800 } }
+
+test('The daily scan and later Auto-send time take effect only when the owner saves the schedule', async () => {
+  const { run, calls, show } = await fixture()
+  const key = board.id
+  const setup = { key, watch: 'daily', query: ' Editor ' }
+  const times = { ...daily, key, slot: 'on', query: ' Editor ' }
+  await run('load', {}, async () => ({ boards: [{ ...employer, watch: null }], mode: 'draft' }))
+  await assert.rejects(run('schedule', times), /Reopen/)
+  const form = await run('scan', setup)
+  assert.match(form, /Daily schedule/)
+  assert.match(form, /Filter jobs \(optional\) Editor/)
+  assert.match(form, /Scan every day at/)
+  assert.match(form, /Set an Auto-send time/)
+  assert.match(form, /10 minutes/)
+  for (const scan of ['24:00', '09:60', '18', '']) await assert.rejects(run('schedule', { ...times, scan }), /scan time/)
+  for (const apply of ['09:60', '', '08:34', '07:00', '00:01']) await assert.rejects(run('schedule', { ...times, apply }), /5 minutes/)
+  await assert.rejects(run('schedule', { ...times, zone: 'America/Narnia' }), /time zone/)
+  assert.deepEqual(calls, [{ op: 'list' }])
+  await run('schedule', times, async (body) => {
+    assert.deepEqual(body, { op: 'watch', id: key, query: 'Editor', schedule: daily })
+    return { mode: 'draft', boards: [scheduled] }
+  })
+  assert.match(show(), /Daily · America\/New York/)
+  assert.match(show(), /Next /)
+  assert.match(show(), /Edit schedule/)
+  assert.match(show(), /Stop daily scans/)
+  assert.doesNotMatch(show(), /Preapprove one match|within an hour/)
+  const edit = await run('edit', { key })
+  assert.match(edit, /name="slot" checked/)
+  assert.match(edit, /Auto-send at 09:00/)
+  await run('schedule', { ...times, slot: undefined }, async (body) => {
+    assert.deepEqual(body.schedule, { ...daily, apply: '' })
+    return { mode: 'auto', boards: [{ ...scheduled, watch: { ...scheduled.watch, schedule: body.schedule } }] }
+  })
+  assert.match(show(), /Scanning only/)
+  assert.doesNotMatch(show(), /Preapprove one match/)
+  await assert.rejects(run('preapprove', { key }), /daily Auto-send time/)
+  await run('unwatch', { key }, async (body) => {
+    assert.deepEqual(body, { op: 'unwatch', id: key })
+    return { boards: [board] }
+  })
+  assert.doesNotMatch(show(), /Stop daily scans/)
+})
+
+test('Scheduled searches respect board eligibility, the five-board limit and private roles', async () => {
+  const { run, show, ui } = await fixture()
+  const key = board.id
+  const setup = { key, watch: 'daily' }
+  const form = await run('scan', setup)
+  assert.doesNotMatch(form, /Set an Auto-send time/)
+  await assert.rejects(run('schedule', { ...daily, key, slot: 'on' }), /only supports scheduled scans/)
+  const full = Array.from({ length: 5 }, (_, i) => ({ ...scheduled, id: String(i) }))
+  await run('load', {}, async () => ({ boards: [...full, board] }))
+  assert.doesNotMatch(show(), /Set daily schedule/)
+  await assert.rejects(run('scan', setup), /another board/)
+  await run('edit', { key: '1' })
+  ui.clear()
+  await run('load')
+  await assert.rejects(run('schedule', { ...daily, key: '1' }), /Reopen/)
+  const limited = await fixture(manager)
+  await assert.rejects(limited.run('scan', setup), /owner/)
+  await limited.run('load', {}, async () => ({ boards: [scheduled] }))
+  assert.match(limited.show(), /Daily · America\/New York/)
+  assert.doesNotMatch(limited.show(), /Edit schedule|Stop daily scans|Set daily schedule/)
+  for (const op of ['edit', 'schedule', 'unwatch']) await assert.rejects(limited.run(op, { key }), /owner/)
+})
+
+test('An approval names the selected daily schedule and fails closed if it changed', async () => {
+  const { run } = await fixture()
+  await run('load', {}, async () => ({ boards: [scheduled], mode: 'auto' }))
+  await run('preapprove', choice, undefined, [pdf])
+  for (const schedule of [null, { ...daily, zone: 'UTC' }, { ...daily, scan: '07:10' }, { ...daily, apply: '18:00' }])
+    await assert.rejects(run('plan', choice, async () => ({ ...plan, schedule }), [pdf]), /changed/)
+  const review = await run('plan', choice, async () => ({ ...plan, schedule: daily }), [pdf])
+  assert.match(review, /Daily · America\/New York/)
+  assert.match(review, /within 10 minutes/)
+  assert.match(review, /Finish manually/)
+  await run('arm', { ...choice, approve: 'on' }, async (body) => {
+    assert.equal(body.op, 'arm')
+    assert.equal(body.proof, plan.proof)
+    return { mode: 'auto', boards: [scheduled], rule }
+  })
+  assert.match(await run('edit', choice), /name="cancelApproval" required/)
+  await assert.rejects(run('schedule', { ...daily, key: employer.id, slot: 'on' }), /Confirm cancellation/)
+})
+
+test('Telegram alerts can be enabled by the active recipient when available', async () => {
+  for (const profile of [owner, manager, viewer]) {
+    const { ui } = await fixture(profile)
+    const recipient = { ...profile, telegram: { enabled: true, alerts: false } }
+    assert.doesNotMatch(ui.show(recipient, false), /tg-notify/)
+    if (profile.role === 'viewer') assert.doesNotMatch(ui.show(recipient, true), /tg-notify/)
+    else {
+      assert.match(ui.show(recipient, true), /tg-notify Turn on bot alerts/)
+      recipient.telegram.alerts = true
+      assert.match(ui.show(recipient, true), /Reply to a question alert/)
+      assert.doesNotMatch(ui.show(recipient, true), /tg-notify/)
+    }
+  }
+})
 
 test('Preapproval binds a single exact match and PDF to a separate, explicit confirmation', async () => {
   const { run, show, added } = await fixture()

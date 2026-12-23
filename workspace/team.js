@@ -148,7 +148,7 @@ export function teamView({ h, button, submit, textarea, field, format }) {
     const tag = answered ? 'Answered' : status === 'skipped' ? 'On hold' : mine ? 'Needs you' : 'Waiting for ' + (who?.name || 'a reply')
     return `<article class="question">
      <div class="row between"><small>${h(categories[q.kind])}</small><span class="tag ${!answered && mine && status !== 'skipped' ? 'attention' : ''}">${h(tag)}</span></div>
-     <h3>${title(job)}</h3><p class="lines">${h(q.prompt)}</p>
+     <h3>${title(job)}</h3>${mine && !answered ? `<small>Question ${h(q.id.slice(0, 8).toUpperCase())}</small>` : ''}<p class="lines">${h(q.prompt)}</p>
      ${answered ? '<p class="answer lines">' + h(q.answer) + '</p>' : mine && status !== 'skipped' ?
        `<div class="row">${btn('reply', 'Answer', q.id, 'primary')}${q.canRedirect ? btn('redirect', 'Ask ' + other.name, q.id) : ''}</div>` : ''}
     </article>`
@@ -251,6 +251,25 @@ export function teamView({ h, button, submit, textarea, field, format }) {
     </section>`
   }
 
+  function telegramAI(p, auth, inTelegram) {
+    if (!inTelegram || !auth.deliveryEnabled || !p.telegram?.enabled || p.role === 'viewer' ||
+        typeof p.telegram.aiConnected !== 'boolean') return ''
+    return `<details class="stack">
+      <summary>Telegram AI · ${p.telegram.aiConnected ? 'Connected' : 'Set up'}</summary>
+      <p>One connection serves your Telegram account across profiles. No saved profiles or documents go to AI. Replies to a question alert go straight to the application.</p>
+      ${p.telegram.aiConnected ? `<p>Send your question as a new message to the bot. Use /clear to forget the last three exchanges. Use /chat_off to disconnect.</p>
+        ${button('tg-ai-remove', 'Disconnect AI')}` :
+        `<form class="stack" data-action="tg-ai-connect" autocomplete="off">
+          ${field('API base URL', 'endpoint', '', 'type="url" placeholder="https://example.org/v1" required maxlength="400" autocapitalize="off" spellcheck="false"')}
+          ${field('Model ID', 'model', '', 'required maxlength="160" autocapitalize="off" spellcheck="false"')}
+          ${field('Personal API key', 'providerKey', '', 'type="password" required minlength="8" maxlength="1024" autocomplete="new-password"')}
+          <p>Use an OpenAI-compatible provider. Your key stays encrypted on the host. This replaces any previous chat connection for your Telegram account. Only you can use it.</p>
+          <label class="check"><input type="checkbox" name="consent" required> Send my ordinary bot messages and up to three recent exchanges to this provider. Usage may cost money. Telegram receives the conversation. The host clears temporary context after 30 minutes of inactivity.</label>
+          ${submit('Connect AI chat')}
+        </form>`}
+    </details>`
+  }
+
   function telegram(p, auth, inTelegram) {
     if (!auth?.telegramEnabled || p.mode !== 'hosted') return ''
     const { enabled, alerts, pending = [] } = p.telegram || {}
@@ -262,7 +281,8 @@ export function teamView({ h, button, submit, textarea, field, format }) {
         `<div class="row">${auth.account.telegramOnly ? '' : !enabled && inTelegram ? '<p>Use the web app or extension to enable access again.</p>' : button(enabled ? 'tg-disable' : 'tg-enable', enabled ? 'Disconnect this profile' : 'Link my Telegram')}
         ${enabled && (auth.deliveryEnabled || alerts) && p.role !== 'viewer' ? button(alerts ? 'tg-mute' : 'tg-notify', alerts ? 'Mute bot alerts' : 'Turn on bot alerts') : ''}</div>` :
         !inTelegram ? button('telegram-code', 'Link my Telegram') : ''}
-      ${enabled && p.role !== 'viewer' ? `<p>${auth.deliveryEnabled ? (alerts ? 'Bot alerts are on.' : 'Bot alerts are off. Check Questions for updates.') : 'Bot delivery is off on this host.'}</p>` : ''}
+      ${enabled && p.role !== 'viewer' ? `<p>${auth.deliveryEnabled ? (alerts ? 'Bot alerts are on. Use Reply on a question alert within 24 hours, or answer in Questions to keep your text out of Telegram.' : 'Bot alerts are off. Check Questions for updates.') : 'Bot delivery is off on this host.'}</p>` : ''}
+      ${telegramAI(p, auth, inTelegram)}
       ${owner ? `<div class="share-telegram"><h3>Link another person</h3>
         <p>Send a private link to a manager who can help with applications. Inviting the applicant to take ownership still requires your approval.</p>
         <div class="row">${button('tg-create-manager','Invite a manager')}${button('tg-create-owner','Invite the applicant')}</div></div>
