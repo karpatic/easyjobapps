@@ -10,7 +10,7 @@
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Easy Job Apps">
     <meta property="og:title" content="Easy Job Apps | Free Online Job Application Helper">
-    <meta property="og:description" content="Use Free Job Apps from Easy Job Apps to tailor resume and cover letter drafts, answer job application questions, and stay local-first while you review every submission.">
+    <meta property="og:description" content="Draft resumes and cover letters, fill supported forms in Chrome, or work with a trusted manager in the private Telegram beta.">
     <meta property="og:url" content="https://easyjobapps.com/">
     <meta property="og:image" content="https://easyjobapps.com/rsc/template_resume_expanded.png">
     <meta name="twitter:card" content="summary_large_image">
@@ -20,1034 +20,489 @@
     <title>Easy Job Apps | Free Online Job Application Helper</title>
     <link rel="icon" type="image/x-icon" href="/freejobapps.ico">
     <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": [
+        "WebApplication",
+        "SoftwareApplication"
+      ],
+      "@id": "https://easyjobapps.com/#free-job-apps",
+      "name": "Free Job Apps",
+      "alternateName": "Easy Job Apps",
+      "url": "https://easyjobapps.com/",
+      "downloadUrl": "https://easyjobapps.com/freejobapps-chrome-extension-1.0.0.zip",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Web browser, Chrome",
+      "browserRequirements": "A modern browser for the web app, desktop Chrome for the extension, or Telegram for approved beta users.",
+      "license": "https://www.gnu.org/licenses/gpl-3.0-standalone.html",
+      "description": "Free Job Apps is a local-first job application helper for drafting resumes and cover letters, filling supported forms, and reviewing results before submitting. A separate private Telegram beta supports shared profiles and manager access.",
+      "featureList": [
+        "Store profile details, resumes, cover-letter templates, and job details locally",
+        "Tailor resume and cover-letter drafts to a job description",
+        "Draft answers to application questions using profile and job context",
+        "Assist with supported application forms in the Chrome extension",
+        "Invite a manager and review application questions together in the private Telegram beta"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://easyjobapps.com/#faq",
+      "mainEntity": [
         {
-            "@context": "https://schema.org",
-            "@graph": [
-                {
-                    "@type": ["WebApplication", "SoftwareApplication"],
-                    "@id": "https://easyjobapps.com/#free-job-apps",
-                    "name": "Free Job Apps",
-                    "alternateName": "Easy Job Apps",
-                    "url": "https://easyjobapps.com/",
-                    "downloadUrl": "https://easyjobapps.com/freejobapps-chrome-extension-1.0.0.zip",
-                    "applicationCategory": "BusinessApplication",
-                    "operatingSystem": "Web browser, Chrome",
-                    "browserRequirements": "Chrome for extension side panel features; a modern browser for the web app.",
-                    "license": "https://www.gnu.org/licenses/gpl-3.0-standalone.html",
-                    "description": "Free Job Apps is a local-first job application helper from Easy Job Apps. It helps job seekers tailor resume and cover letter drafts, answer job application questions, and reduce repetitive form work while reviewing results before submitting.",
-                    "featureList": [
-                        "Store profile details, resumes, cover-letter templates, and job details locally",
-                        "Tailor resume and cover-letter drafts to a job description",
-                        "Draft answers to application questions using profile and job context",
-                        "Assist with supported application forms in the Chrome extension"
-                    ]
-                },
-                {
-                    "@type": "FAQPage",
-                    "@id": "https://easyjobapps.com/#faq",
-                    "mainEntity": [
-                        {
-                            "@type": "Question",
-                            "name": "How does Free Job Apps help with online job applications?",
-                            "acceptedAnswer": {
-                                "@type": "Answer",
-                                "text": "Free Job Apps helps with online job applications by keeping profile details local, tailoring resume and cover letter drafts, drafting application answers, and assisting supported forms while you review everything before submitting."
-                            }
-                        },
-                        {
-                            "@type": "Question",
-                            "name": "Is Easy Job Apps a job application autofill tool?",
-                            "acceptedAnswer": {
-                                "@type": "Answer",
-                                "text": "Free Job Apps can help with autofill-style work in supported Chrome extension contexts. It can fill known fields and draft answers on supported forms, but you should review every field and it does not claim support for every job site."
-                            }
-                        },
-                        {
-                            "@type": "Question",
-                            "name": "Can Free Job Apps tailor my resume and cover letter to a job description?",
-                            "acceptedAnswer": {
-                                "@type": "Answer",
-                                "text": "Yes. You can paste or load a job description, then use your saved profile, resume, and cover-letter materials to create job-specific drafts. The drafts are meant for review and editing before you download or submit anything."
-                            }
-                        },
-                        {
-                            "@type": "Question",
-                            "name": "Does Easy Job Apps store my job applications online?",
-                            "acceptedAnswer": {
-                                "@type": "Answer",
-                                "text": "No. Free Job Apps is local-first and has no application backend for profile or application records. Your browser stores the main profile and application data, and optional local-folder sync writes to a folder you choose."
-                            }
-                        },
-                        {
-                            "@type": "Question",
-                            "name": "Do I need the Chrome extension to use Easy Job Apps?",
-                            "acceptedAnswer": {
-                                "@type": "Answer",
-                                "text": "You can open the Free Job Apps web app in a browser for local profile setup, job details, resume drafts, cover letter drafts, and application answer drafts. The Chrome extension adds the side panel and supported job-page form help."
-                            }
-                        },
-                        {
-                            "@type": "Question",
-                            "name": "Which job sites and application forms does Free Job Apps support?",
-                            "acceptedAnswer": {
-                                "@type": "Answer",
-                                "text": "The extension includes dedicated handling for LinkedIn job pages, Greenhouse, and Ashby, plus generic support for common application fields. Support can vary by page and form."
-                            }
-                        },
-                        {
-                            "@type": "Question",
-                            "name": "Can it answer job application questions?",
-                            "acceptedAnswer": {
-                                "@type": "Answer",
-                                "text": "Free Job Apps can draft job application answers using your profile and the job description as context. Treat those answers as starting points, then edit them so the final application sounds accurate and genuinely yours."
-                            }
-                        }
-                    ]
-                }
-            ]
+          "@type": "Question",
+          "name": "Do I need a Chrome extension?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Open the web app in a browser to save a profile, paste a posting, and draft application materials. The Chrome extension adds a side panel that can read supported job pages and help fill forms."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which sites support job application autofill?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The extension has tools for LinkedIn job pages, Greenhouse, and Ashby. Common form fields can also work on other sites. Support varies by page, so check each field before you submit."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I tailor a resume and cover letter to a job?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes. Add your work history, saved resume, and the job description. Use your chosen AI provider for resume tailoring, cover letter drafts, and application question answers. Edit the results and export a PDF in your browser."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Where does my information go?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The web app and extension store your records in your browser by default. Optional folder sync saves a copy of your profile, including any saved API key, in a folder you choose. Keep that folder private. The private Telegram beta stores profiles, documents, and their history on the workspace server. Messages sent in Telegram also pass through Telegram."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How does the AI job application assistant work?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Choose OpenAI or a compatible provider for each profile. When you ask for a draft, the relevant job and profile details go to that provider. You can organize materials without connecting an AI provider."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What can a manager do in Telegram?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "A manager can read your profile history, edit details and documents, and prepare drafts. You stay the owner. Revoke access under Sharing at any time. Copies already saved by a manager may remain on their device."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Will Free Job Apps submit applications for me?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "The Telegram beta prepares drafts only. In the Chrome extension, choosing Apply on LinkedIn can submit a real application after 20 seconds, even with Continuous Mode off. Review your details first."
+          }
         }
+      ]
+    }
+  ]
+}
     </script>
     <style>
-        :root {
-            --ink: #1d261f;
-            --muted: #56645a;
-            --line: #dce6de;
-            --paper: #fbfdfb;
-            --green: #28a745;
-            --green-dark: #1f8238;
-            --teal: #1f8ea8;
-            --gold: #f2b84b;
-            --red: #d85b5b;
-            --navy: #17231b;
-            --white: #ffffff;
-        }
-
-        * {
-            box-sizing: border-box;
-        }
-
-        html {
-            scroll-behavior: smooth;
-        }
-
-        body {
-            margin: 0;
-            background: var(--paper);
-            color: var(--ink);
-            font-family: Arial, Helvetica, sans-serif;
-            line-height: 1.5;
-        }
-
-        a {
-            color: inherit;
-        }
-
-        .siteHero {
-            min-height: 82vh;
-            color: var(--white);
-            background:
-                linear-gradient(90deg, rgba(23, 35, 27, 0.94) 0%, rgba(23, 35, 27, 0.82) 44%, rgba(23, 35, 27, 0.38) 100%),
-                url("/rsc/template_resume_expanded.png") center right / cover no-repeat;
-            display: flex;
-            flex-direction: column;
-        }
-
-        .topbar {
-            width: min(1120px, calc(100% - 32px));
-            margin: 0 auto;
-            padding: 18px 0;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-        }
-
-        .brand {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            font-size: 1.05rem;
-            font-weight: 800;
-            text-decoration: none;
-        }
-
-        .brand img {
-            width: 36px;
-            height: 36px;
-        }
-
-        .navLinks {
-            display: flex;
-            align-items: center;
-            gap: 18px;
-            font-size: 0.92rem;
-        }
-
-        .navLinks a {
-            color: rgba(255, 255, 255, 0.88);
-            text-decoration: none;
-        }
-
-        .navLinks a:hover {
-            color: var(--white);
-            text-decoration: underline;
-        }
-
-        .heroInner {
-            width: min(1120px, calc(100% - 32px));
-            margin: auto;
-            padding: 42px 0 74px;
-        }
-
-        .eyebrow {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            width: fit-content;
-            color: #dff5e6;
-            background: rgba(40, 167, 69, 0.18);
-            border: 1px solid rgba(223, 245, 230, 0.36);
-            border-radius: 999px;
-            padding: 6px 10px;
-            font-size: 0.85rem;
-            font-weight: 700;
-        }
-
-        .siteHero h1 {
-            max-width: 700px;
-            margin: 18px 0 10px;
-            font-size: clamp(3rem, 7vw, 5.8rem);
-            line-height: 0.95;
-            letter-spacing: 0;
-        }
-
-        .lede {
-            max-width: 690px;
-            margin: 0;
-            color: rgba(255, 255, 255, 0.9);
-            font-size: clamp(1.08rem, 2.2vw, 1.45rem);
-        }
-
-        .heroActions {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 12px;
-            margin-top: 28px;
-        }
-
-        .button {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 46px;
-            padding: 12px 18px;
-            border: 1px solid rgba(255, 255, 255, 0.32);
-            border-radius: 8px;
-            font-weight: 800;
-            text-decoration: none;
-        }
-
-        .buttonPrimary {
-            background: var(--green);
-            border-color: var(--green);
-            color: var(--white);
-        }
-
-        .buttonPrimary:hover {
-            background: var(--green-dark);
-        }
-
-        .buttonSecondary {
-            background: rgba(255, 255, 255, 0.12);
-            color: var(--white);
-        }
-
-        .buttonSecondary:hover {
-            background: rgba(255, 255, 255, 0.2);
-        }
-
-        .heroWorkflow {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-top: 30px;
-            max-width: 760px;
-        }
-
-        .heroWorkflow span {
-            background: rgba(255, 255, 255, 0.14);
-            border: 1px solid rgba(255, 255, 255, 0.24);
-            border-radius: 8px;
-            color: rgba(255, 255, 255, 0.9);
-            padding: 8px 10px;
-            font-size: 0.92rem;
-            font-weight: 700;
-        }
-
-        main {
-            background: var(--paper);
-        }
-
-        .section {
-            width: min(1120px, calc(100% - 32px));
-            margin: 0 auto;
-            padding: 68px 0;
-        }
-
-        .sectionIntro {
-            max-width: 760px;
-        }
-
-        .sectionIntro h2 {
-            margin: 0 0 10px;
-            font-size: clamp(2rem, 4vw, 3.1rem);
-            line-height: 1.05;
-            letter-spacing: 0;
-        }
-
-        .sectionIntro p {
-            margin: 0;
-            color: var(--muted);
-            font-size: 1.08rem;
-        }
-
-        .workflowGrid {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
-            gap: 34px;
-            align-items: center;
-            margin-top: 34px;
-        }
-
-        .steps {
-            display: grid;
-            gap: 12px;
-        }
-
-        .step {
-            display: grid;
-            grid-template-columns: 42px minmax(0, 1fr);
-            gap: 14px;
-            align-items: start;
-            border-left: 5px solid var(--green);
-            background: var(--white);
-            border-radius: 8px;
-            padding: 16px;
-            box-shadow: 0 10px 24px rgba(29, 38, 31, 0.08);
-        }
-
-        .step:nth-child(2) {
-            border-left-color: var(--teal);
-        }
-
-        .step:nth-child(3) {
-            border-left-color: var(--gold);
-        }
-
-        .stepNumber {
-            width: 42px;
-            height: 42px;
-            display: inline-grid;
-            place-items: center;
-            border-radius: 8px;
-            background: #edf7f0;
-            color: var(--green-dark);
-            font-weight: 900;
-        }
-
-        .step h3 {
-            margin: 0 0 4px;
-            font-size: 1.1rem;
-        }
-
-        .step p {
-            margin: 0;
-            color: var(--muted);
-        }
-
-        .productMock {
-            border: 1px solid var(--line);
-            border-radius: 8px;
-            background: var(--white);
-            box-shadow: 0 18px 42px rgba(29, 38, 31, 0.12);
-            overflow: hidden;
-        }
-
-        .mockBar {
-            display: flex;
-            gap: 6px;
-            padding: 12px;
-            border-bottom: 1px solid var(--line);
-            background: #eff4f0;
-        }
-
-        .mockBar span {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background: var(--red);
-        }
-
-        .mockBar span:nth-child(2) {
-            background: var(--gold);
-        }
-
-        .mockBar span:nth-child(3) {
-            background: var(--green);
-        }
-
-        .mockBody {
-            display: grid;
-            grid-template-columns: 1fr 170px;
-            min-height: 330px;
-        }
-
-        .mockPage {
-            padding: 18px;
-            background: #fbfbf8;
-        }
-
-        .mockPage img {
-            width: 52px;
-            height: 52px;
-        }
-
-        .mockLines {
-            display: grid;
-            gap: 8px;
-            margin-top: 18px;
-        }
-
-        .mockLines span {
-            display: block;
-            height: 10px;
-            border-radius: 999px;
-            background: #d7dfd8;
-        }
-
-        .mockLines span:nth-child(1) {
-            width: 85%;
-        }
-
-        .mockLines span:nth-child(2) {
-            width: 68%;
-        }
-
-        .mockLines span:nth-child(3) {
-            width: 74%;
-        }
-
-        .mockForm {
-            margin-top: 24px;
-            border: 1px solid var(--line);
-            border-radius: 8px;
-            background: var(--white);
-            padding: 14px;
-        }
-
-        .mockField {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            border-bottom: 1px solid #edf1ee;
-            padding: 9px 0;
-            color: var(--muted);
-            font-size: 0.9rem;
-        }
-
-        .mockField:last-child {
-            border-bottom: 0;
-        }
-
-        .mockFill {
-            width: 48px;
-            height: 8px;
-            border-radius: 999px;
-            background: var(--teal);
-        }
-
-        .mockPanel {
-            border-left: 1px solid var(--line);
-            background: #f4faf6;
-            padding: 14px;
-        }
-
-        .mockPanelHeader {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            font-weight: 900;
-            margin-bottom: 14px;
-        }
-
-        .mockPanelHeader img {
-            width: 26px;
-            height: 26px;
-        }
-
-        .mockButton {
-            display: block;
-            width: 100%;
-            margin: 8px 0;
-            border-radius: 8px;
-            background: var(--green);
-            color: var(--white);
-            text-align: center;
-            padding: 10px;
-            font-weight: 900;
-        }
-
-        .mockButton.alt {
-            background: var(--teal);
-        }
-
-        .mockNote {
-            margin-top: 14px;
-            color: var(--muted);
-            font-size: 0.86rem;
-        }
-
-        .band {
-            background: #eef6f0;
-            border-top: 1px solid var(--line);
-            border-bottom: 1px solid var(--line);
-        }
-
-        .capabilities {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 14px;
-            margin-top: 28px;
-        }
-
-        .capability {
-            background: var(--white);
-            border: 1px solid var(--line);
-            border-radius: 8px;
-            padding: 18px;
-        }
-
-        .capability img {
-            width: 42px;
-            height: 42px;
-            margin-bottom: 12px;
-        }
-
-        .capability h3 {
-            margin: 0 0 8px;
-        }
-
-        .capability p {
-            margin: 0;
-            color: var(--muted);
-        }
-
-        .supported {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-            margin-top: 20px;
-        }
-
-        .supported span {
-            border: 1px solid var(--line);
-            background: var(--white);
-            border-radius: 999px;
-            padding: 7px 11px;
-            color: var(--muted);
-            font-weight: 700;
-            font-size: 0.9rem;
-        }
-
-        .privacyGrid,
-        .faqGrid {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 14px;
-            margin-top: 28px;
-        }
-
-        .privacyItem,
-        .faqItem {
-            background: var(--white);
-            border: 1px solid var(--line);
-            border-radius: 8px;
-            padding: 18px;
-        }
-
-        .privacyItem h3,
-        .faqItem h3 {
-            margin: 0 0 8px;
-            font-size: 1.08rem;
-        }
-
-        .privacyItem p,
-        .faqItem p {
-            margin: 0;
-            color: var(--muted);
-        }
-
-        .faqItem:first-child {
-            grid-column: 1 / -1;
-        }
-
-        .finalCta {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 24px;
-            background: var(--navy);
-            color: var(--white);
-            border-radius: 8px;
-            padding: 28px;
-        }
-
-        .finalCta h2 {
-            margin: 0 0 6px;
-        }
-
-        .finalCta p {
-            margin: 0;
-            color: rgba(255, 255, 255, 0.78);
-        }
-
-        footer {
-            border-top: 1px solid var(--line);
-            color: var(--muted);
-            padding: 24px 16px;
-            text-align: center;
-            font-size: 0.9rem;
-        }
-
-        button {
-            font: inherit;
-        }
-
-        .navButton {
-            border: 0;
-            padding: 0;
-            color: rgba(255, 255, 255, 0.88);
-            background: transparent;
-            cursor: pointer;
-            font-weight: inherit;
-        }
-
-        .navButton:hover {
-            color: var(--white);
-            text-decoration: underline;
-        }
-
-        .finalActions {
-            flex: 0 0 auto;
-            margin-top: 0;
-        }
-
-        .downloadDialog {
-            width: min(700px, calc(100% - 28px));
-            max-height: min(86vh, 760px);
-            margin: auto;
-            padding: 0;
-            overflow-y: auto;
-            border: 1px solid var(--line);
-            border-radius: 10px;
-            color: var(--ink);
-            background: var(--white);
-            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.34);
-        }
-
-        .downloadDialog::backdrop {
-            background: rgba(12, 20, 15, 0.76);
-        }
-
-        .dialogInner {
-            position: relative;
-            padding: 28px;
-        }
-
-        .dialogClose {
-            position: absolute;
-            top: 14px;
-            right: 14px;
-            width: 36px;
-            height: 36px;
-            border: 0;
-            border-radius: 8px;
-            color: var(--white);
-            background: #647169;
-            cursor: pointer;
-            font-size: 1.35rem;
-        }
-
-        .downloadDialog h2 {
-            margin: 0 48px 8px 0;
-            font-size: clamp(1.75rem, 4vw, 2.4rem);
-        }
-
-        .downloadDialog h3 {
-            margin: 22px 0 8px;
-        }
-
-        .downloadDialog p,
-        .downloadDialog li {
-            color: var(--muted);
-        }
-
-        .downloadDialog ol {
-            padding-left: 1.4rem;
-        }
-
-        .downloadDialog li {
-            margin: 8px 0;
-        }
-
-        .licenseNotice,
-        .storeNotice {
-            margin-top: 18px;
-            padding: 12px 14px;
-            border-left: 5px solid var(--green);
-            background: #f4faf6;
-        }
-
-        .storeNotice {
-            border-left-color: var(--teal);
-            background: #f2f9fb;
-        }
-
-        .referenceLinks {
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 8px;
-            margin-top: 16px;
-        }
-
-        .referenceLinks a {
-            padding: 9px 10px;
-            border: 1px solid var(--line);
-            border-radius: 7px;
-            color: var(--green-dark);
-            background: var(--paper);
-            font-weight: 700;
-            text-decoration: none;
-        }
-
-        .referenceLinks a:hover {
-            text-decoration: underline;
-        }
-
-        @media (max-width: 820px) {
-            .siteHero {
-                min-height: 88vh;
-                background:
-                    linear-gradient(180deg, rgba(23, 35, 27, 0.96) 0%, rgba(23, 35, 27, 0.78) 72%, rgba(23, 35, 27, 0.54) 100%),
-                    url("/rsc/template_resume_expanded.png") center bottom / cover no-repeat;
-            }
-
-            .topbar {
-                align-items: flex-start;
-                flex-direction: column;
-            }
-
-            .navLinks {
-                flex-wrap: wrap;
-                gap: 12px;
-            }
-
-            .workflowGrid,
-            .capabilities,
-            .privacyGrid,
-            .faqGrid {
-                grid-template-columns: 1fr;
-            }
-
-            .faqItem:first-child {
-                grid-column: auto;
-            }
-
-            .mockBody {
-                grid-template-columns: 1fr;
-            }
-
-            .mockPanel {
-                border-left: 0;
-                border-top: 1px solid var(--line);
-            }
-
-            .finalCta {
-                align-items: stretch;
-                flex-direction: column;
-            }
-
-            .referenceLinks {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .siteHero {
-                min-height: 92vh;
-            }
-
-            .topbar,
-            .heroInner,
-            .section {
-                width: min(100% - 22px, 1120px);
-            }
-
-            .heroInner {
-                padding-bottom: 46px;
-            }
-
-            .button,
-            .heroActions {
-                width: 100%;
-            }
-
-            .step {
-                grid-template-columns: 1fr;
-            }
-
-            .finalCta {
-                padding: 20px;
-            }
-        }
+      :root {
+        --paper: #fbf9f1;
+        --ink: #163c33;
+        --pine: #155344;
+        --muted: #4b625b;
+        --line: #d6ded4;
+        --gold: #fbd175;
+        --serif: Georgia, 'Times New Roman', serif;
+        color: var(--ink);
+        background: var(--paper);
+        font: 16px/1.55 system-ui, sans-serif;
+      }
+      * { box-sizing: border-box }
+      body, h1, h2, h3, p { margin: 0 }
+      body { min-width: 280px }
+      h1, h2 { font: 500 clamp(36px,4.2vw,60px)/1.05 var(--serif); letter-spacing: -.045em; text-wrap: balance }
+      h3 { font-size: 1.18rem; line-height: 1.32; letter-spacing: -.025em }
+      a { color: inherit; text-underline-offset: .25em }
+      a:hover { color: var(--pine) }
+      button { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer }
+      :focus-visible, .tabs input:focus-visible + label { outline: 3px solid #2274bc; outline-offset: 4px }
+      ::selection { background: #fbd175; color: #132d26 }
+      [id] { scroll-margin-top: 32px }
+      .skip { position: absolute; left: 12px; top: -100px; background: white; z-index: 4; padding: 10px }
+      .skip:focus { top: 10px }
+      .symbols { position: absolute }
+      .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+      .container { width: min(1160px, 89%); margin-inline: auto }
+      header, footer, .closing .container { display: flex; justify-content: space-between; align-items: center; gap: 24px }
+      header { padding-block: 25px; border-bottom: 1px solid var(--line) }
+      .brand, nav, .actions, .button, nav a, .preview-title, .job, .review, .row { display: flex; gap: 10px; align-items: center }
+      .brand, nav a, .button, footer a { text-decoration: none }
+      .brand { font-size: 1.23rem; font-weight: 760; letter-spacing: -.045em }
+      .brand svg { height: 40px; width: 40px }
+      nav { gap: clamp(18px, 3vw, 42px) }
+      nav a { gap: 5px; font-size: .91rem; font-weight: 550; min-height: 42px }
+      nav a:hover, footer a:hover { text-decoration: underline }
+      nav span { background: #f8e6b9; border-radius: 6px; font-size: .67rem; font-weight: 700; padding: 2px 6px }
+      .actions { flex-wrap: wrap; gap: 12px }
+      .button {
+        display: inline-flex; justify-content: center; min-height: 52px; padding: 12px 20px;
+        background: var(--pine); border: 1px solid transparent; border-radius: 11px;
+        font-size: .95rem; font-weight: 640; color: white;
+      }
+      .button:hover { color: white; background: #0d3c31 }
+      .secondary { color: var(--ink); background: transparent; border-color: #a4b4aa }
+      .secondary:hover { color: var(--pine); background: white; border-color: var(--pine) }
+      .compact { min-height: 42px; padding: 8px 16px; font-size: .91rem }
+      .compact svg { transform: rotate(-45deg) }
+      .hero, .beta, .answers-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 5%; align-items: center }
+      .hero { padding-block: clamp(70px,7vw,110px) }
+      .eyebrow, .preview-title, .questions small {
+        text-transform: uppercase; font-size: .72rem; color: var(--pine); font-weight: 730;
+        letter-spacing: .12em; margin-bottom: 20px;
+      }
+      .eyebrow::before { content: ''; display: inline-block; vertical-align: .24em; background: #e3aa37; height: 3px; width: 26px; margin-right: 10px }
+      h1 { font-size: clamp(44px,5.7vw,77px); line-height: 1.025; letter-spacing: -.052em }
+      h1 em { position: relative; color: #246652; white-space: nowrap }
+      h1 em::after {
+        content: ''; position: absolute; height: 13%; width: 57%; right: 2%; bottom: -15%;
+        border-top: .065em solid var(--gold); border-radius: 50%; transform: rotate(-2deg)
+      }
+      .lead { color: var(--muted); margin: 35px 0 29px; font-size: clamp(17px,1.4vw,20px); max-width: 43ch; text-wrap: balance }
+      .hint { margin-top: 14px; font-size: .82rem; color: var(--muted) }
+      .illustration {
+        position: relative; isolation: isolate; padding: 40px 10% 36px 7%;
+        background: radial-gradient(#b6c3b6 .9px, transparent 1px) center / 15px 15px;
+      }
+      .folder, .folder::before, .folder::after { position: absolute; content: ''; border-radius: 12px 22px 22px 22px }
+      .folder { z-index: -1; inset: 11% 7% 6% 6%; background: #efbe5d; transform: rotate(-6deg) }
+      .folder::before { bottom: 95%; left: 0; height: 11%; width: 42%; background: inherit; border-bottom-right-radius: 0; transform: skewX(18deg); transform-origin: bottom left }
+      .folder::after { inset: 14% -1% 0 -1%; background: #88b39b; border: 1px solid #65917c; transform: rotate(12deg) }
+      .paperclip, .pencil { position: absolute; z-index: 1; pointer-events: none; filter: drop-shadow(2px 3px 2px #163c332a) }
+      .paperclip { top: 5%; right: 22%; width: 31px; transform: rotate(13deg) }
+      .pencil { bottom: 5%; width: 7%; max-width: 41px; right: 6%; transform: rotate(20deg); filter: drop-shadow(4px 6px 3px #163c3336) }
+      .preview {
+        position: relative; padding: clamp(20px,2.3vw,32px); background: white; border: 1px solid #dedfd6;
+        border-radius: 18px; box-shadow: 0 18px 35px #183d3420, 0 3px 5px #402a180e;
+      }
+      .preview-title { letter-spacing: .095em; gap: 7px; font-size: .67rem; margin-bottom: 23px }
+      .job { gap: 14px }
+      .job svg { width: 46px; flex-shrink: 0 }
+      .job h2 { font: 690 clamp(18px,1.75vw,23px)/1.3 system-ui,sans-serif; letter-spacing: -.035em }
+      .job p { color: var(--muted); font-size: .88rem }
+      .tabs { display: grid; grid-template-columns: repeat(3,auto); margin: 19px 0; font-size: .86rem }
+      .tabs input { position: absolute; width: 1px; height: 1px; opacity: 0 }
+      .tabs label { display: grid; place-items: center; min-height: 44px; border-bottom: 1px solid var(--line); cursor: pointer; color: var(--muted) }
+      .tabs input:checked + label { font-weight: 690; color: var(--pine); border-color: var(--pine); box-shadow: inset 0 -2px var(--pine) }
+      .tabs label:hover { background: #f1f5ee }
+      .panel { display: none; grid-column: 1/-1; min-height: 136px; padding-top: 10px }
+      #profile:checked ~ .profile, #documents:checked ~ .documents, #answers:checked ~ .answers { display: grid }
+      .panel div { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 560; text-align: right; line-height: 1.35 }
+      .panel span, .answers p { color: var(--muted); font-weight: 400 }
+      .answers { align-content: center; gap: 6px }
+      .answers small { color: var(--pine); font-weight: 650 }
+      .review { padding: 12px 14px; border-radius: 9px; color: var(--pine); background: #e7f2e7; font-size: .85rem; font-weight: 650 }
+      .review svg { background: var(--pine); border-radius: 100%; color: white; padding: 2px }
+      .workflow { border-block: 1px solid var(--line); background: #f1f3e9 }
+      .workflow, #telegram, .closing { padding-block: clamp(55px,6.4vw,94px) }
+      .steps { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-top: 44px; gap: 4% }
+      .steps article + article { padding-left: 11%; border-left: 1px solid #c8d4c7 }
+      .steps span { font: italic 29px var(--serif); color: #517462 }
+      .steps h3 { margin: 14px 0 9px }
+      .steps p, .answers-grid p { color: var(--muted) }
+      .beta { padding: clamp(28px,5.5vw,80px); border-radius: 26px; background: var(--ink); color: white; gap: 10% }
+      .beta h2 { font-size: clamp(33px,3.8vw,54px) }
+      .beta .eyebrow { color: var(--gold) }
+      .beta p:not(.eyebrow) { color: #d6e6dd; margin: 20px 0 }
+      .gold { margin-top: 8px; color: var(--ink); background: var(--gold) }
+      .gold:hover { background: #ffe4a6; color: var(--ink) }
+      .questions { padding: 24px; border-radius: 20px; background: #f6faf4; color: var(--ink); box-shadow: 0 10px 0 #ffffff26 }
+      .questions .row { justify-content: space-between; font-size: 1.2rem; letter-spacing: -.025em }
+      .questions .row span { border-radius: 6px; padding: 3px 9px; background: #e0eae1; font-size: .76rem; font-weight: 600 }
+      .beta .questions p:not(.eyebrow) { font-size: .86rem; color: var(--muted); margin: 7px 0 0 }
+      .questions .from, .questions .to { font-size: .95rem; font-weight: 540; margin: 20px 0; padding: 14px; max-width: 90%; border-radius: 15px 15px 15px 3px; background: #f9eac2 }
+      .questions .from { margin-left: auto; background: #d6ebdf; border-radius: 15px 15px 3px 15px }
+      .questions small { display: block; font-size: .64rem; margin-bottom: 7px; letter-spacing: .07em }
+      .answers-grid { align-items: start; grid-template-columns: 4fr 6fr; gap: 9%; padding-bottom: clamp(55px,6.4vw,94px) }
+      .answers-grid p { margin: 16px 0 0 }
+      #faq h2 { font: 670 21px/1.4 system-ui,sans-serif; letter-spacing: -.025em; margin-bottom: 20px }
+      details { border-top: 1px solid var(--line) }
+      details:last-child { border-bottom: 1px solid var(--line) }
+      summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 0 }
+      summary:hover { color: #307563 }
+      summary::-webkit-details-marker { display: none }
+      summary::after { content: '+'; font: 24px/1 var(--serif) }
+      details[open] summary::after { content: '−' }
+      summary h3, .licenseNotice strong, .storeNotice strong { font-size: 1rem; font-weight: 630; letter-spacing: -.015em }
+      #faq details p { margin: 0 30px 22px 0 }
+      .closing { background: #e3ecde }
+      footer { font-size: .87rem; padding-block: 36px }
+      footer .brand { font-size: 1rem }
+      footer .brand svg { width: 32px; height: 32px }
+      .downloadDialog { width: min(92vw,580px); color: var(--ink); max-height: 88dvh; padding: 0; border: none; border-radius: 20px; background: white }
+      .downloadDialog::backdrop { background: #102920a6 }
+      .dialogInner { padding: clamp(20px,4vw,36px) }
+      .dialogClose { float: right; font-size: 30px; width: 40px; line-height: 40px; border-radius: 12px; background: #edf3ea }
+      .downloadDialog h2 { font-size: clamp(27px,4vw,36px); margin-right: 48px }
+      .downloadDialog p { color: var(--muted); margin: 16px 0 }
+      .downloadDialog h3 { margin: 28px 0 12px }
+      .downloadDialog ol { padding-left: 22px; margin-bottom: 24px }
+      .downloadDialog li + li { margin-top: 9px }
+      .licenseNotice, .storeNotice, .referenceLinks { margin-bottom: 16px; font-size: .93rem }
+      .referenceLinks a { display: block; padding-block: 6px }
+      @media (max-width: 1050px) {
+        .container { width: 92% }
+        .actions .button { padding-inline: 13px; font-size: .875rem }
+        .panel { font-size: .8rem }
+        .hero { gap: 3% }
+        .beta { gap: 5% }
+      }
+      @media (max-width: 900px) {
+        .hero, .beta, .answers-grid { grid-template-columns: 100%; gap: 42px }
+        .container { width: min(690px, 90%) }
+        header { flex-wrap: wrap; padding: 16px 0 6px; gap: 8px }
+        nav { order: 3; width: 100%; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); margin-top: 8px; padding-top: 4px }
+        .hero { padding-block: 56px; gap: 24px }
+        .illustration { width: min(100%,520px); margin: auto }
+        .hero > div:first-child { text-align: center }
+        .lead { margin-inline: auto }
+        .actions, .hero .eyebrow { justify-content: center }
+        h1 { font-size: clamp(38px,10.1vw,73px) }
+        .tabs, .panel { font-size: .88rem }
+        .panel div { padding: 7px 0 }
+        .steps { gap: 22px }
+        .steps article + article { padding-left: 20px }
+        .beta { padding: 34px }
+        .closing .container { flex-direction: column }
+      }
+      @media (max-width: 640px) {
+        .brand { font-size: 1.08rem; gap: 7px }
+        .brand svg { width: 34px; height: 34px }
+        .compact { font-size: .83rem; padding-inline: 12px }
+        nav a { font-size: .8rem; gap: 4px }
+        nav span { font-size: .61rem }
+        .hero { padding-block: 42px 54px }
+        .hero .eyebrow { font-size: .63rem; letter-spacing: .1em; margin-bottom: 16px }
+        h1 { font-size: clamp(34px,11vw,64px) }
+        .lead { margin-block: 25px; font-size: 1.02rem }
+        .hint { max-width: 36ch; margin-inline: auto }
+        .illustration { padding-inline: 4% 6%; max-width: 435px }
+        .pencil { width: 7%; right: 3%; bottom: 13%; transform: rotate(12deg) }
+        .paperclip { top: 5%; width: 24px }
+        .preview { padding: 18px }
+        .tabs, .panel { font-size: .795rem }
+        .steps { grid-template-columns: 100%; margin-top: 30px }
+        .steps article { position: relative; padding-left: 50px }
+        .steps article + article { padding: 22px 0 0 50px; border-left: 0; border-top: 1px solid var(--line) }
+        .steps span { position: absolute; left: 2px; top: 0 }
+        .steps article + article span { top: 22px }
+        .steps h3 { margin: 0 0 6px }
+        .beta { gap: 24px; padding: 32px 22px }
+        .questions { padding: 18px }
+        .questions .to, .questions .from { max-width: 95%; font-size: .875rem }
+        footer { flex-wrap: wrap; gap: 16px }
+        footer span { width: 100%; order: 3 }
+      }
+      @media (max-width: 475px) {
+        .actions { flex-direction: column; align-items: stretch; width: min(100%,340px); margin-inline: auto }
+        .actions .button { max-width: 100%; font-size: .925rem }
+        .closing .actions { width: 100% }
+      }
+      @media (max-width: 370px) {
+        nav span { display: none }
+        nav a { font-size: .73rem }
+        .brand, .brand svg { flex-shrink: 0 }
+        .brand { font-size: .93rem }
+        .compact { padding-inline: 9px }
+        .preview { padding: 14px }
+        .panel div { gap: 7px }
+        .tabs, .panel { font-size: .735rem }
+        .job { gap: 8px }
+        .job h2 { font-size: 16px }
+        .questions { padding: 13px }
+      }
     </style>
 </head>
-<body>
-    <header class="siteHero">
-        <nav class="topbar" aria-label="Primary navigation">
-            <a class="brand" href="/">
-                <img src="/rsc/image.png" alt="">
-                <span>Easy Job Apps</span>
-            </a>
-            <div class="navLinks">
-                <a href="/popup.html">Open App</a>
-                <a href="#workflow">How It Helps</a>
-                <a href="#faq">FAQ</a>
-                <button class="navButton" type="button" data-download-open>Download Extension</button>
-            </div>
-        </nav>
-
-        <div class="heroInner">
-            <span class="eyebrow">Free online job application helper</span>
-            <h1>Easy Job Apps</h1>
-            <p class="lede">
-                Easy Job Apps is the home of Free Job Apps, a local-first AI job application assistant for resume
-                tailoring, cover letter drafts, application question answers, and repetitive form work you review
-                before submitting.
-            </p>
-            <div class="heroActions">
-                <a class="button buttonPrimary" href="/popup.html">Open Free Job Apps</a>
-                <button class="button buttonSecondary" type="button" data-download-open>Download Extension</button>
-                <a class="button buttonSecondary" href="#workflow">See How It Helps</a>
-            </div>
-            <div class="heroWorkflow" aria-label="Workflow summary">
-                <span>Job application helper</span>
-                <span>Resume tailoring tool</span>
-                <span>Cover letter draft helper</span>
-                <span>Application autofill assist</span>
-                <span>Review before submitting</span>
-            </div>
-        </div>
+<body id="top">
+    <svg width="0" height="0" aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <symbol id="mark" viewBox="0 0 40 40">
+          <rect width="40" height="40" rx="12" fill="#164c3e"/>
+          <path d="M10 10h15v20H10z" fill="#fbda84" transform="rotate(-12 18 19)"/>
+          <path d="M15 8h11l5 5v13H15z" fill="#fffef9"/>
+          <path d="M26 8v5h5" fill="#a9d0bb"/>
+          <path d="m18.5 18.5 3 3 5.5-6" fill="none" stroke="#164c3e" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
+        </symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+        <symbol id="done" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+        <symbol id="paper" viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H5V2zM14 2v6h5M9 12h6m-6 4h4"/></symbol>
+        <symbol id="plane" viewBox="0 0 24 24"><path d="m3 11 18-8-5 18-5-5 5-7-8 5z"/></symbol>
+        <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+      </defs>
+    </svg>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="container">
+      <a class="brand" href="/"><svg aria-hidden="true"><use href="#mark"/></svg>Free Job Apps</a>
+      <nav aria-label="Main">
+        <a href="#workflow">How it works</a>
+        <a href="#telegram">Telegram <span>Beta</span></a>
+        <a href="#local-first">Privacy</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <a href="/popup.html" class="button compact">Open app <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
     </header>
+    <main id="main">
+      <section class="container hero">
+        <div>
+          <p class="eyebrow">Free online job application helper</p>
+          <h1>Apply for jobs.<br><em>Skip the retyping.</em></h1>
+          <p class="lead">Save your details once. Tailor your resume, draft a cover letter, and fill familiar fields on supported job sites.</p>
+          <div class="actions">
+            <a class="button" href="/popup.html">Open Free Job Apps <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+            <button class="button secondary" type="button" data-download-open>Download Extension <svg class="icon" aria-hidden="true"><use href="#download"/></svg></button>
+          </div>
+          <p class="hint">Use the web app without an account. Add the extension for Chrome.</p>
+        </div>
 
-    <main>
-        <section class="section" id="workflow">
-            <div class="sectionIntro">
-                <h2>A free job application helper for resumes, cover letters, and forms.</h2>
-                <p>
-                    Keep your profile, resume, cover-letter templates, application history, and job details in one
-                    local workspace. Open Free Job Apps in your browser to prepare drafts, or install the Chrome
-                    extension for on-page job application autofill help on supported job sites.
-                </p>
+        <div class="illustration">
+          <div class="folder" aria-hidden="true"></div>
+          <svg class="paperclip" viewBox="0 0 34 78" aria-hidden="true">
+            <path d="M29 20v38a13 13 0 0 1-26 0V13a9 9 0 0 1 18 0v42a5 5 0 0 1-10 0V23" fill="none" stroke="#425e56" stroke-width="4" stroke-linecap="round"/>
+          </svg>
+          <div class="preview" role="group" aria-label="Explore a fictional application">
+            <div class="preview-title"><svg class="icon" aria-hidden="true"><use href="#paper"/></svg> Sample application</div>
+            <div class="job">
+              <svg viewBox="0 0 44 44" aria-hidden="true">
+                <rect width="44" height="44" rx="12" fill="#dce9d6"/>
+                <path d="M22 7 11 20h6L8 30h12v7h4v-7h12l-9-10h6z" fill="#215b47"/>
+              </svg>
+              <div><h2>Product Designer</h2><p>Cedar Studio · Remote</p></div>
             </div>
-
-            <div class="workflowGrid">
-                <div class="steps">
-                    <article class="step">
-                        <span class="stepNumber">1</span>
-                        <div>
-                            <h3>Build your local job profile</h3>
-                            <p>Save your resume, bio, cover-letter starting points, and preferences on your device so each application has a useful foundation.</p>
-                        </div>
-                    </article>
-                    <article class="step">
-                        <span class="stepNumber">2</span>
-                        <div>
-                            <h3>Tailor resumes and cover letters</h3>
-                            <p>Paste or load a job description, then create resume and cover-letter drafts that reflect the role and your saved materials.</p>
-                        </div>
-                    </article>
-                    <article class="step">
-                        <span class="stepNumber">3</span>
-                        <div>
-                            <h3>Use job application autofill help</h3>
-                            <p>On supported forms, get suggested answers, fill known fields, and prepare generated PDFs while you review the results.</p>
-                        </div>
-                    </article>
-                </div>
-
-                <div class="productMock" aria-label="Browser page with Free Job Apps side panel">
-                    <div class="mockBar" aria-hidden="true">
-                        <span></span><span></span><span></span>
-                    </div>
-                    <div class="mockBody">
-                        <div class="mockPage">
-                            <img src="/rsc/image.png" alt="">
-                            <div class="mockLines" aria-hidden="true">
-                                <span></span>
-                                <span></span>
-                                <span></span>
-                            </div>
-                            <div class="mockForm">
-                                <div class="mockField">Name <span class="mockFill"></span></div>
-                                <div class="mockField">Resume <span class="mockFill"></span></div>
-                                <div class="mockField">Question <span class="mockFill"></span></div>
-                            </div>
-                        </div>
-                        <aside class="mockPanel">
-                            <div class="mockPanelHeader">
-                                <img src="/rsc/icon48.png" alt="">
-                                <span>Side Panel</span>
-                            </div>
-                            <span class="mockButton">Load Job</span>
-                            <span class="mockButton alt">Apply</span>
-                            <p class="mockNote">You stay in control of what gets used and submitted.</p>
-                        </aside>
-                    </div>
-                </div>
+            <div class="tabs">
+              <input type="radio" id="profile" name="view" checked>
+              <label for="profile">Profile</label>
+              <input type="radio" id="documents" name="view">
+              <label for="documents">Documents</label>
+              <input type="radio" id="answers" name="view">
+              <label for="answers">Answers</label>
+              <div class="panel profile">
+                <div><span>Experience</span>4 years</div>
+                <div><span>Skills</span>Design systems, prototyping</div>
+                <div><span>Start date</span>Two weeks after offer</div>
+              </div>
+              <div class="panel documents">
+                <div><span>Resume</span>Product design · PDF</div>
+                <div><span>Cover letter</span>Cedar Studio · Draft</div>
+                <div><span>Portfolio</span>Selected projects · PDF</div>
+              </div>
+              <div class="panel answers">
+                <strong>How do you test a new design?</strong>
+                <p>I start with a working prototype, watch people use it, and revise the parts that slow them down.</p>
+                <small>Draft for review</small>
+              </div>
             </div>
-        </section>
+            <div class="review"><svg class="icon" aria-hidden="true"><use href="#done"/></svg> Ready for your review</div>
+          </div>
+          <svg class="pencil" viewBox="0 0 36 222" aria-hidden="true">
+            <path d="M4 183V14Q4 4 14 4h8q10 0 10 10v169l-14 35z" fill="#ffdfa5" stroke="#293f37" stroke-width="1.5"/>
+            <path d="M5 28V14Q5 5 14 5h8q9 0 9 9v14" fill="#e7886a"/>
+            <path fill="#eab03e" d="M5 30h26v152l-7-4-6 4-7-4-6 4z"/>
+            <path fill="#ffdf80" d="M5 30h7v148l-7 4z"/>
+            <path fill="#fbc853" d="M12 30h12v148l-6 4-6-4z"/>
+            <path d="M12 204h12l-6 14z" fill="#293f37"/>
+            <rect x="3" y="22" width="30" height="14" rx="2" fill="#d9e2d9" stroke="#293f37" stroke-width="1.5"/>
+            <path d="M4 26h28M4 32h28" stroke="#93a49b"/>
+          </svg>
+        </div>
+      </section>
 
-        <section class="band">
-            <div class="section">
-                <div class="sectionIntro">
-                    <h2>Job application tools for the repetitive parts of applying.</h2>
-                    <p>
-                        Whether you think of it as a job application helper, resume tailoring tool, cover letter draft
-                        assistant, or application autofill helper, Free Job Apps focuses on the repeatable work around
-                        each application. It assists your workflow without promising interviews, offers, or support for
-                        every job site.
-                    </p>
-                </div>
+      <section class="workflow" id="workflow">
+        <div class="container">
+          <p class="eyebrow">How it works</p>
+          <h2>One profile, many applications.</h2>
+          <div class="steps">
+            <article>
+              <span>01</span><h3>Save the essentials</h3>
+              <p>Start with your work history, skills, and favorite resume. Keep different profiles for different kinds of work.</p>
+            </article>
+            <article>
+              <span>02</span><h3>Match the role</h3>
+              <p>Paste a posting or load it in the Chrome side panel. Choose an AI provider if you want help tailoring a draft.</p>
+            </article>
+            <article>
+              <span>03</span><h3>Review every detail</h3>
+              <p>Edit answers, check attachments, and export your PDF. Review your details before using Apply on LinkedIn.</p>
+            </article>
+          </div>
+        </div>
+      </section>
 
-                <div class="capabilities">
-                    <article class="capability">
-                        <img src="/rsc/image.png" alt="">
-                        <h3>Job application autofill helper</h3>
-                        <p>Keep common profile details and documents ready so familiar application fields are easier to complete on supported forms.</p>
-                    </article>
-                    <article class="capability">
-                        <img src="/rsc/template_resume_compressed.png" alt="">
-                        <h3>Resume and cover letter tailoring</h3>
-                        <p>Create resume and cover-letter drafts for a specific role, then edit them before downloading or using them.</p>
-                    </article>
-                    <article class="capability">
-                        <img src="/rsc/icon128.png" alt="">
-                        <h3>Application question answer drafts</h3>
-                        <p>Draft responses to application questions using your profile and the job description as context.</p>
-                    </article>
-                </div>
+      <section id="telegram" class="container">
+        <div class="beta">
+          <div>
+            <p class="eyebrow">Private Telegram beta</p>
+            <h2>Bring someone into<br>your job search.</h2>
+            <p>Approved applicants can create a profile in Telegram and sign in automatically on return. Work solo or invite a manager to help with drafts.</p>
+            <p>In <strong>Sharing</strong>, send a one-use link or QR code privately. The first person to accept within 10 minutes gets manager access. You keep ownership and can revoke access anytime.</p>
+            <a class="button gold" href="https://t.me/EasyJobAppsBot" target="_blank" rel="noopener noreferrer"><svg class="icon" aria-hidden="true"><use href="#plane"/></svg> Open in Telegram</a>
+          </div>
+          <div class="questions">
+            <div class="row"><strong>Questions</strong><span>Sample</span></div>
+            <p>Product Designer · Cedar Studio</p>
+            <div class="to"><small>For you · Work history</small>When did you start leading design reviews?</div>
+            <div class="from"><small>For your manager · Resume</small>Which portfolio example fits this role?</div>
+            <p>Answer in the app. Review the draft together.</p>
+          </div>
+        </div>
+      </section>
 
-                <div class="supported" aria-label="Supported application contexts">
-                    <span>LinkedIn job pages</span>
-                    <span>Greenhouse</span>
-                    <span>Ashby</span>
-                    <span>Common form fields</span>
-                    <span>Review before submit</span>
-                </div>
-            </div>
-        </section>
+      <section id="local-first" class="container answers-grid">
+        <div>
+          <p class="eyebrow">Privacy &amp; access</p>
+          <h2>Where your work lives.</h2>
+          <p>The web app and Chrome extension offer local-first job application help. Your records stay in the browser by default. If you use AI, the app sends relevant details to your chosen provider.</p>
+          <p>In the private Telegram beta, the host stores your profile and its history so you can share access across devices.</p>
+        </div>
+        <div id="faq">
+          <h2>Frequently asked questions</h2>
+          <details><summary><h3>Do I need a Chrome extension?</h3></summary><p>No. Open the web app in a browser to save a profile, paste a posting, and draft application materials. The Chrome extension adds a side panel that can read supported job pages and help fill forms.</p></details>
+          <details><summary><h3>Which sites support job application autofill?</h3></summary><p>The extension has tools for LinkedIn job pages, Greenhouse, and Ashby. Common form fields can also work on other sites. Support varies by page, so check each field before you submit.</p></details>
+          <details><summary><h3>Can I tailor a resume and cover letter to a job?</h3></summary><p>Yes. Add your work history, saved resume, and the job description. Use your chosen AI provider for resume tailoring, cover letter drafts, and application question answers. Edit the results and export a PDF in your browser.</p></details>
+          <details><summary><h3>Where does my information go?</h3></summary><p>The web app and extension store your records in your browser by default. Optional folder sync saves a copy of your profile, including any saved API key, in a folder you choose. Keep that folder private. The private Telegram beta stores profiles, documents, and their history on the workspace server. Messages sent in Telegram also pass through Telegram.</p></details>
+          <details><summary><h3>How does the AI job application assistant work?</h3></summary><p>Choose OpenAI or a compatible provider for each profile. When you ask for a draft, the relevant job and profile details go to that provider. You can organize materials without connecting an AI provider.</p></details>
+          <details><summary><h3>What can a manager do in Telegram?</h3></summary><p>A manager can read your profile history, edit details and documents, and prepare drafts. You stay the owner. Revoke access under Sharing at any time. Copies already saved by a manager may remain on their device.</p></details>
+          <details><summary><h3>Will Free Job Apps submit applications for me?</h3></summary><p>The Telegram beta prepares drafts only. In the Chrome extension, choosing Apply on LinkedIn can submit a real application after 20 seconds, even with Continuous Mode off. Review your details first.</p></details>
+        </div>
+      </section>
 
-        <section class="section" id="local-first">
-            <div class="sectionIntro">
-                <h2>Local-first job application help, with no app backend.</h2>
-                <p>
-                    Free Job Apps stores your main profile and application records in your browser. The Easy Job Apps
-                    website does not run an application server for profiles, application history, credits, or payments.
-                    When you use AI, the extension sends the information needed for the task to the provider you chose for that profile.
-                    PDF generation stays in your browser and uses compiler files packaged with Free Job Apps.
-                </p>
-            </div>
-
-            <div class="privacyGrid">
-                <article class="privacyItem">
-                    <h3>Your job search workspace stays local</h3>
-                    <p>Profile details, saved resumes, cover-letter templates, job details, and application records are kept in browser storage by default.</p>
-                </article>
-                <article class="privacyItem">
-                    <h3>You decide when outside services run</h3>
-                    <p>Choose OpenAI or a compatible server for each profile. For a remote server, enter its HTTPS address and approve access in Chrome. If you connect a Telegram bot, messages pass through Telegram. PDF generation runs in your browser.</p>
-                </article>
-            </div>
-        </section>
-
-        <section class="band" id="faq">
-            <div class="section">
-                <div class="sectionIntro">
-                    <h2>FAQ about Free Job Apps and online job applications.</h2>
-                    <p>
-                        Straight answers for job seekers comparing free online job application helpers, resume tailoring
-                        tools, cover letter draft helpers, and job application autofill options.
-                    </p>
-                </div>
-
-                <div class="faqGrid">
-                    <article class="faqItem">
-                        <h3>How does Free Job Apps help with online job applications?</h3>
-                        <p>Free Job Apps helps with online job applications by keeping profile details local, tailoring resume and cover letter drafts, drafting application answers, and assisting supported forms while you review everything before submitting.</p>
-                    </article>
-                    <article class="faqItem">
-                        <h3>Is Easy Job Apps a job application autofill tool?</h3>
-                        <p>Free Job Apps can help with autofill-style work in supported Chrome extension contexts. It can fill known fields and draft answers on supported forms, but you should review every field and it does not claim support for every job site.</p>
-                    </article>
-                    <article class="faqItem">
-                        <h3>Can Free Job Apps tailor my resume and cover letter to a job description?</h3>
-                        <p>Yes. You can paste or load a job description, then use your saved profile, resume, and cover-letter materials to create job-specific drafts. The drafts are meant for review and editing before you download or submit anything.</p>
-                    </article>
-                    <article class="faqItem">
-                        <h3>Does Easy Job Apps store my job applications online?</h3>
-                        <p>No. Free Job Apps is local-first and has no application backend for profile or application records. Your browser stores the main profile and application data, and optional local-folder sync writes to a folder you choose.</p>
-                    </article>
-                    <article class="faqItem">
-                        <h3>Do I need the Chrome extension to use Easy Job Apps?</h3>
-                        <p>You can open the Free Job Apps web app in a browser for local profile setup, job details, resume drafts, cover letter drafts, and application answer drafts. The Chrome extension adds the side panel and supported job-page form help.</p>
-                    </article>
-                    <article class="faqItem">
-                        <h3>Which job sites and application forms does Free Job Apps support?</h3>
-                        <p>The extension includes dedicated handling for LinkedIn job pages, Greenhouse, and Ashby, plus generic support for common application fields. Support can vary by page and form.</p>
-                    </article>
-                    <article class="faqItem">
-                        <h3>Can it answer job application questions?</h3>
-                        <p>Free Job Apps can draft job application answers using your profile and the job description as context. Treat those answers as starting points, then edit them so the final application sounds accurate and genuinely yours.</p>
-                    </article>
-                </div>
-            </div>
-        </section>
-
-        <section class="section">
-            <div class="finalCta">
-                <div>
-                    <h2>Ready to make the next job application easier?</h2>
-                    <p>Open Free Job Apps, add your materials, and keep final review in your hands.</p>
-                </div>
-                <div class="heroActions finalActions">
-                    <a class="button buttonPrimary" href="/popup.html">Open Free Job Apps</a>
-                    <button class="button buttonSecondary" type="button" data-download-open>Download Extension</button>
-                </div>
-            </div>
-        </section>
+      <section class="closing">
+        <div class="container">
+          <h2>Start with one job.</h2>
+          <div class="actions">
+            <a class="button" href="/popup.html">Open Free Job Apps <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+            <button class="button secondary" type="button" data-download-open>Download Extension <svg class="icon" aria-hidden="true"><use href="#download"/></svg></button>
+          </div>
+        </div>
+      </section>
     </main>
-
-    <footer>
-        Easy Job Apps &copy; 2026 &middot; Free Job Apps is GPL-3.0-or-later software
+    <footer class="container">
+      <a class="brand" href="#top"><svg aria-hidden="true"><use href="#mark"/></svg>Free Job Apps</a>
+      <span>Easy Job Apps &copy; 2026 · GPL-3.0-or-later</span>
+      <a href="#top">Back to top ↑</a>
     </footer>
 
     <dialog class="downloadDialog" id="download-extension" aria-labelledby="download-title">
         <div class="dialogInner">
             <button class="dialogClose" type="button" data-download-close aria-label="Close download instructions">&times;</button>
             <h2 id="download-title">Download Free Job Apps</h2>
-            <p>Install the extension locally in Chrome. Official distribution is the direct ZIP; no app-store account is required.</p>
+            <p>Install the extension locally in desktop Chrome using the ZIP below.</p>
+            <p><strong>Before you use Apply</strong> on LinkedIn, check your answers and attachments. The extension can submit a real application after 20 seconds, even with Continuous Mode off.</p>
             <a class="button buttonPrimary" href="/freejobapps-chrome-extension-1.0.0.zip?v=1.0.0-preview.20261223" download>Download extension ZIP</a>
 
             <h3>Install and pin it</h3>
@@ -1059,6 +514,7 @@
                 <li>Open Chrome's puzzle-piece toolbar menu and pin <strong>Free Job Apps</strong>.</li>
             </ol>
 
+            <details><summary>License and distribution</summary>
             <div class="licenseNotice">
                 <strong>Free and copyleft.</strong> Free Job Apps is GPL-3.0-or-later software. You may use, study,
                 and modify it privately. If you redistribute it, keep applicable attribution and copyright notices,
@@ -1069,26 +525,26 @@
             <div class="storeNotice">
                 <strong>No app-store release is planned.</strong> Plans for Chrome Web Store, Apple App Store, and
                 other app-store listings or submissions are officially retired. Direct ZIP distribution is the
-                supported path. We do not support Google's direction for browser extensions or the Android ecosystem;
-                that is a project position, and the links below provide independent reporting and commentary.
+                supported path. We do not support Google's direction for browser extensions or the Android ecosystem. That is a project position, and the links below provide independent reporting and commentary.
             </div>
 
             <div class="referenceLinks" aria-label="Related policies and commentary">
                 <a href="https://arstechnica.com/gadgets/2026/03/with-developer-verification-googles-apple-envy-threatens-to-dismantle-androids-open-legacy/" target="_blank" rel="noopener noreferrer">Ars Technica on Android developer verification</a>
                 <a href="https://www.eff.org/deeplinks/2021/12/chrome-users-beware-manifest-v3-deceitful-and-threatening" target="_blank" rel="noopener noreferrer">EFF's Manifest V3 critique</a>
             </div>
+            </details>
         </div>
     </dialog>
 
     <script>
-        const downloadDialog = document.getElementById('download-extension');
-        document.querySelectorAll('[data-download-open]').forEach((button) => {
-            button.addEventListener('click', () => downloadDialog.showModal());
-        });
-        document.querySelector('[data-download-close]').addEventListener('click', () => downloadDialog.close());
-        downloadDialog.addEventListener('click', (event) => {
-            if (event.target === downloadDialog) downloadDialog.close();
-        });
+      const downloadDialog = document.getElementById('download-extension');
+      document.querySelectorAll('[data-download-open]').forEach((button) => {
+        button.addEventListener('click', () => downloadDialog.showModal());
+      });
+      document.querySelector('[data-download-close]').addEventListener('click', () => downloadDialog.close());
+      downloadDialog.addEventListener('click', (event) => {
+        if (event.target === downloadDialog) downloadDialog.close();
+      });
     </script>
 </body>
 </html>

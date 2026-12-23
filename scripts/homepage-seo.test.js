@@ -4,7 +4,8 @@ import test from 'node:test'
 
 const read = (file) => readFileSync(file, 'utf8')
 
-const homepageFiles = ['static/index.html', 'dist/index.html'].filter((file) => existsSync(file))
+const homepageFiles = ['static/index.html']
+if (existsSync('dist/index.html')) homepageFiles.push('dist/index.html')
 const productName = 'Free Job Apps'
 const websiteName = ['Easy', 'Job', 'Apps'].join(' ')
 const canonicalUrl = 'https://easyjobapps.com/'
@@ -20,15 +21,15 @@ const visibleSearchPhrases = [
   'application question answers',
   'job application autofill',
   'local-first job application help',
-  'no app backend',
+  'private Telegram beta',
 ]
 
 const expectedHeadings = [
-  `<h1>${websiteName}</h1>`,
-  '<h2>A free job application helper for resumes, cover letters, and forms.</h2>',
-  '<h2>Job application tools for the repetitive parts of applying.</h2>',
-  '<h2>Local-first job application help, with no app backend.</h2>',
-  `<h2>FAQ about ${productName} and online job applications.</h2>`,
+  '<h1>Apply for jobs.<br><em>Skip the retyping.</em></h1>',
+  '<h2>One profile, many applications.</h2>',
+  '<h2>Bring someone into<br>your job search.</h2>',
+  '<h2>Where your work lives.</h2>',
+  '<h2>Frequently asked questions</h2>',
 ]
 
 const expectedSupportedContexts = [
@@ -38,41 +39,20 @@ const expectedSupportedContexts = [
   'Common form fields',
 ]
 
-const expectedFaq = [
-  {
-    question: `How does ${productName} help with online job applications?`,
-    answer: `${productName} helps with online job applications by keeping profile details local, tailoring resume and cover letter drafts, drafting application answers, and assisting supported forms while you review everything before submitting.`,
-  },
-  {
-    question: `Is ${websiteName} a job application autofill tool?`,
-    answer: `${productName} can help with autofill-style work in supported Chrome extension contexts. It can fill known fields and draft answers on supported forms, but you should review every field and it does not claim support for every job site.`,
-  },
-  {
-    question: `Can ${productName} tailor my resume and cover letter to a job description?`,
-    answer: 'Yes. You can paste or load a job description, then use your saved profile, resume, and cover-letter materials to create job-specific drafts. The drafts are meant for review and editing before you download or submit anything.',
-  },
-  {
-    question: `Does ${websiteName} store my job applications online?`,
-    answer: `No. ${productName} is local-first and has no application backend for profile or application records. Your browser stores the main profile and application data, and optional local-folder sync writes to a folder you choose.`,
-  },
-  {
-    question: `Do I need the Chrome extension to use ${websiteName}?`,
-    answer: `You can open the ${productName} web app in a browser for local profile setup, job details, resume drafts, cover letter drafts, and application answer drafts. The Chrome extension adds the side panel and supported job-page form help.`,
-  },
-  {
-    question: `Which job sites and application forms does ${productName} support?`,
-    answer: 'The extension includes dedicated handling for LinkedIn job pages, Greenhouse, and Ashby, plus generic support for common application fields. Support can vary by page and form.',
-  },
-  {
-    question: 'Can it answer job application questions?',
-    answer: `${productName} can draft job application answers using your profile and the job description as context. Treat those answers as starting points, then edit them so the final application sounds accurate and genuinely yours.`,
-  },
+const expectedQuestions = [
+  'Do I need a Chrome extension?',
+  'Which sites support job application autofill?',
+  'Can I tailor a resume and cover letter to a job?',
+  'Where does my information go?',
+  'How does the AI job application assistant work?',
+  'What can a manager do in Telegram?',
+  'Will Free Job Apps submit applications for me?',
 ]
 
 test('homepage exposes natural SEO metadata and crawlable search-aligned copy', () => {
   for (const file of homepageFiles) {
     const source = read(file)
-    const normalized = normalizeWhitespace(source)
+    const normalized = section(source, 'main')
     const lower = normalized.toLowerCase()
 
     assert.match(source, new RegExp(`<title>${escapeRegExp(title)}</title>`), `${file} title`)
@@ -101,6 +81,30 @@ test('homepage exposes natural SEO metadata and crawlable search-aligned copy', 
   }
 })
 
+test('private Telegram beta explains access and sharing separately from browser storage', () => {
+  for (const file of homepageFiles) {
+    const source = read(file)
+    const main = section(source, 'main')
+    const telegram = section(main, 'section', 'telegram')
+    const privacy = section(main, 'section', 'local-first')
+
+    assert.match(section(source, 'nav'), /href="#telegram"/)
+    assert.match(telegram, /Private Telegram beta/)
+    assert.match(telegram, /<a [^>]*href="https:\/\/t\.me\/EasyJobAppsBot"[^>]*>.*?Open in Telegram<\/a>/)
+    assert.match(telegram, /Approved applicants can create a profile in Telegram and sign in automatically/)
+    assert.match(telegram, /Sharing.*one-use link or QR code privately/)
+    assert.match(telegram, /first person to accept within 10 minutes gets manager access/)
+    assert.match(telegram, /keep ownership and can revoke access anytime/)
+    assert.match(privacy, /web app and Chrome extension.*records stay in the browser by default/)
+    assert.match(privacy, /the app sends relevant details to your chosen provider/)
+    assert.match(privacy, /folder sync saves a copy of your profile, including any saved API key/)
+    assert.match(privacy, /private Telegram beta, the host stores your profile and its history/)
+    assert.match(privacy, /A manager can read your profile history, edit details and documents, and prepare drafts/)
+    assert.match(privacy, /The Telegram beta prepares drafts only\. .*Apply on LinkedIn can submit a real application after 20 seconds/)
+    assert.doesNotMatch(main, /no (?:app|application) backend/i)
+  }
+})
+
 test('homepage JSON-LD describes the visible product and FAQ without fabricated proof or pricing', () => {
   for (const file of homepageFiles) {
     const source = read(file)
@@ -120,21 +124,30 @@ test('homepage JSON-LD describes the visible product and FAQ without fabricated 
     assert.match(app.description, /local-first job application helper/)
     assert.match(app.description, /reviewing results before submitting/)
     assert.equal(faq['@id'], `${canonicalUrl}#faq`)
-    assert.equal(faq.mainEntity.length, expectedFaq.length)
+    assert.match(app.description, /private Telegram beta/)
+    assert.deepEqual(faq.mainEntity.map((entry) => entry.name), expectedQuestions)
 
     assert.deepEqual(findForbiddenSchemaClaims(jsonLd), [])
 
-    expectedFaq.forEach(({ question, answer }, index) => {
-      const entity = faq.mainEntity[index]
+    const visibleFaq = section(section(source, 'main'), 'div', 'faq')
+    const entries = [...visibleFaq.matchAll(/<details>\s*<summary>\s*<h3>(.*?)<\/h3>\s*<\/summary>\s*<p>(.*?)<\/p>\s*<\/details>/g)]
+    assert.equal(entries.length, faq.mainEntity.length, `${file} visible and structured FAQ lengths`)
+    faq.mainEntity.forEach((entity, index) => {
+      const [, question, answer] = entries[index]
       assert.equal(entity['@type'], 'Question')
       assert.equal(entity.name, question)
       assert.equal(entity.acceptedAnswer['@type'], 'Answer')
-      assert.equal(entity.acceptedAnswer.text, answer)
-      assert.match(source, new RegExp(`<h3>${escapeRegExp(question)}</h3>`), `${file} visible question: ${question}`)
-      assert.equal(normalizeWhitespace(source).includes(answer), true, `${file} visible answer: ${question}`)
+      assert.equal(entity.acceptedAnswer.text, answer, `${file} visible answer: ${question}`)
     })
   }
 })
+
+function section(source, tag, id) {
+  const attributes = id ? `[^>]* id="${id}"` : ''
+  const match = source.match(new RegExp(`<${tag}\\b${attributes}[^>]*>([\\s\\S]*?)</${tag}>`))
+  assert.ok(match, `homepage includes ${id || tag}`)
+  return normalizeWhitespace(match[1])
+}
 
 function extractJsonLd(source) {
   const match = source.match(/<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/)

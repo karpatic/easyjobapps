@@ -1,8 +1,14 @@
 # Free Job Apps
 
-A Chrome side panel for loading job descriptions, drafting résumés and cover letters, generating PDFs locally, and filling supported forms. This is a preview. Job boards change often, and form filling can miss answers or file uploads.
+Free Job Apps helps you prepare applications in your browser or work with a manager in the private Telegram beta. Use the Chrome extension to load job descriptions, draft resumes and cover letters, generate PDFs locally and fill supported forms. This is a preview. Job boards change often, and form filling can miss answers or file uploads.
 
 **On LinkedIn, Apply can submit a real application after a 20-second delay, even when Continuous Mode is off.** Try Manually Load with a sample job first. Review everything the AI writes and verify attachments yourself.
+
+## Private Telegram beta
+
+Open [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) in Telegram and tap **Open app**. Approved applicants create their own account once. Returning users sign in automatically. To give someone access to one profile, select **Sharing → Invite a manager**. Send the link or show the QR code privately. The first person to accept within ten minutes can edit that profile, see its history, download documents and prepare drafts. Only the owner can manage access. The beta does not submit applications.
+
+This hosted workspace is separate from local browser profiles, the offline demo and the extension’s optional personal bot. [Read the sharing guide](docs/workspace.md) before you accept or send an invitation.
 
 ## Workspace
 

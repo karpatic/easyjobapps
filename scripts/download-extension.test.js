@@ -82,11 +82,11 @@ test('download modal frames Web Store absence as opinion and links safe referenc
   assert.match(coverSource, /No app-store release is planned\./)
   assert.match(coverSource, /Plans for Chrome Web Store, Apple App Store, and\s+other app-store listings or submissions are officially retired\./)
   assert.match(coverSource, /Direct ZIP distribution is the\s+supported path\./)
-  assert.match(coverSource, /We do not support Google's direction for browser extensions or the Android ecosystem;\s+that is a project position/)
-  assert.match(coverSource, /target="_blank" rel="noopener noreferrer"/)
+  assert.match(coverSource, /We do not support Google's direction for browser extensions or the Android ecosystem\.\s+That is a project position/)
+  assert.match(coverSource, /<details>\s*<summary>License and distribution<\/summary>/)
 
   for (const url of policyLinks) {
-    assert.match(coverSource, new RegExp(url.replaceAll('/', '\\/').replaceAll('.', '\\.')))
+    assert.ok(coverSource.includes(`href="${url}" target="_blank" rel="noopener noreferrer"`), url)
   }
 
   for (const url of removedPolicyLinks) {
