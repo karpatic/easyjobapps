@@ -33,7 +33,7 @@ test('dedicated cover page opens the app and extension download dialog', () => {
   assert.match(coverSource, /data-download-open>Download Extension/)
   assert.match(coverSource, /<dialog class="downloadDialog" id="download-extension"/)
   assert.match(coverSource, new RegExp(`href="/${zipName.replaceAll('.', '\\.')}`))
-  assert.match(coverSource, /freejobapps-chrome-extension-1\.0\.0\.zip\?v=1\.0\.0-preview-20261222/)
+  assert.ok(coverSource.includes(`href="/${zipName}?v=${manifest.version_name}"`))
   assert.doesNotMatch(appSource, /downloadExtension|Download Extension/)
   assert.equal(manifest.side_panel.default_path, 'dist/popup.html')
   assert.match(webpackSource, /filename: 'index\.html',[\s\S]*template: '\.\/static\/index\.html'/)

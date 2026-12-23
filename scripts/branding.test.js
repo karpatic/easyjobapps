@@ -13,7 +13,7 @@ const LEGACY_CAMEL = ['easy', 'Job', 'Apps'].join('')
 const LEGACY_PASCAL = ['Easy', 'Job', 'Apps'].join('')
 const LEGACY_VISIBLE = new RegExp(`${['Easy', 'Job', 'Apps'].join('\\s+')}|${['EASY', 'JOB', 'APPS'].join('\\s+')}`)
 const LEGACY_PROJECT_IDENTIFIER = new RegExp(`${LEGACY_COMPACT}|${LEGACY_CAMEL}|${LEGACY_PASCAL}`)
-const CANONICAL_REPOSITORY_CONTEXT = /(?:https:\/\/github\.com\/karpatic\/easyjobapps\/issues\/new\b|\/GitHub\/easyjobapps\b|`easyjobapps`|easyjobapps\.com|chatbot\\\.easyjobapps\\\.com|EasyJobAppsBot)/
+const CANONICAL_REPOSITORY_CONTEXT = /(?:https:\/\/github\.com\/karpatic\/easyjobapps\/(?:issues\/new|releases)\b|https:\/\/api\.github\.com\/repos\/karpatic\/easyjobapps\/releases\b|\/GitHub\/easyjobapps\b|`easyjobapps`|easyjobapps\.com|chatbot\\\.easyjobapps\\\.com|EasyJobAppsBot)/
 const WEBSITE_COVER_FILES = new Set(['static/index.html', 'dist/index.html', 'output/dist/index.html'])
 const TEXT_EXTENSIONS = new Set(['.css', '.html', '.js', '.json', '.md', '.txt'])
 

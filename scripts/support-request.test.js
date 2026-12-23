@@ -27,6 +27,8 @@ test('reports include only coarse operating system, browser major and extension 
   assert.match(requestEnvironment(manifest, { userAgentData: { platform: 'Windows' } }), /Windows$/)
   assert.match(requestEnvironment(manifest, { platform: 'MacIntel' }), /macOS$/)
   assert.equal(requestEnvironment(manifest, { platform: 'personal computer' }), 'Free Job Apps 1.0 · Unknown OS')
+  assert.equal(requestEnvironment({ ...manifest, version_name: '1.0.0-preview.20261223' }, {}),
+    'Free Job Apps 1.0.0-preview.20261223 · Unknown OS')
 })
 
 test('manual review makes no network calls and final edits stay in the fixed GitHub issue fields', async t => {

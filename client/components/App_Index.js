@@ -4,6 +4,7 @@ import './../style.css'
 import Apply from './app/App_Apply.js'
 import { updateAutomaticNotes } from './app/apply/automaticNotes.js'
 import SubmitRequest from './app/SubmitRequest.js'
+import ExtensionUpdates from './app/ExtensionUpdates.js'
 import { Popover } from './app/App_Popover.js'
 import { route, showToast } from '../router.js'
 import Tour from './app/App_Tour.js'
@@ -369,10 +370,13 @@ function App({ initialProfileState, storage }) {
       {loading('Running Requested Task...')}
 
       <div id="topnav">
-        <div className={isEx ? 'requestBar' : undefined} style={logoStyle}>
+        <div className={isEx ? 'requestBar' : undefined} style={isEx ? undefined : logoStyle}>
           <b>Free Job Apps</b>
-          {isEx && <SubmitRequest key={activeProfile.id}
-            profile={userData.profileId === activeProfile.id ? userData : null} />}
+          {isEx && <div className="panelTools">
+            <ExtensionUpdates />
+            <SubmitRequest key={activeProfile.id}
+              profile={userData.profileId === activeProfile.id ? userData : null} />
+          </div>}
         </div>
         <ProfileSwitcher
           profiles={profiles}

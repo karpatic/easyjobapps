@@ -14,11 +14,22 @@ A Chrome side panel for loading job descriptions, drafting résumés and cover l
 
 No application server, Telegram setup or GitHub account is required to use the extension. Distribution is by ZIP. There is no planned app store release.
 
+## Update an unpacked extension
+
+Open **Updates** in the Chrome side panel and select **Check now**. Automatic checks are off by default. Turn on **Check when I open Free Job Apps** to check at most once every 24 hours across all profiles. **Check now** always retries, including after an offline check.
+
+**Update available** means GitHub has a newer release with an installable ZIP. Choose **View release** and download the extension ZIP under Assets. If your copy predates the Updates button, start at the [releases page](https://github.com/karpatic/easyjobapps/releases).
+
+1. Save your work and close the panel. Extract the new ZIP in a separate folder.
+2. Replace the old extension files in the original folder. Keep the path to `manifest.json` exactly the same.
+3. In the same Chrome profile, open `chrome://extensions`, make sure **Developer mode** is on and click **Reload** on Free Job Apps. **Remove** can erase extension data. Refresh any job tabs you already had open after saving your work.
+
 ## Privacy
 
 - Profiles, templates, applications and generated documents are stored in Chrome storage and IndexedDB. The API key is also stored locally. Keep the browser profile private.
 - AI operations send relevant résumé, profile, job or form content to your selected AI provider. Loading jobs and processing forms can update the active profile’s AI notes. Use sample data for testing.
 - PDF conversion runs locally with the bundled Pandoc and SwiftLaTeX WebAssembly runtimes.
+- Optional update checks read the public GitHub releases list. GitHub sees ordinary connection details such as your IP address. The request omits cookies, referrer, API keys, installed version and application data. Chrome saves the preference, check time and latest available version. There is no automatic download or installation.
 - Optional Telegram chat connects directly to the Telegram Bot API. Telegram receives your messages and replies, which may contain profile information. Chrome keeps the bot token and local Telegram history separately from folder exports. Keep pairing links private.
 - Optional folder sync excludes custom server settings and keys. It writes the hosted OpenAI key in plain text in `free-job-apps-profile.json`. Keep that folder outside the repository and any shared location.
 
@@ -105,7 +116,7 @@ The installable folder is `output/` and the extension ZIP is under `packages/`. 
 
 For live development, build once and load the repository root as the unpacked extension. Run `npm run start` for Webpack Dev Server on port `3011`. It writes to `dist/` and can reload the extension and the active tab. Avoid testing against live applications.
 
-Run `npm test` after building. Some older form, document-state and chat tests still refer to removed modules or previous behavior. For targeted checks, run
+Run `npm test` after building. For targeted checks, run
 
 ```sh
 npm run test:package
@@ -118,6 +129,8 @@ npm run test:yaml
 Commit source and tests. Keep generated builds, personal data and credentials out of commits. Build releases from a clean checkout. If you have a clone from before the history cleanup, clone again and reapply only reviewed changes. Merging the old history would restore files that were removed for privacy.
 
 Pushing to `main` updates the code on GitHub. Publishing the static site is a separate manual action in the Deploy GitHub Pages workflow.
+
+For a new preview, increment the numeric Chrome manifest version, set `version_name` to `X.Y.Z-preview.YYYYMMDD` and use that name in the download page's ZIP query string. Use one preview per package version per day. Tag the release with `v` followed by that name and attach `freejobapps-chrome-extension-X.Y.Z.zip`. A stable `vX.Y.Z` follows its previews. The checker considers the first 30 releases and skips drafts and releases without a matching ZIP.
 
 ## License
 

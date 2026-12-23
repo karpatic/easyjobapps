@@ -7,9 +7,10 @@
 }
 .requestBar {
   width: 100%;
-  padding-right: 12px !important;
+  padding: 12px 8px 0;
   box-sizing: border-box;
 }
+.requestBar > b { font-size: 20px; }
 .requestTrigger, .requestDialog button, .requestDialog a {
   padding: 7px 10px;
   border: 1px solid #b9c9cf;

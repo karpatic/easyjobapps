@@ -10,7 +10,7 @@ export function requestEnvironment(manifest, navigator) {
     [/^Win/i, 'Windows'], [/^Mac/i, 'macOS'], [/^Chrome OS/i, 'ChromeOS'], [/^Linux/i, 'Linux'],
   ].find(([pattern]) => pattern.test(platform))?.[1] || 'Unknown OS'
   const major = navigator.userAgent?.match(/Chrome\/(\d+)/)?.[1]
-  return ['Free Job Apps ' + manifest.version, major && 'Chrome ' + major, os].filter(Boolean).join(' · ')
+  return ['Free Job Apps ' + (manifest.version_name || manifest.version), major && 'Chrome ' + major, os].filter(Boolean).join(' · ')
 }
 
 // Catch common pasted credentials and contact data. The author still reviews the full text.

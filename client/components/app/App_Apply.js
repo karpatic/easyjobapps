@@ -216,7 +216,7 @@ function Apply({ showToast, postData, setPostData, userData, setUserData, active
         <button onClick={() => chrome.runtime.reload()}> Reset Apfp (Dev Only) </button>
             )} */}
 
-      <div>
+      <div className="applicationTabs">
         <input type="radio" name="posttab" id="reviewresume" checked={activeTab === 'resume'} onChange={() => handleTabClick('resume')} />
         <label className="tab-label" htmlFor="reviewresume">
           Resume

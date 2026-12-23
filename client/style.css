@@ -607,6 +607,22 @@ Chat tab
 		padding: 9px 11px;
 	}
 
+	body[data-chrome-extension="true"] .applicationTabs {
+		display: grid;
+		grid-template-columns: auto auto auto auto;
+	}
+
+	body[data-chrome-extension="true"] #resumetool .applicationTabs label.tab-label {
+		font-size: clamp(13px, 4vw, 16px);
+		text-align: center;
+		padding: 11px 3px;
+	}
+
+	body[data-chrome-extension="true"] .applicationTabs input:checked + label {
+		box-shadow: inset 0 -3px #157139;
+		font-weight: 600;
+	}
+
 	.chatPanel {
 		padding: 10px;
 	}

@@ -1,0 +1,77 @@
+.requestBar .panelTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.requestBar .updatesTrigger[data-available="true"] {
+  background: #e2f5e9;
+  color: #125331;
+  border-color: #80bd96;
+}
+.extensionUpdates {
+  box-sizing: border-box;
+  color: #17303b;
+  width: min(94vw, 420px);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 17px;
+  border: 1px solid #cfdbdf;
+  border-radius: 12px;
+  box-shadow: 0 10px 44px #10293630;
+  font-weight: normal;
+}
+.extensionUpdates::backdrop { background: #10293666; }
+.extensionUpdates header, .extensionUpdates .updatesActions, .extensionUpdates label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.extensionUpdates header { justify-content: space-between; }
+.extensionUpdates h2 { margin: 0; font-size: 19px; }
+.extensionUpdates header button {
+  padding: 0 6px;
+  border: none;
+  font-size: 24px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.extensionUpdates p, .extensionUpdates label, .extensionUpdates div, .extensionUpdates details {
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.extensionUpdates p, .extensionUpdates small {
+  display: block;
+  margin: 4px 0 0;
+  color: #496270;
+  font-size: 13px;
+}
+.extensionUpdates .updatesResult {
+  margin-top: 14px;
+  padding: 12px;
+  background: #eff6f8;
+  border-radius: 6px;
+}
+.extensionUpdates .updatesActions { flex-wrap: wrap; margin: 12px 0 18px; gap: 14px; }
+.extensionUpdates .updatesActions button {
+  border: 0;
+  border-radius: 5px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: #157139;
+  cursor: pointer;
+}
+.extensionUpdates .updatesActions button:hover { background: #105d2b; }
+.extensionUpdates .updatesActions button:disabled { opacity: .6; cursor: wait; }
+.extensionUpdates a { color: #155870; }
+.extensionUpdates input { margin: 0; accent-color: #157139; }
+.extensionUpdates label, .extensionUpdates summary { cursor: pointer; font-weight: 600; }
+.extensionUpdates details { margin-top: 14px; border-top: 1px solid #cfdbdf; padding-top: 12px; }
+#resumetool .extensionUpdates summary { text-transform: none; text-indent: 0; padding: 0; }
+.extensionUpdates summary::marker { color: #155870; }
+.extensionUpdates ol { padding-left: 20px; margin: 6px 0 0; }
+.extensionUpdates li + li { margin-top: 6px; }
