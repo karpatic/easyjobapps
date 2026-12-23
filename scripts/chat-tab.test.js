@@ -6,6 +6,7 @@ import { runInNewContext } from 'node:vm'
 import { transformFileSync } from '@babel/core'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server.js'
+import { publicState } from '../client/telegram_runtime.js'
 
 import {
   buildBioWithAssumptionCorrection,
@@ -293,6 +294,16 @@ test('paired bot controls respect worker state and keep recovery available', () 
   assert.match(error, /role="alert">Example error/)
   assert.match(error, />Retry</)
   assert.match(error, /Disconnect/)
+})
+
+test('a previously saved Mini App bot offers no personal pairing link or retry', () => {
+  const html = renderBot(publicState({
+    phase: 'pairing', username: 'EasyJobAppsBot', nonce: 'b'.repeat(32),
+    messages: [], pendingUpdates: [], queue: [],
+  }))
+  assert.match(html, /role="alert">This bot runs the Free Job Apps Mini App/)
+  assert.match(html, /Disconnect/)
+  assert.doesNotMatch(html, /href=|Copy link|Open Telegram|>Retry<|>Resume<|>Pause<|API key in Settings/)
 })
 
 test('browser and Telegram chats keep separate histories, and only the worker communicates with Telegram', () => {

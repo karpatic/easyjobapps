@@ -87,7 +87,7 @@ function PairingLink({ link }) {
 }
 
 export default function TelegramChat({ telegram, aiReady, saving }) {
-  const { phase, username, link, pending, error, run } = telegram
+  const { phase, username, link, pending, error, reserved, run } = telegram
   const tokenInput = useRef(null)
   const disabled = pending || saving || !phase
   const pairing = phase === 'pairing'
@@ -154,7 +154,7 @@ export default function TelegramChat({ telegram, aiReady, saving }) {
           <div className="chatBot__actions">
             <strong>{username ? '@' + username : 'Telegram bot'}</strong>
             <span role="status">{labels[phase]}</span>
-            {!pairing && (
+            {!pairing && !reserved && (
               <button type="button" onClick={() => run(canResume ? 'resume' : 'pause')} disabled={disabled}>
                 {phase === 'error' ? 'Retry' : canResume ? 'Resume' : 'Pause'}
               </button>
@@ -166,13 +166,13 @@ export default function TelegramChat({ telegram, aiReady, saving }) {
           {pairing && <PairingLink link={link} />}
         </>
       )}
-      {!aiReady && <p className="chatBanner chatBanner--error">Choose a local AI endpoint or add your OpenAI API key in Settings for replies.</p>}
+      {!aiReady && !reserved && <p className="chatBanner chatBanner--error">Choose a local AI endpoint or add your OpenAI API key in Settings for replies.</p>}
       {phase && error && <p className="chatBanner chatBanner--error" role="alert">{error}</p>}
       {telegram.busy && <p role="status">Preparing a Telegram reply…</p>}
-      <p>
+      {reserved ? <p>Personal chat is stopped. Your saved conversation stays here until you reset or disconnect it.</p> : <p>
         Send questions in Telegram. Keep Chrome running and your computer awake. You can close this panel.
         {' '}Replies use this profile’s AI settings and context. Review suggested edits here. Chat cannot submit applications.
-      </p>
+      </p>}
     </section>
   )
 }

@@ -24,6 +24,8 @@ test('chat relay merge is idempotent and keeps chronological order', () => {
 
 const wait = () => new Promise(resolve => setImmediate(resolve))
 const token = '123456:' + 'A'.repeat(35)
+const workspaceBotId = 8877128331
+const workspaceToken = workspaceBotId + ':' + 'X'.repeat(35)
 
 function message(update_id, text, id = 77, type = 'private') {
   return { update_id, message: { text, from: { id, is_bot: false }, chat: { id, type } } }
@@ -167,6 +169,76 @@ test('a bot cannot serve two profiles or displace an existing webhook', async ()
   assert.equal(f.persisted.has('b'), false)
   assert.equal(f.views.get('b').phase, 'off')
   assert.equal(f.settings.alarm, true)
+})
+
+test('the hosted bot cannot pair by token, public ID or username', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw Error('Unexpected network request') })
+  await assert.rejects(botRequest(workspaceToken, 'getUpdates'), /Mini App/)
+  await assert.rejects(botRequest(workspaceToken, 'sendMessage'), /Mini App/)
+  assert.equal(fetch.mock.callCount(), 0)
+  const f = fixture()
+  const calls = []
+  let bot = { id: workspaceBotId, username: 'RenamedBot' }
+  const runtime = createTelegramRuntime({
+    ...f.options,
+    request: async (_, method) => {
+      calls.push(method)
+      return { is_bot: true, ...bot }
+    },
+  })
+  const connect = key => runtime.command('a', 'connect', { token: key })
+  await assert.rejects(connect(workspaceToken), /Mini App/)
+  assert.deepEqual(calls, [])
+  await assert.rejects(connect(token), /Mini App/)
+  bot = { id: 123456, username: 'EaSyJoBaPpSbOt' }
+  await assert.rejects(connect(token), /Mini App/)
+  assert.deepEqual(calls, ['getMe', 'getMe'])
+  assert.equal(f.persisted.size, 0)
+  assert.equal(f.views.size, 0)
+  assert.equal(f.settings.alarm, false)
+})
+
+test('saved hosted bot stays dormant through recovery and resume while personal bots still run', async () => {
+  for (const legacy of [
+    { phase: 'pairing', botId: workspaceBotId, nonce: 'n', expires: Date.now() + 60000, queue: [] },
+    { phase: 'connected', token: workspaceToken, queue: [{ id: '1', parts: ['Old reply'] }] },
+    { phase: 'connected', username: 'EasyJobAppsBot', queue: [{ id: '2', text: 'open' }] },
+    { phase: 'paused', botId: String(workspaceBotId), queue: [] },
+  ]) {
+    const f = fixture()
+    const saved = {
+      profileId: 'a', token: token.replace('123456', '123457'), botId: 123457, username: 'LegacyBot',
+      messages: [{ content: 'Prior chat' }], pendingUpdates: [{ id: 'review' }], offset: 19, ...legacy,
+    }
+    f.persisted.set('a', structuredClone(saved))
+    for (const runtime of [f.runtime, createTelegramRuntime(f.options)]) {
+      await runtime.reconcile()
+      await runtime.command('a', 'status')
+      await assert.rejects(runtime.command('a', 'resume'), /Mini App/)
+      await runtime.reconcile()
+      await wait()
+      const view = f.views.get('a')
+      assert.equal(view.reserved, true)
+      assert.equal(view.phase, 'error')
+      assert.equal(view.link, '')
+      assert.equal(view.busy, false)
+      assert.match(view.error, /Mini App/)
+      assert.equal(JSON.stringify(view).includes(saved.token), false)
+      assert.deepEqual(view.messages, saved.messages)
+      assert.deepEqual(view.pendingUpdates, saved.pendingUpdates)
+      assert.deepEqual(f.persisted.get('a'), saved)
+      assert.equal(f.settings.alarm, false)
+      assert.equal(f.polls.size + f.sent.length + f.generated.length, 0)
+    }
+    const start = await f.connect('b')
+    await f.feed([message(1, start), message(2, 'Question')])
+    assert.deepEqual(f.generated.map(g => g.profileId), ['b'])
+    assert.equal(f.sent.at(-1).text, 'Answer Question')
+    assert.equal(f.settings.alarm, true)
+    await f.runtime.command('b', 'pause')
+    assert.equal(f.settings.alarm, false)
+    assert.deepEqual(f.persisted.get('a'), saved)
+  }
 })
 
 test('expired pairing links fail closed and retry generates a fresh link', async () => {

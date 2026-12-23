@@ -1,6 +1,8 @@
-import { BotError, botRequest, verifyBot } from './telegram_api.js'
+import { BotError, botRequest, isWorkspaceBot, verifyBot, workspaceBotNotice } from './telegram_api.js'
 
-const active = (state) => state?.phase === 'pairing' || state?.phase === 'connected'
+// Older installations may have saved the Workspace bot. Leave its history and
+// queued work intact, but keep it out of startup, retries and the polling alarm.
+const active = (state) => (state?.phase === 'pairing' || state?.phase === 'connected') && !isWorkspaceBot(state)
 const pairing = (now) => ({
   phase: 'pairing',
   nonce: crypto.randomUUID().replaceAll('-', ''),
@@ -12,9 +14,12 @@ const conversation = () => ({ messages: [], pendingUpdates: [], queue: [] })
 // The only state exposed to a trusted extension page. Tokens and queued work stay in IndexedDB.
 export function publicState(state) {
   if (!state) return { phase: 'off', messages: [], pendingUpdates: [] }
-  const { phase, username, messages, pendingUpdates, error } = state
+  const { username, messages, pendingUpdates } = state
+  const reserved = isWorkspaceBot(state)
+  const phase = reserved ? 'error' : state.phase
   return {
-    phase, username, messages, pendingUpdates, error,
+    phase, username, messages, pendingUpdates, reserved,
+    error: reserved ? workspaceBotNotice : state.error,
     link: phase === 'pairing' ? `https://t.me/${username}?start=${state.nonce}` : '',
     busy: phase === 'connected' && state.queue.length > 0,
     hasQueuedWork: state.queue.length > 0,
@@ -207,6 +212,7 @@ export function createTelegramRuntime({ records, profileIds, publish, watchdog, 
         await save(id, { profileId: id, token, ...bot, ...pairing(now()), offset: 0, ...conversation() })
       } else {
         if (!state) throw new BotError('Connect a Telegram bot first.')
+        if (isWorkspaceBot(state) && (action === 'resume' || action === 'pause')) throw new BotError(workspaceBotNotice)
         if (action === 'dismiss') {
           return save(id, { ...state, pendingUpdates: state.pendingUpdates.filter(item => item.id !== data.id) })
         }

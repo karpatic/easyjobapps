@@ -13,7 +13,7 @@ Use one private browser profile per person. Everyone who can open this browser c
 
 ## Open a hosted workspace in Telegram
 
-Start the host’s bot in a private chat and tap **Open app**. The private pilot uses [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) and requires a fresh Telegram launch. Opening the pilot in an ordinary browser points you back to the bot. Use **Continue with Telegram** to get back to the sign-in screen if you close it. Use a separate account for each person, even when you share a profile.
+Start the host’s bot in a private chat and tap **Open app**. In the pilot you can also send `/open` and tap **Open Free Job Apps** in the reply. Keep codes and personal details inside the Mini App. The private pilot uses [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) and requires a fresh Telegram launch. Opening the pilot in an ordinary browser points you back to the bot. Use **Continue with Telegram** to get back to the sign-in screen if you close it. Use a separate account for each person, even when you share a profile.
 
 | Your situation | What to do |
 |---|---|

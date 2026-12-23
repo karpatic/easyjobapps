@@ -89,7 +89,7 @@ The service worker validates the URL against the standalone boundary, performs t
 
 - React startup reads `userData` and `postData` through `window.getChromeStorage`.
 - React state changes write the same records through `window.setChromeStorage`.
-- Optional Telegram chat uses one dedicated personal bot per profile in Chrome 120+. An expiring link pairs a single private account. The worker long-polls Telegram directly and resumes from a per-profile queue and offset in extension IndexedDB. It can reply with the panel closed. Chrome and the computer must stay awake. The bot token stays out of folder sync and content-script messages. Browser and Telegram histories are separate. Review edits in the panel. Old hosted relay identifiers are ignored.
+- Optional Telegram chat uses one dedicated personal bot per profile in Chrome 120+. The hosted @EasyJobAppsBot identity is reserved for the Mini App. Existing Chrome pairings with that bot stay dormant and retain their history. An expiring link pairs a single private account. The worker long-polls Telegram directly and resumes from a per-profile queue and offset in extension IndexedDB. It can reply with the panel closed. Chrome and the computer must stay awake. The bot token stays out of folder sync and content-script messages. Browser and Telegram histories are separate. Review edits in the panel. Old hosted relay identifiers are ignored.
 - Local shared routes use IndexedDB through `client/table.js`.
 - AI calls require `userData.openaikey[0].text` and go to OpenAI directly.
 - PDF generation is browser-local. Pandoc expands the existing YAML/Markdown templates in one worker and SwiftLaTeX compiles the resulting LaTeX in a fresh second worker. No compiler input or output crosses the network.
