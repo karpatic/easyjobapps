@@ -116,6 +116,27 @@ function dailySchedule(data, canArm) {
   return { zone, scan, apply }
 }
 
+function workdayBoard(url) {
+  const parts = publicLink(url).match(/^(https:\/\/[a-z0-9-]+\.wd\d{1,3}\.myworkdayjobs\.com)\/(?:[a-z]{2}-(?:[A-Z][a-z]{3}-)?[A-Z]{2}\/)?([\w-]+)\/?(?:\?.*)?$/)
+  return parts && parts[1] + '/' + parts[2]
+}
+
+const workdayStatus = new Map([
+  ['idle', ''], ['ready', 'Waiting for an exact match.'], ['running', 'An application is in progress.'],
+  ['verification', 'Workday needs verification. Check the employer site.'],
+  ['login', 'Check your Workday account and the private login under Manage.'],
+  ['question', 'Check Questions to answer a Workday question. Only you can make personal attestations.'],
+  ['form', 'The form needs your help. Check Workday for saved fields.'],
+  ['existing', 'Check Workday for an existing application before trying again.'],
+  ['changed', 'Check your schedule, daily limit and approved details before setting up a new rule.'],
+  ['sent', 'Workday confirmed submission.'],
+  ['unknown', 'Submission unconfirmed. Check Workday and your email before applying again.'],
+  ['unavailable', 'Workday Auto-apply is unavailable.'], ['expired', 'Approval expired.'],
+])
+const exactValue = (value, max = 200) => typeof value === 'string' && value.trim().length > 0 &&
+  value.trim().length <= max && !/[\x00-\x1f\x7f-\x9f]/.test(value)
+const exactJob = ({ title, location }) => exactValue(title) && exactValue(location) && !/[*?]/.test(title + location)
+
 function draftSchedule(data) {
   const query = (data.query || '').trim()
   const location = (data.location || '').trim()
@@ -138,6 +159,16 @@ export function boardView({ h, button, submit, field, modal, notice }) {
   const matches = (p) => view && p?.id === view.id && p.role === view.role
   const dialog = () => globalThis.document?.querySelector('#dialog')
   dialog()?.addEventListener('change', ({ target }) => {
+    if (target.matches('[data-action="board-workday-enable"] [name]:not([name="approve"])')) {
+      const fields = target.form.elements
+      fields.namedItem('approve').checked = false
+      const job = target.name === 'reference' && view?.workdaySetup?.references[target.value]
+      if (job) {
+        fields.namedItem('title').value = job.title
+        fields.namedItem('location').value = job.location
+      }
+      return
+    }
     if (!target.matches('.board-schedule [name="slot"]')) return
     const section = target.form.querySelector('.board-slot-time')
     section.hidden = !target.checked
@@ -152,6 +183,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     delete view.plan
     delete view.editSchedule
     delete view.editPrep
+    delete view.workdaySetup
   })
   function clear() {
     view = undefined
@@ -196,7 +228,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     return modal('Scheduled drafts', `<form class="board-modal board-schedule stack" data-action="board-prepare">
       ${keyField(row.id)}
       <div><strong>${h(row.name)}</strong>
-        <p>Each day, save up to one new matching job to Applications for review. This schedule never submits an application.</p></div>
+        <p>Each day, save up to one new matching job to Applications for review. A schedule alone never submits an application.</p></div>
       <div>${field('Job keywords', 'query', prep?.query ?? query, 'type="search" required maxlength="100" placeholder="Technical writer" autocomplete="off"')}
         <p>Every word must match. Use job keywords only.</p></div>
       <div>${field('Locations (optional)', 'location', prep?.location, 'maxlength="160" placeholder="Remote, Boston" autocomplete="off"')}
@@ -279,13 +311,13 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       daily ? 'Waiting for first scan' : 'First check within an hour'}</summary>`
   }
 
-  function scheduledDrafts({ id, prep }) {
+  function scheduledDrafts({ id, prep, url }) {
     const { query, location, created, canEdit, canStop } = prep
     return `<div class="board-alerts">
         <strong>Scheduled drafts</strong>
         <p>${h(query)} · ${h(location || 'All locations')}</p>
         ${dailyTimes(prep)}
-        <p>${h(created)} ${created === 1 ? 'draft' : 'drafts'} saved in total. Up to one new draft a day. No automatic submission.</p>
+        <p>${h(created)} ${created === 1 ? 'draft' : 'drafts'} saved in total. Up to one new draft a day. ${workdayBoard(url) ? 'Automatic submission requires separate owner approval.' : 'No automatic submission.'}</p>
         ${canEdit || canStop ? `<div class="row board-actions">
           ${canEdit ? btn('edit-prep', 'Edit draft schedule', id) : ''}
           ${canStop ? btn('unprepare', 'Stop scheduled drafts', id) : ''}
@@ -310,7 +342,70 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     </details>`
   }
 
-  function board(row, owner, editor) {
+  function workdayHint(row, p) {
+    if (p.role !== 'owner' || p.canSubmit !== true || p.telegram?.enabled !== true || !row?.workday)
+      return 'Only the owner with submission permission can set this up in Telegram.'
+    if (row.workday.enabled) return 'Turn off the current approval before setting up another.'
+    if (['running', 'unknown'].includes(row.workday.status)) return workdayStatus.get(row.workday.status)
+    if (!row.workday.available) return 'Workday Auto-apply is unavailable.'
+    if (view.mode !== 'auto') return 'Turn on Auto-send above to get started.'
+    if (row.connected !== true) return 'Choose Manage and save your private login for this Workday site.'
+    if (row.watch) return 'Stop the current scans, then choose Schedule drafts on this board.'
+    if (row.prep === null) return 'Choose Schedule drafts on this board and set both daily times.'
+    if (!row.prep?.version) return 'Refresh this board to check for a daily draft schedule.'
+    if (p.pending?.length) return 'Sync your latest profile changes before continuing.'
+    return ''
+  }
+
+  function workdayPanel(row, p) {
+    if (p.role === 'manager' && workdayBoard(row.url))
+      return '<p>Only the owner can approve Workday Auto-apply. A manager can schedule drafts.</p>'
+    if (!row.workday) return ''
+    const { enabled, status, title, location, expires } = row.workday
+    const progress = workdayStatus.get(status)
+    const hint = enabled ? '' : workdayHint(row, p)
+    return `<div class="board-alerts">
+      <strong>Workday Auto-apply · ${enabled ? 'On' : 'Off'}</strong>
+      ${title && location ? `<p>${h(title)} · ${h(location)}</p>` : ''}
+      ${enabled ? `<p>Up to one application a day without further review.${Number.isSafeInteger(expires) && expires > 0 ? ' Expires ' + h(checkedAt(expires)) + '.' : ''}</p>` : ''}
+      ${progress && progress !== hint ? `<p>${h(progress)}</p>` : ''}
+      ${enabled ? btn('workday-disable', 'Turn off Workday Auto-apply', row.id, 'danger') :
+        hint ? `<p>${h(hint)}</p>` : btn('workday-setup', 'Set up Workday Auto-apply', row.id)}
+    </div>`
+  }
+
+  function workdaySetup(row, p, documents, email) {
+    delete view.workdaySetup
+    if (!email) throw Error('Save your Workday account email in Profile and sync it first.')
+    const pdfs = documents.filter(({ id }) => id && !id.startsWith('draft-')).map(({ id, name }) => ({ id, name }))
+    if (!pdfs.length) return modal('Add a résumé first', '<p class="board-modal">Save a résumé PDF in Profile, sync it and return to this board.</p>')
+    const site = workdayBoard(row.url)
+    const jobs = [...row.prep.jobs, ...(view.scan?.id === row.id ? view.scan.jobs : [])]
+    const references = jobs.filter((job) => exactJob(job) && postingLink(job.url).startsWith(site + '/job/'))
+      .filter((job, i, list) => i === list.findIndex((item) => item.title === job.title && item.location === job.location))
+    view.workdaySetup = { id: row.id, version: row.prep.version, pdfs, email, references }
+    return modal('Workday Auto-apply', `<form class="board-modal stack" data-action="board-workday-enable" autocomplete="off">
+      ${keyField(row.id)}
+      <div><strong>${h(row.name)}</strong><p>${h(site)}</p>
+        <p>${row.prep.canEdit ? 'Your draft schedule' : 'Manager’s draft schedule'} · ${h(row.prep.query)} · ${h(row.prep.location || 'All locations')}</p>
+        ${dailyTimes(row.prep)}</div>
+      <p>At the draft time, Jim can submit up to one application per day for 7 days without asking you to review each job. Only exact title and location matches qualify, including existing drafts.</p>
+      ${references.length ? `<label>Copy from a board match (optional)<select name="reference"><option value="">Enter details yourself</option>
+        ${references.map((job, i) => `<option value="${i}">${h(job.title)} · ${h(job.location)}</option>`).join('')}</select></label>` : ''}
+      ${field('Exact job title', 'title', '', 'required maxlength="200"')}
+      ${field('Exact location', 'location', '', 'required maxlength="200"')}
+      <label>Résumé PDF<select name="document" required><option value="">Choose a saved PDF</option>
+        ${pdfs.map((pdf) => `<option value="${h(pdf.id)}">${h(pdf.name)}</option>`).join('')}</select></label>
+      <p>${h(p.name)} · ${h(email)}<br>This profile email and the names below must match your Workday account. Names are saved for this rule only.</p>
+      ${field('First name', 'firstName', '', 'required maxlength="80"')}
+      ${field('Last name', 'lastName', '', 'required maxlength="80"')}
+      <p>The employer receives your contact details, answers and PDF. Workday may save each field as soon as it arrives, even if the application stops before submission.</p>
+      <p>Missing details, verification, personal attestations or an unsupported form pause the application. If the result is unclear, check Workday and your email before applying again.</p>
+      <label class="check"><input type="checkbox" name="approve" required> Allow Jim to sign in, fill and submit matching applications automatically for 7 days.</label>
+      ${submit('Enable Workday Auto-apply')}</form>`)
+  }
+
+  function board(row, owner, editor, p) {
     const scan = view.scan?.id === row.id ? view.scan : null
     const host = new URL(row.url).hostname
     return `<article class="board-item">
@@ -327,6 +422,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         ${checks(row, owner)}
         ${canPreapprove(row) ? btn('preapprove', 'Preapprove one match', row.id) : ''}
         ${scan ? results(scan) : ''}`}
+      ${workdayPanel(row, p)}
     </article>`
   }
 
@@ -358,7 +454,8 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         ${auto ? '<span aria-current="true">Auto-send</span>' : btn('mode', 'Auto-send', 'auto')}
       </div>` : `<span class="tag">${auto ? 'Auto-send' : 'Draft'}</span>`}</div>
       <p>${auto ? 'For eligible Recruitee jobs, the owner can confirm a posting in Applications or preapprove one exact match on a scheduled board.' :
-        'Draft keeps jobs in Applications for you and your manager to prepare. Only eligible Recruitee jobs support Auto-send.'}</p>
+        'Draft keeps jobs in Applications for you and your manager to prepare.'}</p>
+      ${view.boards.some((row) => row.workday) ? '<p>Eligible Workday boards require separate approval for an exact match on a daily draft schedule.</p>' : ''}
       <p>Adding a board or saving a job never sends an application.</p>
       ${owner && view.rule ? ruleStatus(view.rule) : ''}
     </section>`
@@ -385,7 +482,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
           `<p>Get new matches and questions for ${h(p.name)} in Telegram.</p>${button('tg-notify', 'Turn on bot alerts')}`}
       </div>` : ''}
       ${view.boards.some(scheduled) ? btn('load', 'Refresh results', '', 'subtle') : ''}
-      ${view.boards.map((row) => board(row, owner, editor)).join('') || `<p>${editor ?
+      ${view.boards.map((row) => board(row, owner, editor, p)).join('') || `<p>${editor ?
         'Save a company’s careers page here to find jobs again.' : 'No boards saved yet.'}</p>`}
     </section>`
   }
@@ -397,7 +494,8 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       <li><strong>Save the job.</strong> Tap Add to Applications or Save link for review if the preview is unavailable. You can add details later.</li>
       <li><strong>Get help.</strong> Open Applications to see who handles each job. You can ask your manager to prepare a draft. If you have several managers, choose Assign manager first. Check Questions for replies and missing details.</li>
       <li><strong>Finish on the employer’s site.</strong> Workday and LinkedIn may require sign-in. A saved draft or a manager’s reply does not submit the application.</li>
-      ${view.boards.some((row) => row.prep !== undefined) ? '<li><strong>Schedule drafts.</strong> Owners and managers can pick daily scan and draft times. Each board saves up to one new match a day in Applications for review. Nothing gets sent to the employer.</li>' : ''}
+      ${view.boards.some((row) => row.prep !== undefined) ? '<li><strong>Schedule drafts.</strong> Owners and managers can pick daily scan and draft times. Each board saves up to one new match a day in Applications. Scheduling alone never authorizes submission.</li>' : ''}
+      ${view.boards.some((row) => row.workday) ? '<li><strong>Workday Auto-apply.</strong> Turn on Auto-send, save a private login under Manage and choose Schedule drafts. Only the owner may approve an exact title, location and PDF for up to one application per day for 7 days. Turn it off on the board.</li>' : ''}
       <li><strong>Schedule scans.</strong> The owner can also set hourly checks or a daily scan. Up to five boards can have a schedule. To hear about new matches and questions, choose Turn on bot alerts here or in Sharing.</li>
       <li><strong>Choose how to apply.</strong> Draft keeps submission manual. For eligible Recruitee jobs, Auto-send lets the owner confirm one posting in Applications or preapprove one exact title and location for up to seven days.</li>
     </ol>`)
@@ -496,7 +594,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       ${submit('Preapprove one application')}</form>`)
   }
 
-  async function run(action, data, p, call, addJob, documents = []) {
+  async function run(action, data, p, call, addJob, documents = [], email = '') {
     if (!p?.id || !['owner', 'manager', 'viewer'].includes(p.role)) throw Error('Choose a profile first.')
     if (action === 'board-load') {
       clear()
@@ -520,10 +618,14 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       const result = await request(body)
       if (active !== view) return
       const boards = []
-      for (const { id, name, url, connected, canScan, canArm, watch, prep } of result.boards) {
+      for (const { id, name, url, connected, canScan, canArm, watch, prep, workday } of result.boards) {
         const safe = publicLink(url)
         if (!safe) continue
         const row = { id, name, url: safe, connected: p.role === 'owner' && connected, canScan, canArm }
+        if (p.role === 'owner' && p.telegram?.enabled === true && workday && typeof workday.enabled === 'boolean' && workdayBoard(safe)) {
+          const { available, enabled, title, location, expires, status } = workday
+          row.workday = { available: available === true, enabled: enabled === true, title, location, expires, status }
+        }
         if (canScan && watch && p.role !== 'viewer') {
           const { query, checked, failed, jobs, schedule, nextScan, nextApply } = watch
           row.watch = { query, checked, failed, jobs: listings(jobs), schedule, nextScan, nextApply }
@@ -535,6 +637,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
             const { query, location, scan, draft, zone, checked, failed, jobs, nextScan, nextDraft, created, canEdit, canStop } = prep
             row.prep = { query, location, scan, draft, zone, checked, failed, jobs: listings(jobs), nextScan, nextDraft,
               created, canEdit: canEdit === true, canStop: canStop === true }
+            if (row.workday && typeof prep.version === 'string') row.prep.version = prep.version.trim()
           }
         }
         boards.push(row)
@@ -600,7 +703,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       if (!row?.canScan || view.editPrep !== row.id || (row.prep !== null && !row.prep?.canEdit))
         throw Error('Reopen the draft schedule for this board.')
       if (!row.prep && watchLimit()) throw Error('Stop checks on another board first.')
-      return refresh({ op: 'prepare', id: row.id, ...draftSchedule(data) }, 'Draft schedule saved. Nothing will be submitted.')
+      return refresh({ op: 'prepare', id: row.id, ...draftSchedule(data) }, 'Draft schedule saved.')
     }
     if (action === 'board-unprepare') {
       if (!row?.prep?.canStop) throw Error('You do not have permission to stop this draft schedule.')
@@ -640,6 +743,29 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       return refresh({ op: 'save', name: data.name.trim(), url: requireLink(data.url) }, 'Board saved.')
     }
     if (p.role !== 'owner') throw Error('Only the profile owner can change board settings.')
+    if (action === 'board-workday-disable') {
+      if (p.telegram?.enabled !== true || !row?.workday?.enabled) throw Error('Refresh this board to check the current approval.')
+      return refresh({ op: 'workday-disable', id: row.id }, 'Workday Auto-apply is off. Workday may retain details already sent.')
+    }
+    if (action === 'board-workday-setup' || action === 'board-workday-enable') {
+      const hint = workdayHint(row, p)
+      if (hint) throw Error(hint)
+      if (action === 'board-workday-setup') return workdaySetup(row, p, documents, email.trim())
+      const setup = view.workdaySetup
+      if (!setup || setup.id !== row.id || setup.version !== row.prep.version || setup.email !== email.trim())
+        throw Error('Reopen Workday Auto-apply and review the schedule and contact details.')
+      if (!exactJob(data)) throw Error('Enter an exact title and location without wildcards, up to 200 characters each.')
+      if (!exactValue(data.firstName, 80) || !exactValue(data.lastName, 80))
+        throw Error('Enter your Workday first and last names, up to 80 characters each.')
+      const pdf = setup.pdfs.find(({ id }) => id === data.document)
+      if (!pdf || !documents.some(({ id, name }) => id === pdf.id && name === pdf.name))
+        throw Error('Choose an unchanged saved résumé PDF.')
+      if (data.approve !== 'on') throw Error('Review the Workday permission and check the box to approve.')
+      delete view.workdaySetup
+      return refresh({ op: 'workday-enable', id: row.id, title: data.title.trim(), location: data.location.trim(),
+        document: pdf.id, firstName: data.firstName.trim(), lastName: data.lastName.trim(),
+        schedule: setup.version, approve: true }, 'Workday Auto-apply approved. Check this board for status.')
+    }
     if (action === 'board-edit' && row?.watch) return editSchedule(row, row.watch.query)
     if (action === 'board-schedule') {
       if (!row?.canScan || row.prep || view.editSchedule !== row.id) throw Error('Reopen the schedule for this board.')
@@ -686,7 +812,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       view.confirmAuto = true
       return modal('Allow Auto-send?', `<form class="board-modal stack" data-action="board-consent">
         <p>For eligible Recruitee jobs, review and confirm a posting in Applications, or separately preapprove one exact match for automatic submission within seven days.</p>
-        <p>Turning this on alone never sends an application. For Workday, you and your manager can prepare a draft here and finish on the employer’s site.</p>
+        <p>Turning this on alone never sends an application. Eligible Workday boards need your separate approval for automatic applications.</p>
         <label class="check"><input type="checkbox" name="agree" required> I want to enable Auto-send for ${h(p.name)}.</label>
         ${submit('Enable Auto-send')}</form>`)
     }

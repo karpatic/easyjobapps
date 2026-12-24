@@ -25,7 +25,7 @@ async function fixture(profile = owner) {
     const manual = { id: 'two', name: 'Manual', url: 'https://manual.example.org/', canScan: false }
     return { boards: [board, manual], mode: body.mode || 'draft' }
   }
-  const run = (name, data = {}, call = host, docs) => ui.run('board-' + name, data, profile, call, (item) => added.push(item), docs)
+  const run = (name, data = {}, call = host, docs, email) => ui.run('board-' + name, data, profile, call, (item) => added.push(item), docs, email)
   await run('load')
   return { ui, run, calls, added, show: () => ui.show(profile) }
 }
@@ -529,4 +529,119 @@ test('Preapproval requires an eligible watched board, owner, current profile and
   ui.clear()
   await run('load', {}, async () => auto)
   await assert.rejects(run('arm', { ...choice, approve: 'on' }), /confirm/)
+})
+
+const applicant = { ...owner, canSubmit: true, telegram: { enabled: true } }
+const workday = { ...board, url: 'https://example.wd123.myworkdayjobs.com/en-US/Careers',
+  workday: { available: true, enabled: false, status: 'idle' },
+  prep: { ...prepared.prep, canEdit: false, version: 'manager-schedule-1', jobs: [
+    { ...job, url: 'https://example.wd123.myworkdayjobs.com/Careers/job/Remote/Writer_R1', title: '<Editor>' },
+    { ...job, url: 'https://example.wd123.myworkdayjobs.com/en-US/Other/job/Remote/Writer_R2', title: 'Another job' },
+  ] } }
+const workdayFields = { key: board.id, firstName: ' Sample ', lastName: ' Person ', title: ' Technical writer ',
+  location: ' Remote ', document: pdf.id, approve: 'on' }
+const workdayList = (row = workday, mode = 'auto') => async () => ({ mode, boards: [row] })
+
+test('Only an authorized Telegram owner with a current Workday login, schedule and mode can opt in', async () => {
+  for (const [user, row, mode] of [
+    [{ ...applicant, role: 'manager' }], [{ ...applicant, role: 'viewer' }], [{ ...applicant, telegram: undefined }],
+    [{ ...applicant, canSubmit: false }], [{ ...applicant, pending: ['unsynced'] }], [applicant, workday, 'draft'],
+    [applicant, { ...workday, url: 'https://example.wd123.myworkdayjobs.com.other.org/Careers' }],
+    [applicant, { ...workday, workday: undefined }], [applicant, { ...workday, connected: false }],
+    [applicant, { ...workday, prep: null }], [applicant, { ...workday, prep: prepared.prep }],
+    [applicant, { ...workday, watch: employer.watch }],
+    ...['unknown', 'running', 'unavailable'].map((status) =>
+      [applicant, { ...workday, workday: { ...workday.workday, status, available: status !== 'unavailable' } }]),
+  ]) {
+    const { run, show, calls } = await fixture(user)
+    await run('load', {}, workdayList(row, mode))
+    assert.doesNotMatch(show(), /board-workday-|manager-schedule-1/)
+    for (const action of ['workday-setup', 'workday-enable', 'workday-disable'])
+      await assert.rejects(run(action, workdayFields, undefined, [pdf], plan.email))
+    assert.deepEqual(calls, [{ op: 'list' }])
+  }
+})
+
+test('Workday approval binds the exact board, manager schedule, owner names, location, email and saved PDF', async () => {
+  const { run, show, calls } = await fixture(applicant)
+  const setup = (docs = [pdf], email = plan.email) => run('workday-setup', { key: board.id }, undefined, docs, email)
+  const enable = (edits = {}, docs = [pdf], email = plan.email) =>
+    run('workday-enable', { ...workdayFields, ...edits }, undefined, docs, email)
+  await run('load', {}, workdayList())
+  assert.match(show(), /Set up Workday Auto-apply/)
+  await assert.rejects(enable(), /Reopen/)
+  await assert.rejects(setup([pdf], ''), /email/)
+  assert.match(await setup([{ ...pdf, id: 'draft-1' }]), /Add a résumé first/)
+  const form = await setup()
+  for (const detail of ['Manager’s draft schedule', 'Technical writer', 'example.wd123.myworkdayjobs.com/Careers',
+    'Copy from a board match', '&lt;Editor>', plan.email, 'First name', 'Last name', 'Sample &lt;Resume>.pdf',
+    'one application per day', '7 days', 'without asking', 'save each field', 'personal attestations',
+    'name="approve" required', 'Enable Workday Auto-apply']) assert.ok(form.includes(detail), detail)
+  assert.doesNotMatch(form, /Another job|<Editor>|<Resume>|password|manager-schedule-1| checked/)
+  for (const bad of [{ firstName: '' }, { firstName: 'x'.repeat(81) }, { lastName: 'a\nb' }, { title: 'Test*' },
+    { title: 'a'.repeat(201) }, { location: '' }, { location: 'a'.repeat(201) }, { document: 'draft-1' },
+    { key: 'other' }, { approve: true }, { approve: undefined }]) await assert.rejects(enable(bad))
+  await assert.rejects(enable({}, [{ ...pdf, name: 'Changed.pdf' }]), /PDF/)
+  await assert.rejects(enable({}, [pdf], 'updated@example.org'), /Reopen/)
+  await run('load', {}, workdayList())
+  await assert.rejects(enable(), /Reopen/)
+  assert.deepEqual(calls, [{ op: 'list' }])
+  await setup()
+  await run('workday-enable', { ...workdayFields, schedule: 'untrusted', password: 'ignored' }, async (body) => {
+    assert.deepEqual(body, { op: 'workday-enable', id: board.id, firstName: 'Sample', lastName: 'Person',
+      title: 'Technical writer', location: 'Remote', document: pdf.id, approve: true, schedule: workday.prep.version })
+    return workdayList({ ...workday, workday: { available: true, enabled: true, title: body.title,
+      location: body.location, status: 'ready', expires: plan.until } })()
+  }, [pdf], plan.email)
+  assert.match(show(), /Waiting for an exact match/)
+  assert.match(show(), /Expires /)
+  assert.doesNotMatch(show(), /No automatic submission|board-workday-setup/)
+  await assert.rejects(enable(), /Turn off/)
+})
+
+test('Workday status is limited to safe labels and the owner can stop an active rule when the worker is offline', async () => {
+  const { run, show } = await fixture(applicant)
+  const active = { ...workday, workday: { enabled: true, available: false, status: 'unknown', title: '<Private>', location: 'Remote' } }
+  const other = await fixture({ ...applicant, role: 'manager' })
+  await other.run('load', {}, workdayList(active))
+  assert.doesNotMatch(other.show(), /Private|board-workday-|Submission unconfirmed/)
+  await assert.rejects(other.run('workday-disable', { key: board.id }), /owner/)
+  await run('load', {}, workdayList(active))
+  assert.match(show(), /Submission unconfirmed/)
+  assert.match(show(), /&lt;Private>/)
+  assert.match(show(), /Turn off Workday Auto-apply/)
+  await run('workday-disable', workdayFields, async (body) => {
+    assert.deepEqual(body, { op: 'workday-disable', id: board.id })
+    return workdayList()()
+  })
+  assert.match(show(), /Workday Auto-apply · Off/)
+  assert.doesNotMatch(show(), /Turn off Workday Auto-apply/)
+})
+
+test('Choosing a Workday match fills the exact fields and editing them clears approval', async () => {
+  const listeners = {}
+  const previous = globalThis.document
+  globalThis.document = { querySelector: () => ({ querySelector: () => null, addEventListener: (name, handler) => { listeners[name] = handler } }) }
+  try {
+    const { run } = await fixture(applicant)
+    await run('load', {}, workdayList())
+    await run('workday-setup', workdayFields, undefined, [pdf], plan.email)
+    const fields = { approve: { checked: true }, title: {}, location: {} }
+    const target = { name: 'reference', value: '0', matches: (selector) => selector.includes('workday-enable'),
+      form: { elements: { namedItem: (key) => fields[key] } } }
+    listeners.change({ target })
+    assert.equal(fields.title.value, '<Editor>')
+    assert.equal(fields.location.value, job.location)
+    assert.equal(fields.approve.checked, false)
+    fields.approve.checked = true
+    fields.title.value = 'Different title'
+    listeners.change({ target: { ...target, name: 'title' } })
+    assert.equal(fields.title.value, 'Different title')
+    assert.equal(fields.approve.checked, false)
+    listeners.close()
+    await assert.rejects(run('workday-enable', workdayFields, undefined, [pdf], plan.email), /Reopen/)
+  } finally {
+    if (previous === undefined) delete globalThis.document
+    else globalThis.document = previous
+  }
 })

@@ -338,7 +338,7 @@ function jobs(p, s, team, uid) {
  <p>${record ? 'Submission recorded · ' + h(Number.isFinite(record.time) ? format(record.time) : record.at) : 'No submission recorded'}</p>
  ${!record && board && team ? boardUI.nextStep(team, id, uid) : ''}
  ${team ? teamUI.jobLine(team, id, uid, !!record, state.auth.postingsEnabled && a.url) : ''}
- ${!record && workday ? '<p>Keep the draft here while you prepare. Workday handles sign-in and the final submission.</p>' : ''}
+ ${!record && workday ? '<p>Check Job boards for Workday Auto-apply and delivery status. If a result is uncertain, check the employer site before trying again.</p>' : ''}
  <p>${h(a.url)}</p>${a.notes?.length > 420 ? `<details><summary>Job description and notes</summary><p class="lines">${h(a.notes)}</p></details>` : `<p class="lines">${h(a.notes)}</p>`}
  ${s.duplicates.includes(id) ? '<strong class="alert">Possible duplicate submissions. Check receipts.</strong>' : ''}
  <div class="row">${!editable ? '' : button('job', 'Edit', id) + button('unjob', 'Remove', id, 'subtle')}
@@ -763,6 +763,14 @@ async function run(action, data, origin) {
     const savedPdfs = Object.entries(s.documents).filter(([id]) => !id.startsWith('draft-'))
       .map(([id, pdf]) => ({ id, name: pdf.name }))
     const boardCall = async (body) => {
+      if (body.op === 'workday-enable') {
+        if (p.role !== 'owner' || !p.canSubmit || p.pending.length || !Object.hasOwn(s.documents, body.document))
+          throw Error('Sync your profile and résumé first.')
+        const bytes = Uint8Array.from(atob(s.documents[body.document].data), c => c.charCodeAt(0))
+        const hash = await crypto.subtle.digest('SHA-256', bytes)
+        const digest = Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, '0')).join('')
+        return call('boards', { ...body, digest, email: (s.fields.email || '').trim() })
+      }
       if (!['plan', 'arm'].includes(body.op)) return call('boards', body)
       if (p.role !== 'owner' || !p.canSubmit || p.pending.length || !Object.hasOwn(s.documents, body.doc))
         throw Error('Sync the owner’s profile and saved résumé first.')
@@ -791,7 +799,7 @@ async function run(action, data, origin) {
         notes: [job.location, job.text].filter(Boolean).join('\n\n').slice(0, 64000) })
       openPosting(p, job.url)
       notice('Draft added for ' + p.name + '. Keep this window open until it syncs.')
-    }, savedPdfs)
+    }, savedPdfs, s.fields.email)
   }
   if (action.startsWith('team-')) return teamAction(action, data, p, call)
   if (action.startsWith('tg-') && action !== 'tg-register') return telegramAction(action, data, p, call)
