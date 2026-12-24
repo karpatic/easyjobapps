@@ -41,7 +41,7 @@ const webLogin = pilot && !initData
 const telegramSession = !!initData || pilot
 const webEntry = pilot && initData && launchParams.has('web-login') && !launchParams.has('join')
 const webLink = 'https://t.me/EasyJobAppsBot?start=web'
-bindInstall({ telegram: !!initData })
+bindInstall({ telegram: !!initData, installRequested: webLogin && launchParams.has('install') })
 let invitation = initData && pilot ? managerCode(launchParams.get('join') || '') : ''
 let pendingJob = pilot && initData && !invitation ? postingLink(launchParams.get('job')) : ''
 let focusJob

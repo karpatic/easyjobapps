@@ -148,6 +148,10 @@ export default (env, argv) => {
             to: path.resolve(__dirname, 'dist')
           },
           {
+            from: path.resolve(__dirname, './static/workspace.html'),
+            to: 'workspace/index.html'
+          },
+          {
             from: path.resolve(__dirname, './rsc/freejobapps.ico'),
             to: path.resolve(__dirname, 'dist')
           },

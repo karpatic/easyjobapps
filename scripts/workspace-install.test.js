@@ -28,10 +28,12 @@ test('workspace launches in its own scope with no identity, job, invitation or U
   }
 })
 
-function browser({ telegram = false, url = hosted, userAgent = 'Chrome/150', standalone = false, iosStandalone = false,
+function browser({ telegram = false, installRequested = false, url = hosted, userAgent = 'Chrome/150', standalone = false, iosStandalone = false,
   platform = '', maxTouchPoints = 0, embedded = false } = {}) {
   const events = {}, buttons = [{ hidden: true, setAttribute(name, value) { this[name] = value } }]
-  const steps = {}, close = { addEventListener: (name, fn) => { events.close = fn } }
+  const native = { ...buttons[0], addEventListener: (name, fn) => { events.install = fn }, focus() {} }
+  const steps = { setAttribute: buttons[0].setAttribute }
+  const close = { before(el) { assert.equal(el, native) }, addEventListener: (name, fn) => { events.close = fn } }
   const help = {
     open: false,
     querySelector: (sel) => sel === 'button' ? close : steps,
@@ -43,24 +45,29 @@ function browser({ telegram = false, url = hosted, userAgent = 'Chrome/150', sta
   const root = { addEventListener: listen, querySelectorAll: () => buttons }
   const win = {
     navigator: { userAgent, platform, maxTouchPoints, standalone: iosStandalone }, location: new URL(url), addEventListener: listen,
-    document: { querySelector: (sel) => sel === '#app' ? root : help },
+    document: { querySelector: (sel) => sel === '#app' ? root : help, createElement: () => native },
     matchMedia: () => mode,
     MutationObserver: class { constructor(fn) { events.render = fn } observe() {} },
   }
   win.top = embedded ? {} : win
-  bindInstall({ telegram }, win)
+  bindInstall({ telegram, installRequested }, win)
   const click = () => events.click({target: {closest: () => buttons[0]}})
-  return {events, buttons, help, steps, click, mode}
+  return {events, buttons, help, steps, click, mode, native, close}
 }
 
 test('no install UI in Telegram, frames, standalone windows, offline editors or extensions', () => {
   for (const opts of [{telegram:true}, {url:hosted + '#tgWebAppData=sample'}, {userAgent:'Telegram'},
     {embedded:true}, {url:hosted + '?tgWebAppPlatform=web'}, {url:'https://example.invalid/workspace/'}, {url:'chrome-extension://id/workspace/index.html'}]) {
-    const {events, buttons} = browser(opts)
+    const {events, buttons, help} = browser({...opts, installRequested:true})
+    assert.equal(help.open, false)
     assert.equal(buttons[0].hidden, true)
     assert.equal(events.beforeinstallprompt, undefined)
   }
-  assert.equal(browser({iosStandalone:true}).buttons[0].hidden, true)
+  for (const opts of [{iosStandalone:true}, {standalone:true}]) {
+    const direct = browser({ ...opts, installRequested:true })
+    assert.equal(direct.buttons[0].hidden, true)
+    assert.equal(direct.help.open, false)
+  }
   const {buttons, events, mode} = browser({standalone:true})
   assert.equal(buttons[0].hidden, true)
   mode.matches = false
@@ -70,6 +77,42 @@ test('no install UI in Telegram, frames, standalone windows, offline editors or 
   buttons.push({ ...buttons[0], hidden:false })
   events.render()
   assert.ok(buttons.every((b) => b.hidden))
+})
+
+test('direct install shows instructions immediately and switches to native install only on a gesture', async () => {
+  const {events, native, help, steps, close, buttons} = browser({url:hosted + '#install', installRequested:true})
+  assert.equal(help.open, true)
+  assert.equal(close.textContent, 'Close')
+  assert.equal(native.hidden, true)
+  assert.match(steps.textContent, /Install page as app/)
+  assert.match(steps.textContent, /Already installed/)
+  let count = 0
+  events.beforeinstallprompt({preventDefault(){}, async prompt() { count++; return {outcome:'accepted'} }})
+  assert.equal(native.hidden, false)
+  assert.equal(native.textContent, 'Install app')
+  assert.equal(count, 0)
+  await events.install()
+  assert.equal(count, 1)
+  assert.equal(help.open, false)
+  assert.ok(buttons.every((b) => b.hidden))
+})
+
+test('direct install can close, never reopens on render and falls back after native dismissal', async () => {
+  const {events, help, steps, native} = browser({installRequested:true, userAgent:'Android Chrome/150'})
+  events.beforeinstallprompt({preventDefault(){}, async prompt() { return {outcome:'dismissed'} }})
+  await events.install()
+  assert.equal(help.open, true)
+  assert.ok(native.hidden)
+  assert.match(steps.textContent, /Home screen/)
+  events.close()
+  events.render()
+  events.pageshow()
+  assert.equal(help.open, false)
+  const safari = browser({installRequested:true, userAgent:'iPhone Safari/20'})
+  assert.match(safari.steps.textContent, /Add to Home Screen/)
+  assert.equal(safari.native.hidden, true)
+  safari.events.appinstalled()
+  assert.equal(safari.help.open, false)
 })
 
 test('native install is gesture-only, single use, protected from double taps, and survives a rerender', async () => {

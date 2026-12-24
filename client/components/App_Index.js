@@ -314,6 +314,11 @@ function App({ initialProfileState, storage }) {
   }, [])
 
   const isEx = window.origin.startsWith('chrome-extension')
+  const hostedLink = !isEx && (
+    <a className="hostedWorkspaceLink" href="https://app.easyjobapps.com/workspace/" target="_blank" rel="noopener noreferrer">
+      Sign in with Telegram
+    </a>
+  )
   const welcomeView = showWelcome && (
     <Popover id="popover-welcome"
       title="Welcome to Free Job Apps"
@@ -321,7 +326,8 @@ function App({ initialProfileState, storage }) {
     >
       <div className="welcomeSplash">
         <div className="welcomeSplash__intro">
-          <span className="welcomeSplash__eyebrow">Chrome side panel</span>
+          <span className="welcomeSplash__eyebrow">{isEx ? 'Chrome side panel' : 'Offline editor'}</span>
+          {!isEx && <p>{hostedLink} to open your online profiles. Your files here stay separate.</p>}
           <p>
             Add your details and application materials once, then open a job posting
             to tailor your resume, cover letter, and application answers automatically,
@@ -397,6 +403,7 @@ function App({ initialProfileState, storage }) {
       <div id="topnav">
         <div className={isEx ? 'requestBar' : undefined} style={isEx ? undefined : logoStyle}>
           <b>Free Job Apps</b>
+          {!isEx && <div className="offlineWorkspace">Offline editor · {hostedLink}</div>}
           {isEx && <div className="panelTools">
             <ExtensionUpdates />
             <SubmitRequest key={activeProfile.id}

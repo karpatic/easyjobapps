@@ -13,7 +13,7 @@ Use one private browser profile per person. Everyone who can open this browser c
 
 ## Install the hosted app and sign in
 
-1. Open [Free Job Apps](https://app.easyjobapps.com/workspace/) in your browser. Choose **Install app** to add an icon to your device, or continue in this browser. Open the installed copy before signing in.
+1. Open [Free Job Apps](https://app.easyjobapps.com/workspace/) in your browser. Choose [**Install app**](https://app.easyjobapps.com/workspace/#install) to add an icon to your device, or continue in this browser. Open the installed copy before signing in.
 2. Choose **Open Telegram**, or scan the QR on a computer. Tap **Start** when prompted. If the conversation is already open, send `/web` in [@EasyJobAppsBot](https://t.me/EasyJobAppsBot).
 3. Tap **Sign in on another device → Show code**. You can also find this under your name in the Mini App. Enter the code only at **app.easyjobapps.com** within two minutes. Never send it to anyone. Each code works once and replaces the previous one.
 4. You’ll see the profiles and permissions already connected to your Telegram account. Create or accept a profile in Telegram first if you’re new to the beta. The web app requires internet access. Closing, reloading or reaching the one-hour limit requires a new code. Wait for changes to sync before leaving. Click your name and **Sign out** to end the session.

@@ -871,3 +871,15 @@ body[data-chrome-extension="true"] #popover-welcome {
 		width: 100%;
 	}
 }
+
+#resumetool .offlineWorkspace {
+  font-size: .875rem;
+  font-weight: 500;
+  margin-top: .35rem;
+}
+#resumetool .hostedWorkspaceLink {
+  color: #13564b;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: .16em;
+}

@@ -90,12 +90,13 @@ test('workspace sign-in, installation, bot access and device-only tools have dis
     const install = section(main, 'section', 'install')
     const tools = section(main, 'section', 'tools')
     const workspace = 'https://app.easyjobapps.com/workspace/'
-    assert.ok(hero.includes(`href="${workspace}#telegram"`))
+    assert.ok(hero.includes(`href="${workspace}"`))
     assert.match(hero, /Sign in with Telegram/)
-    assert.ok(hero.includes('href="#install">Install on your device'))
+    assert.ok(hero.includes(`href="${workspace}#install">Install on your device`))
     assert.match(hero, /Use your existing Telegram profile/)
     assert.doesNotMatch(hero, /popup\.html|data-download-open|t\.me\//)
-    assert.ok(install.includes(`href="${workspace}">Open web app`))
+    assert.ok(install.includes(`href="${workspace}#install">Install app`))
+    assert.ok(install.includes('href="https://t.me/EasyJobAppsBot?start=web"'))
     assert.match(install, /internet access to sync/)
     assert.match(install, /Safari.*Add to Home Screen/)
     assert.match(install, /Android.*Chrome.*Install/)
@@ -107,6 +108,34 @@ test('workspace sign-in, installation, bot access and device-only tools have dis
     assert.match(hero, /Profile owner.*Manager.*Next daily scan/)
     assert.match(main, /up to 10 boards per profile.*Scheduling alone never sends an application/)
   }
+})
+
+test('homepage sign-in, install, Telegram and offline destinations remain distinct', () => {
+  const workspace = 'https://app.easyjobapps.com/workspace/'
+  const install = workspace + '#install'
+  for (const file of homepageFiles) {
+    const source = read(file)
+    const routes = [...source.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)]
+      .map(([, url, contents]) => [url, contents.replace(/<[^>]+>/g, '').trim()])
+    for (const [pattern, expected, count] of [
+      [/^Sign in with Telegram$/, workspace, 2], [/^Open web app$/, workspace, 2],
+      [/^Install(?: app| on your device)?$/, install, 5],
+      [/^(?:Open in Telegram|Telegram|Telegram bot)$/, 'https://t.me/EasyJobAppsBot', 3],
+      [/^get a code in Telegram$/, 'https://t.me/EasyJobAppsBot?start=web', 1],
+      [/^Open offline editor$/, '/popup.html', 1],
+    ]) {
+      const matches = routes.filter(([, label]) => pattern.test(label))
+      assert.equal(matches.length, count, String(pattern))
+      for (const [url] of matches) assert.equal(url, expected)
+    }
+    assert.doesNotMatch(source, /href="chrome:|workspace\/#telegram/)
+    assert.equal(extractJsonLd(source)['@graph'][0].installUrl, install)
+  }
+  const redirect = read('static/workspace.html')
+  assert.ok(redirect.includes(`http-equiv="refresh" content="0; url=${workspace}"`))
+  assert.ok(redirect.includes(`href="${workspace}"`))
+  assert.doesNotMatch(redirect, /<script/)
+  if (existsSync('dist/index.html')) assert.equal(read('dist/workspace/index.html'), redirect)
 })
 
 test('private Telegram beta explains access and sharing separately from browser storage', () => {

@@ -50,7 +50,7 @@ test('download modal is accessible and gives complete install instructions', () 
   for (const requiredCopy of [
     'extract it to a folder',
     'chrome://extensions',
-    'Chrome blocks that link',
+    'Chrome’s address bar',
     'Developer mode',
     'Load unpacked',
     "Chrome's puzzle-piece toolbar menu",

@@ -11,7 +11,7 @@ function directions({ userAgent: ua, platform, maxTouchPoints }) {
   return 'In Chrome, click the install icon in the address bar. Or open the three-dot menu, choose Cast, save, and share, then Install page as app.'
 }
 
-export function bindInstall({ telegram = false } = {}, win = window) {
+export function bindInstall({ telegram = false, installRequested = false } = {}, win = window) {
   const { location, navigator, document } = win
   if (telegram || win.top !== win || location.origin !== 'https://app.easyjobapps.com' ||
       location.pathname !== '/workspace/' || /tgWebApp/i.test(location.search + location.hash) ||
@@ -20,9 +20,35 @@ export function bindInstall({ telegram = false } = {}, win = window) {
 
   const root = document.querySelector('#app')
   const help = document.querySelector('#install-dialog')
+  const steps = help.querySelector('#install-steps')
+  const close = help.querySelector('button')
+  const install = document.createElement('button')
+  install.type = 'button'
+  install.hidden = true
+  install.className = 'primary'
+  install.textContent = 'Install app'
+  install.setAttribute('data-install-native', '')
+  close.before(install)
+  close.textContent = 'Close'
+  steps.setAttribute('aria-live', 'polite')
   const standalone = win.matchMedia('(display-mode: standalone), (display-mode: window-controls-overlay)')
   let deferred, pending = false, installed = false
   const hidden = () => installed || standalone.matches || navigator.standalone === true
+  function updateHelp() {
+    // The native offer may arrive after the direct install link has opened.
+    install.hidden = !deferred && !pending
+    install.disabled = pending
+    close.className = install.hidden ? 'primary' : 'subtle'
+    steps.textContent = install.hidden
+      ? directions(navigator) + (installRequested ? ' Already installed? Use the Free Job Apps icon on your device.' : '')
+      : 'Choose Install app, then confirm in your browser to open Free Job Apps in its own window.'
+  }
+  function showHelp() {
+    if (hidden() || help.open) return
+    updateHelp()
+    help.showModal()
+    if (!install.hidden) install.focus()
+  }
   function refresh() {
     for (const button of root.querySelectorAll('button[data-install]')) {
       button.hidden = hidden()
@@ -44,15 +70,17 @@ export function bindInstall({ telegram = false } = {}, win = window) {
     if (hidden() || typeof event.prompt !== 'function') return
     event.preventDefault()
     deferred = event
+    if (help.open) updateHelp()
   })
-  help.querySelector('button').addEventListener('click', () => help.close())
-  root.addEventListener('click', async (event) => {
-    if (hidden() || pending || !event.target.closest('button[data-install]')) return
+  async function requestInstall() {
+    if (hidden() || pending) return
+    const fromDialog = help.open
     const request = deferred
     if (request) {
       // Browsers require a direct gesture and each event is usable only once.
       deferred = undefined
       pending = true
+      install.disabled = true
       refresh()
       try {
         const result = await request.prompt()
@@ -64,11 +92,16 @@ export function bindInstall({ telegram = false } = {}, win = window) {
       } finally {
         pending = false
         refresh()
+        if (help.open) updateHelp()
       }
     }
-    if (hidden() || help.open) return
-    help.querySelector('#install-steps').textContent = directions(navigator)
-    help.showModal()
+    if (!fromDialog) showHelp()
+  }
+  close.addEventListener('click', () => help.close())
+  install.addEventListener('click', requestInstall)
+  root.addEventListener('click', (event) => {
+    if (event.target.closest('button[data-install]')) return requestInstall()
   })
   refresh()
+  if (installRequested) showHelp()
 }

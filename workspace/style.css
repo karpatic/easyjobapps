@@ -925,6 +925,8 @@ dialog form[data-action="team-event"] button {
 [data-install][hidden] { display: none !important; }
 #install-dialog h2 + p { margin-top: 18px; }
 #install-dialog button { margin-top: 12px; }
+#install-dialog button[hidden] { display: none; }
+#install-dialog [data-install-native] { margin-right: 8px; }
 #app > main.web-entry {
   width: min(100%, 1040px);
   padding: max(env(safe-area-inset-top), 32px) 32px 58px;
