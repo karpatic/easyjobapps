@@ -36,6 +36,8 @@ test('Managers can save public boards and import a result. Viewers only see publ
   assert.match(show(), /rel="noopener noreferrer"/)
   assert.doesNotMatch(show(), /Login saved|board-manage|board-mode/)
   const guide = await run('help')
+  assert.ok(guide.includes('href="https://app.easyjobapps.com/workspace/board-readers.zip"'))
+  assert.ok(guide.includes('referrerpolicy="no-referrer"'))
   assert.match(guide, /\/drafts/)
   assert.match(guide, /Save link for review/)
   assert.match(guide, /Schedule scans/)

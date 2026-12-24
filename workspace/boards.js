@@ -206,7 +206,7 @@ function workdayBoard(url) {
 }
 
 const workdayStatus = new Map([
-  ['idle', ''], ['ready', 'Waiting for an exact match.'], ['running', 'An application is in progress.'],
+  ['idle', ''], ['ready', 'Waiting for an eligible match.'], ['running', 'An application is in progress.'],
   ['verification', 'Workday needs verification. Check the employer site.'],
   ['login', 'Check your Workday account and the private login under Manage.'],
   ['question', 'Check Questions to answer a Workday question. Only you can make personal attestations.'],
@@ -628,6 +628,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       <li><strong>Get help.</strong> Open Applications to see who handles each job. You can ask your manager to prepare a draft. If you have several managers, choose Assign manager first. Check Questions for replies and missing details.</li>
       ${view.boards.some((row) => row.prep !== undefined) ? '<li><strong>Schedule drafts.</strong> Owners and managers can save up to one new match a day in Applications without granting permission to submit.</li>' : ''}
       <li><strong>Schedule scans.</strong> Each profile can schedule up to ${scheduleLimit} boards across hourly checks, daily scans and scheduled drafts.</li>
+      <li><strong>Reuse the readers.</strong> <a href="https://app.easyjobapps.com/workspace/board-readers.zip" download="board-readers.zip" rel="noopener noreferrer" referrerpolicy="no-referrer">Download the free Python readers and tests</a>. No account required.</li>
     </ol>`)
   }
 
