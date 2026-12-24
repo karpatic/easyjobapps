@@ -6,7 +6,9 @@ Free Job Apps helps you prepare applications in your browser or work with a mana
 
 ## Sign in on the web or install the app
 
-Open [Free Job Apps](https://app.easyjobapps.com/workspace/) in your browser. For a home screen or desktop icon, choose [**Install app**](https://app.easyjobapps.com/workspace/#install) and open the installed copy first. In [@EasyJobAppsBot](https://t.me/EasyJobAppsBot?start=web), tap **Start** or send `/web`. Tap **Sign in on another device → Show code** and enter the code on the original screen within two minutes. Never send it in chat.
+[Sign in with Telegram](https://t.me/EasyJobAppsBot?start=web). Tap **Start** if asked, then **Sign in to Free Job Apps** in the bot’s latest reply. If you’re already in the chat, send `/web`. Each private link works once for up to two minutes. Never share it.
+
+To sign in on a different device or in an [installed copy](https://app.easyjobapps.com/workspace/#install), choose **Use a code on this device instead** in the [workspace](https://app.easyjobapps.com/workspace/). In the bot, tap **Open app**, tap your name, then choose **Sign in on another device → Show code**.
 
 The private beta requires an existing linked Telegram profile and internet access. The browser uses the same profiles and permissions. Sessions last up to an hour. Closing or reloading the app requires a fresh sign-in. The offline editor and extension keep their separate data.
 

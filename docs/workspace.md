@@ -13,10 +13,10 @@ Use one private browser profile per person. Everyone who can open this browser c
 
 ## Install the hosted app and sign in
 
-1. Open [Free Job Apps](https://app.easyjobapps.com/workspace/) in your browser. Choose [**Install app**](https://app.easyjobapps.com/workspace/#install) to add an icon to your device, or continue in this browser. Open the installed copy before signing in.
-2. Choose **Open Telegram**, or scan the QR on a computer. Tap **Start** when prompted. If the conversation is already open, send `/web` in [@EasyJobAppsBot](https://t.me/EasyJobAppsBot).
-3. Tap **Sign in on another device → Show code**. You can also find this under your name in the Mini App. Enter the code only at **app.easyjobapps.com** within two minutes. Never send it to anyone. Each code works once and replaces the previous one.
-4. You’ll see the profiles and permissions already connected to your Telegram account. Create or accept a profile in Telegram first if you’re new to the beta. The web app requires internet access. Closing, reloading or reaching the one-hour limit requires a new code. Wait for changes to sync before leaving. Click your name and **Sign out** to end the session.
+1. [Open Telegram](https://t.me/EasyJobAppsBot?start=web) and tap **Start** if prompted, or send `/web` in your private chat with **@EasyJobAppsBot**.
+2. Tap **Sign in to Free Job Apps** in the newest reply. The workspace opens in the browser that handles the link. Check the name shown before editing. Only use your own link. It works once for up to two minutes. Never share it.
+3. To use another screen or stay in an [installed copy](https://app.easyjobapps.com/workspace/#install), choose **Use a code on this device instead** in the [workspace](https://app.easyjobapps.com/workspace/). In the bot, tap **Open app**, tap your name, then **Sign in on another device → Show code**. Enter it only on **app.easyjobapps.com** within two minutes. A new link or code replaces the previous one.
+4. Create or accept a profile in Telegram first if you’re new to the beta. The web app uses the same profiles and permissions and requires internet access. Closing, reloading or reaching the one-hour limit requires a fresh sign-in. Wait for changes to sync before leaving. Click your name and **Sign out** to end the session.
 
 The installed app keeps session data in memory and leaves synced records on the host. It does not import the offline editor or extension automatically. The QR only opens the bot. It does not include a code or grant access.
 

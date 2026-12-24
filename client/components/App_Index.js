@@ -315,7 +315,7 @@ function App({ initialProfileState, storage }) {
 
   const isEx = window.origin.startsWith('chrome-extension')
   const hostedLink = !isEx && (
-    <a className="hostedWorkspaceLink" href="https://app.easyjobapps.com/workspace/" target="_blank" rel="noopener noreferrer">
+    <a className="hostedWorkspaceLink" href="https://t.me/EasyJobAppsBot?start=web" target="_blank" rel="noopener noreferrer">
       Sign in with Telegram
     </a>
   )

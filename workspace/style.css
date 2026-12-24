@@ -992,6 +992,7 @@ dialog form[data-action="team-event"] button {
 .web-panel figcaption { font-size: 14px; color: #d8ede4; }
 .web-panel strong { color: white; }
 .web-panel svg { width: min(47%, 146px); flex-shrink: 0; border-radius: 9px; }
+.web-identity { color: var(--pine); font-size: 14px; overflow-wrap: anywhere; margin-bottom: 10px; }
 .web-steps { gap: 14px; }
 .web-steps h2 { font-size: clamp(25px, 3vw, 30px); line-height: 1.16; letter-spacing: -.04em; }
 .web-steps p { font-size: 15px; }
@@ -1007,7 +1008,10 @@ dialog form[data-action="team-event"] button {
   padding: 12px;
 }
 .web-open:hover { background: #d8ecfa; }
-.web-steps form { border-top: 1px solid var(--line); padding-top: 19px; margin-top: 4px; }
+.web-alternate { border-top: 1px solid var(--line); padding-top: 15px; }
+.web-alternate summary { cursor: pointer; color: var(--pine); font-weight: 650; }
+.web-alternate p, .web-alternate form { margin-top: 12px; }
+#link-error[hidden] { display: none; }
 .web-steps input {
   font: 600 18px/1.4 ui-monospace, monospace;
   text-transform: uppercase;

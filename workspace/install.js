@@ -1,3 +1,15 @@
+// Strip the private fragment even on malformed or misdirected links. A code
+// can only be exchanged by the top-level hosted workspace, never the editor.
+export function takeBrowserLink(win = window) {
+  const { location, history } = win
+  if (!location.hash.startsWith('#signin=')) return null
+  const match = /^#signin=([A-Za-z0-9_-]{43})$/.exec(location.hash)
+  const valid = win.top === win && !location.search && location.origin === 'https://app.easyjobapps.com' &&
+    location.pathname === '/workspace/'
+  history.replaceState(null, '', location.pathname)
+  return valid && match ? match[1] : ''
+}
+
 // Install the hosted workspace only from a regular, top-level browser window.
 function directions({ userAgent: ua, platform, maxTouchPoints }) {
   if (/iPhone|iPad|iPod/.test(ua) || (platform === 'MacIntel' && maxTouchPoints > 1))

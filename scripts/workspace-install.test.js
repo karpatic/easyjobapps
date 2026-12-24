@@ -2,10 +2,30 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { bindInstall } from '../workspace/install.js'
+import { bindInstall, takeBrowserLink } from '../workspace/install.js'
 
 const hosted = 'https://app.easyjobapps.com/workspace/'
 const read = (file) => readFileSync('workspace/' + file, 'utf8')
+
+test('only an unambiguous private sign-in fragment can reach the hosted browser', () => {
+  const sample = 'a_-' + 'x'.repeat(40)
+  const fragment = '#signin=' + sample
+  for (const [url, expected, embedded] of [
+    [hosted + fragment, sample], [hosted + fragment, '', true],
+    [hosted + fragment + '&join=other', ''], [hosted + fragment + fragment, ''],
+    [hosted + fragment + 'x', ''], [hosted + fragment.slice(0, -1), ''],
+    [hosted + '?x=1' + fragment, ''], ['https://example.invalid/workspace/' + fragment, ''],
+    [hosted + 'index.html' + fragment, ''], [hosted + '#signin=', ''],
+    [hosted + '#install', null], [hosted + '#tgWebAppData=sample', null],
+  ]) {
+    const location = new URL(url)
+    const win = {location, history:{replaceState(_state, _title, path) { location.href = new URL(path, url) }}}
+    win.top = embedded ? {} : win
+    assert.equal(takeBrowserLink(win), expected)
+    assert.equal(location.href, expected === null ? url : location.origin + location.pathname)
+    assert.equal(takeBrowserLink(win), null)
+  }
+})
 
 test('workspace launches in its own scope with no identity, job, invitation or URL parameters', () => {
   const manifest = JSON.parse(read('manifest.webmanifest'))

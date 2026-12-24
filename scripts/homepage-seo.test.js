@@ -90,11 +90,11 @@ test('workspace sign-in, installation, bot access and device-only tools have dis
     const install = section(main, 'section', 'install')
     const tools = section(main, 'section', 'tools')
     const workspace = 'https://app.easyjobapps.com/workspace/'
-    assert.ok(hero.includes(`href="${workspace}"`))
+    assert.ok(hero.includes('href="https://t.me/EasyJobAppsBot?start=web"'))
     assert.match(hero, /Sign in with Telegram/)
     assert.ok(hero.includes(`href="${workspace}#install">Install on your device`))
     assert.match(hero, /Use your existing Telegram profile/)
-    assert.doesNotMatch(hero, /popup\.html|data-download-open|t\.me\//)
+    assert.doesNotMatch(hero, /popup\.html|data-download-open|#signin=/)
     assert.ok(install.includes(`href="${workspace}#install">Install app`))
     assert.ok(install.includes('href="https://t.me/EasyJobAppsBot?start=web"'))
     assert.match(install, /internet access to sync/)
@@ -118,10 +118,10 @@ test('homepage sign-in, install, Telegram and offline destinations remain distin
     const routes = [...source.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)]
       .map(([, url, contents]) => [url, contents.replace(/<[^>]+>/g, '').trim()])
     for (const [pattern, expected, count] of [
-      [/^Sign in with Telegram$/, workspace, 2], [/^Open web app$/, workspace, 2],
+      [/^Sign in with Telegram$/, 'https://t.me/EasyJobAppsBot?start=web', 2], [/^Open web app$/, workspace, 2],
       [/^Install(?: app| on your device)?$/, install, 5],
       [/^(?:Open in Telegram|Telegram|Telegram bot)$/, 'https://t.me/EasyJobAppsBot', 3],
-      [/^get a code in Telegram$/, 'https://t.me/EasyJobAppsBot?start=web', 1],
+      [/^get a sign-in link in Telegram$/, 'https://t.me/EasyJobAppsBot?start=web', 1],
       [/^Open offline editor$/, '/popup.html', 1],
     ]) {
       const matches = routes.filter(([, label]) => pattern.test(label))
