@@ -333,7 +333,9 @@ function firstSubmissions(submissions) {
   }
   return first
 }
-function applicationProgress(applications, team, submitted) {
+const checkinKey = 'applications:checkin'
+const checkinIntervals = ['5', '10', '20']
+function applicationProgress(applications, team, submitted, interval, owner) {
   const pending = Object.keys(applications).filter((id) => !submitted.has(id))
   const teamCounts = []
   if (team) {
@@ -343,7 +345,15 @@ function applicationProgress(applications, team, submitted) {
       if (count) teamCounts.push(count + ' ' + label)
     }
   }
-  const size = 20
+  const size = checkinIntervals.includes(interval) ? Number(interval) : 20
+  const preference = owner ? `<form data-action="checkin-interval" class="checkin-interval">
+    <label>Check in every
+      <select name="interval" aria-label="Submissions per check-in">
+        ${checkinIntervals.map((n) => `<option value="${n}"${Number(n) === size ? ' selected' : ''}>${n} submissions</option>`).join('')}
+      </select>
+    </label>
+    <button type="submit" aria-label="Save check-in interval">Save</button>
+  </form>` : ''
   const receipts = [...submitted.values()]
   const remainder = receipts.length % size
   const completed = receipts.length - remainder
@@ -368,6 +378,7 @@ function applicationProgress(applications, team, submitted) {
     <p>${pending.length} saved without a submission${teamCounts.length ? ' · ' + teamCounts.join(' · ') : ''}</p>
     <progress aria-label="Submissions toward the next update" value="${remainder}" max="${size}"></progress>
     <p>${remainder} of ${size} · Next update at ${completed + size} submissions</p>
+    ${preference}
     ${updates.join('')}</div>`
 }
 function openPosting(p, url) {
@@ -409,7 +420,7 @@ function jobs(p, s, team, uid) {
   const locked = p.role === 'viewer'
   const submitted = firstSubmissions(s.submissions)
   return `<section class="card"><div class="row between"><h2>Applications</h2>${locked ? '' : button('job', 'Add application', '', 'primary')}</div>
- ${applicationProgress(s.applications, team, submitted)}
+ ${applicationProgress(s.applications, team, submitted, s.settings[checkinKey], p.role === 'owner')}
  ${
    Object.entries(s.applications)
      .map(([id, a]) => {
@@ -1084,6 +1095,12 @@ async function run(action, data, origin) {
       change('applications', jobId, job)
       break
     }
+    case 'checkin-interval':
+      if (p?.role !== 'owner' || !checkinIntervals.includes(data.interval))
+        throw Error('Only the profile owner can choose a check-in interval.')
+      if (s.settings[checkinKey] !== data.interval) change('settings', checkinKey, data.interval)
+      notice('Applications will show a summary every ' + data.interval + ' submissions.')
+      break
     case 'unjob':
       confirmAction('Remove this application? Submission records will remain.')
       change('applications', key)
