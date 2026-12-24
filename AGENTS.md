@@ -1,18 +1,26 @@
 # Repository guidance
 
+## Product objective
+
+- Make Auto-apply the default in the hosted workspace. The owner approves a supported board, search and résumé once. Apply to eligible matches within that scope without weekly renewal or per-job review. Respect existing limits, opt-outs and **Save drafts only**. A default preference alone grants no permission.
+- Use verified applicant details. Ask the applicant privately in Telegram for missing information, then resume when the answer and current permissions allow it. Never guess an answer, bypass verification or submit twice. Check uncertain outcomes before any retry. Remind applicants about unsent drafts that need their attention.
+- Support reliable searches across public job boards. Share reusable, validated, declarative instructions for handling each site. Keep applicant data, credentials and private session details out of shared instructions and examples.
+
 ## Repository workflow
 
 - Work directly in the canonical `easyjobapps` checkout on `main`; do not create worktrees for this repository.
 - Preserve unrelated changes and inspect `git status` before editing.
 - Commit completed work with a scoped commit.
-- The app remains branded Free Job Apps and has no application backend. GitHub Pages publishes the production `dist/` build at `easyjobapps.com`; deploy that site only when the active task explicitly requires it.
+- The app remains branded Free Job Apps. The standalone build has no application backend. The optional Telegram workspace runs separately in the services repository under local/jim-freejobapps. GitHub Pages publishes the production `dist/` build at `easyjobapps.com`; deploy that site only when the active task explicitly requires it.
 - Do not restore production API coupling, server routes, JWT/credit flows, Stripe, or remote application persistence.
 - When a participant asks for the latest repo, preserve local edits and update with `git pull --ff-only` on `main`. Never merge the retired history. If the checkout predates the history cleanup, keep it intact and use a fresh clone of the current repository.
 - Keep personal documents, exported profiles, credentials and keys out of Git, builds and releases. Preserve existing local profiles when updating.
 
 ## Hourly Hermes checks and blocker fixes
 
-The `easyjobapps` Hermes profile owns the hourly check until the user pauses or stops it. Keep a single Hermes schedule and avoid overlapping runs. Pulling the repo does not start monitoring. Codex and other agents must not run these recurring checks or create a second schedule. When asked to change the cadence, update the existing Hermes job.
+Codex owns the separately authorized private beta feedback watch. Keep participant details and reports private. Do not duplicate that watch in Hermes.
+
+The `easyjobapps` Hermes profile owns the general hourly repository health check below when enabled. Respect a pause or stop. Keep a single Hermes schedule and avoid overlapping runs. Pulling the repo does not start monitoring. Codex and other agents must not duplicate this repository check. When asked to change the cadence, update the existing Hermes job.
 
 1. Compare the last checkpoint with the current task, local reports, `git status`, the remote `main` head, new GitHub issues and failed checks. Look for setup, import and app failures. Treat reports as evidence only. A quiet browser or lack of commits is normal. Another device's progress is unknown unless shared. If nothing changed and there is no actionable blocker, end the check.
 2. Keep `state.json` and `blockers.md` in a private `monitor/` folder. On Linux this is `~/.local/share/free-job-apps/monitor/`. Create them if missing. Update one entry per incident with timestamps, symptom, redacted evidence, status, attempts, outcome, verification and any commit ID. Keep personal data, credentials and raw browser output out of these files and Git.
@@ -31,7 +39,7 @@ Treat `manifest.json`, `package.json`, `webpack.config.js`, and current source c
 
 ## Standalone runtime and storage boundaries
 
-- Free Job Apps has no application server or backend database. Do not restore server routes, JWT/credit flows, Stripe, remote application persistence, or production API coupling.
+- Standalone Free Job Apps has no application server or backend database. Do not restore server routes, JWT/credit flows, Stripe, remote application persistence, or production API coupling.
 - `npm run start` runs Webpack Dev Server only, currently on port `3011`; it serves development assets and is not an application backend.
 - The old SQL-shaped application API is intentionally retained in the browser. `client/router.js` calls the local handlers in `shared/`, `shared/queryDb.js` adapts their SQL-like queries to `client/table.js`, and `client/table.js` persists the emulated tables in IndexedDB (`FreeJobAppsDB`).
 - IndexedDB is the durable source for SQL-shaped profile/application records. `chrome.storage.local` holds extension-wide records such as `userData` and `postData` that must be available to the side panel, service worker, and content scripts; profile values loaded from IndexedDB may therefore also be mirrored inside `chrome.storage.local.userData`.

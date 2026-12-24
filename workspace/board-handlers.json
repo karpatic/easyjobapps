@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "handlers": [
+    {
+      "provider": "greenhouse",
+      "hosts": ["job-boards.greenhouse.io", "job-boards.eu.greenhouse.io", "boards.greenhouse.io", "boards.eu.greenhouse.io"],
+      "paths": ["/:board", "/:board/jobs/:number"]
+    },
+    {
+      "provider": "lever",
+      "hosts": ["jobs.lever.co", "jobs.eu.lever.co"],
+      "paths": ["/:board", "/:board/:uuid", "/:board/:uuid/apply"]
+    },
+    {
+      "provider": "ashby",
+      "hosts": ["jobs.ashbyhq.com"],
+      "paths": ["/:board", "/:board/:uuid", "/:board/:uuid/application"]
+    },
+    {
+      "provider": "recruitee",
+      "hosts": [":tenant.recruitee.com"],
+      "paths": ["/", "/jobs", "/o/:offer"]
+    },
+    {
+      "provider": "workday",
+      "hosts": [":tenant.wd:region.myworkdayjobs.com"],
+      "paths": [
+        "/:board", "/:locale/:board",
+        "/:board/job/:posting", "/:board/job/:place/:posting",
+        "/:locale/:board/job/:posting", "/:locale/:board/job/:place/:posting",
+        "/:board/job/:posting/apply", "/:board/job/:place/:posting/apply",
+        "/:locale/:board/job/:posting/apply", "/:locale/:board/job/:place/:posting/apply"
+      ]
+    }
+  ]
+}

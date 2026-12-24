@@ -201,7 +201,7 @@ export function teamView({ h, button, submit, textarea, field, format }) {
         ${hidden('id', key)}<h3>${title(snapshot.applications[q.job])}</h3><p class="lines">${h(q.prompt)}</p>
         ${textarea('Your answer','answer','','required autocomplete="off" maxlength="4096"')}
         ${uid === owner.id && applicant.has(q.kind) ? '<label class="check"><input type="checkbox" name="remember"> Reuse my answer for matching questions on this profile</label>' : ''}
-        <p>The owner and assigned manager can see the answer. The application still needs review.</p>
+        <p>The owner and assigned manager can see the answer. An approved Auto-apply search can continue once the required answers are in.</p>
         ${submit('Save answer')}</form>`)
     }
     const job = snapshot.applications[key]

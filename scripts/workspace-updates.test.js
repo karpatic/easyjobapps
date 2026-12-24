@@ -41,6 +41,7 @@ test('offline editor refreshes unchanged asset URLs and excludes personal reques
   assert.equal(await open('app.js'), 'new')
   online = false
   assert.equal(await open('app.js'), 'new')
+  assert.equal(await open('board-handlers.json'), 'new')
   for (const path of ['../api/boards', '?tgWebAppData=example', 'unknown.js']) assert.equal(await open(path), undefined)
   assert.equal(await open('app.js', { headers: { Authorization: 'test' } }), undefined)
   assert.equal(await open('app.js', { method: 'POST' }), undefined)

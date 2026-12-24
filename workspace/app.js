@@ -20,7 +20,7 @@ import { pair, readTicket, endpoint, receive, encode, rpc } from './peer.js'
 import { direct } from './direct.js'
 import { isExtension, readProfiles, readProfile, writeProfile } from './extension.js'
 import { renderWork, handleWork, posting } from './work.js'
-import { boardView, postingLink, preparationRequest, savedPosting } from './boards.js'
+import { boardView, findEmployerBoard, postingLink, preparationRequest, savedPosting } from './boards.js'
 import { teamView, needsYou, paused } from './team.js'
 
 const $ = (s) => document.querySelector(s)
@@ -444,13 +444,13 @@ function jobs(p, s, team, uid) {
  ${s.duplicates.includes(id) ? '<strong class="alert">Possible duplicate submissions. Check receipts.</strong>' : ''}
  <div class="row">${!editable ? '' : button('job', 'Edit', id) + button('unjob', 'Remove', id, 'subtle')}
  ${p.canSubmit && editable && !record && !onHold ? (a.url ? button('handoff', board ? 'View original posting' : 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
- ${withBoards(p) && p.role === 'owner' && p.canSubmit && !record && !onHold && /^https:\/\/[a-z0-9-]+\.recruitee\.com\/o\//i.test(a.url) ? button('delivery-select', 'Check Auto-send', id) : ''}
+ ${withBoards(p) && p.role === 'owner' && p.canSubmit && !record && !onHold && /^https:\/\/[a-z0-9-]+\.recruitee\.com\/o\//i.test(a.url) ? button('delivery-select', 'Check eligibility', id) : ''}
  ${hosted(p) && state.auth.browserEnabled && editable && !onHold ? button('hostdraft', 'Create hosted draft PDF', id) : ''}</div>
  </article>`
      })
      .join('') || '<p>Save a job here to track drafts, interviews and offers.</p>'
  }
- </section><section class="card"><h2>Submission log</h2><p>Confirmed Auto-sends appear here. If you applied elsewhere, choose Record submission. Entries stay in history.</p>${Object.values(
+ </section><section class="card"><h2>Submission log</h2><p>Confirmed applications appear here. If you applied elsewhere, choose Record submission. Entries stay in history.</p>${Object.values(
    s.submissions,
  )
    .map((x) => `<p class="line">${h(x.title || x.job)} · ${h(x.at)}</p>`)
@@ -611,7 +611,10 @@ function modalAction(action, key, p, s) {
         key ? 'Edit application' : 'Add application',
         `<form class="stack" data-action="save-job"><input name="id" type="hidden" value="${h(key)}">
  ${field('Position', 'title', a.title, 'required maxlength="240"')}${field('Company', 'company', a.company, 'required maxlength="240"')}
- ${field('Posting link', 'url', a.url, 'type="url" maxlength="2048"')}${field('Stage', 'status', a.status || 'Considering', 'maxlength="120"')}${textarea('Notes', 'notes', a.notes)}
+ ${field('Posting link', 'url', a.url, 'type="url" maxlength="2048"')}
+ ${button('find-board', 'Find employer board')}
+ <div role="status" data-board-found>Find other openings from this job link. Lookup runs on this device.</div>
+ ${field('Stage', 'status', a.status || 'Considering', 'maxlength="120"')}${textarea('Notes', 'notes', a.notes)}
  ${submit('Save application')}</form>`,
       )
     }
@@ -775,7 +778,7 @@ async function checkPdf(s, doc, review) {
 }
 
 async function delivery(action, data, p, s, call) {
-  if (!withBoards(p) || p.role !== 'owner' || !p.canSubmit) throw Error('Only the owner can use Auto-send.')
+  if (!withBoards(p) || p.role !== 'owner' || !p.canSubmit) throw Error('Only the owner can submit this application.')
   const job = data.key
   if (!Object.hasOwn(s.applications, job) || !canHandle(p, job) || paused(teamFor(p), job) ||
       firstSubmissions(s.submissions).has(job)) throw Error('Review this application first.')
@@ -783,7 +786,7 @@ async function delivery(action, data, p, s, call) {
   const hidden = (key, value) => `<input type="hidden" name="${key}" value="${h(value)}">`
   if (action === 'delivery-select') {
     const { mode } = await call({ op: 'list' })
-    if (mode !== 'auto') return modal('Draft mode', '<p>Nothing will be sent. To apply here, choose Auto-send in Job boards, then return to this job.</p>')
+    if (mode !== 'auto') return modal('Save drafts only', '<p>Nothing will be sent. To apply here, choose Auto-apply in Job boards, then return to this job.</p>')
     const docs = Object.entries(s.documents).filter(([key]) => !key.startsWith('draft-'))
     if (!docs.length) throw Error('Add your résumé PDF under Profile first.')
     return modal('Choose your résumé', `<form class="stack" data-action="delivery-review">${hidden('key', job)}
@@ -805,7 +808,7 @@ async function delivery(action, data, p, s, call) {
       <div><h3>${h(review.title)} · ${h(review.company)}</h3><p>${h(review.url)}</p></div>
       <p class="lines">${h([review.name,review.email,review.phone,review.file].filter(Boolean).join('\n'))}</p>
       ${button('download','Check PDF',doc)}
-      <p>Auto-send sends these details and the selected PDF directly to this employer through Recruitee. Expect a confirmation email. This button applies only to this job.</p>
+      <p>Submitting sends these details and the selected PDF directly to this employer through Recruitee for this job only. Check your email for confirmation.</p>
       <label class="check"><input type="checkbox" name="approve" required> I want to apply for this job with these details.</label>
       ${submit('Send application now')}</form>`)
   }
@@ -1447,6 +1450,37 @@ async function action(name, data = {}, origin) {
       stopDirect()
       return dialog.close()
     }
+    if (name === 'find-board') {
+      const result = dialog.querySelector('[data-board-found]')
+      if (!result) return
+      const form = result.closest('form')
+      const input = form.elements.namedItem('url')
+      const raw = input.value
+      if (!raw.trim()) {
+        result.textContent = 'Paste a public job link first.'
+        return
+      }
+      result.textContent = 'Finding board…'
+      let board
+      try {
+        board = await findEmployerBoard(raw)
+      } catch {
+        if (raw === input.value) result.textContent = 'Board lookup is unavailable. You can still save the original link.'
+        return
+      }
+      if (!result.isConnected || raw !== input.value) return
+      if (!board) {
+        result.textContent = 'Use a public Greenhouse, Lever, Ashby, Workday or Recruitee link without private codes.'
+        return
+      }
+      if (form.dataset.action === 'board-save') input.value = board.url
+      const link = document.createElement('a')
+      link.href = link.textContent = board.url
+      link.target = '_blank'
+      link.rel = 'noopener noreferrer'
+      result.replaceChildren('Employer board · ', link)
+      return
+    }
     if (name === 'download') {
       const doc = materialize(p.log).documents[data.key]
       const url = URL.createObjectURL(
@@ -1623,6 +1657,10 @@ document.addEventListener('submit', (e) => {
   action(e.target.dataset.action, values, e.target)
 })
 dialog.addEventListener('input', (e) => {
+  if (e.target.name === 'url') {
+    const result = e.target.form?.querySelector('[data-board-found]')
+    if (result) result.textContent = ''
+  }
   if (e.target.matches('form[data-action="telegram"] [name="code"]'))
     dialog.querySelector('[data-invite-name]').hidden = !e.target.value.trim().startsWith('invite_')
 })

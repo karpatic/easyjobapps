@@ -12,6 +12,7 @@ const assets = [
   'app.js',
   'install.js',
   'boards.js',
+  'board-handlers.json',
   'direct.js',
   'extension.js',
   'merge.js',

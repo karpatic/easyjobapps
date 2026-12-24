@@ -3,7 +3,7 @@ import test from 'node:test'
 import { boardView, postingLink, preparationRequest, savedPosting } from '../workspace/boards.js'
 
 // Synthetic data only. The view receives a stub for every host operation.
-const owner = { id: 'person', role: 'owner', name: 'Sample <Applicant>' }
+const owner = { id: 'person', role: 'owner', canSubmit: true, name: 'Sample <Applicant>' }
 const manager = { ...owner, role: 'manager' }
 const viewer = { ...owner, role: 'viewer' }
 const board = { id: 'one', name: 'Example <Company>', url: 'https://jobs.example.org/', connected: true, canScan: true }
@@ -150,7 +150,7 @@ test('Preparation requests are tied to one owner, job and manager and stop for o
   assert.equal(preparationRequest(team, 'one', owner.id), undefined)
 })
 
-test('Only the owner can manage a private login or explicitly opt into Auto-send', async () => {
+test('Only the owner can manage a private login or choose Auto-apply, a preference that does not authorize submissions', async () => {
   const limited = await fixture(manager)
   for (const name of ['manage', 'forget', 'credentials', 'remove', 'mode', 'consent'])
     await assert.rejects(limited.run(name, { key: board.id }), /owner/)
@@ -166,13 +166,12 @@ test('Only the owner can manage a private login or explicitly opt into Auto-send
   assert.deepEqual(data, { key: board.id })
   assert.equal(calls.at(-1).password, ' sample value ')
   assert.doesNotMatch(show(), /synthetic|sample value/)
-  await assert.rejects(run('consent', { agree: 'on' }))
-  const prompt = await run('mode', { key: 'auto' })
-  assert.match(prompt, /Recruitee/)
-  assert.match(prompt, /type="checkbox" name="agree" required/)
-  await assert.rejects(run('consent'))
+  assert.match(show(), /aria-current="true">Save drafts only/)
   assert.equal(calls.some((body) => body.op === 'mode'), false)
-  await run('consent', { agree: 'on' })
+  await run('mode', { key: 'auto' })
+  assert.match(show(), /aria-current="true">Auto-apply/)
+  assert.match(show(), /Saving a job or schedule alone does not submit it/)
+  assert.equal(calls.some((body) => ['arm', 'workday-enable', 'submit'].includes(body.op)), false)
   assert.deepEqual(calls.at(-1), { op: 'mode', mode: 'auto' })
   await run('mode', { key: 'draft' })
   assert.deepEqual(calls.at(-1), { op: 'mode', mode: 'draft' })
@@ -245,12 +244,12 @@ test('Managers can review and import hourly matches without changing the schedul
 const employer = { ...board, url: 'https://example.recruitee.com/', canArm: true,
   watch: { query: '', checked: 0, failed: false, jobs: [] } }
 const pdf = { id: 'resume', name: 'Sample <Resume>.pdf' }
-const choice = { key: employer.id, title: job.title, location: job.location, doc: pdf.id }
+const choice = { key: employer.id, scope: 'exact', title: job.title, location: job.location, doc: pdf.id }
 const now = Math.floor(Date.now() / 1000)
-const plan = { id: employer.id, title: job.title, location: job.location, host: 'example.recruitee.com',
+const plan = { id: employer.id, continuous: true, matchSchedule: false, query: '', title: job.title, location: job.location, host: 'example.recruitee.com',
   name: owner.name, email: 'person@example.org', phone: '555-0100', file: pdf.name,
-  digest: 'sample-digest', proof: 'sample-proof', expires: now + 300, until: now + 604800 }
-const rule = { id: employer.id, title: job.title, location: job.location, file: pdf.name, expires: plan.until, state: 'armed' }
+  digest: 'sample-digest', proof: 'sample-proof', expires: now + 300, until: 253402300799 }
+const rule = { id: employer.id, title: job.title, location: job.location, file: pdf.name, expires: plan.until, state: 'armed', continuous: true, matchSchedule: false, query: '' }
 const auto = { mode: 'auto', boards: [employer, { ...employer, id: 'other' }] }
 const daily = { zone: 'America/New_York', scan: '08:30', apply: '09:00' }
 const scheduled = { ...employer, watch: { ...employer.watch, schedule: daily, nextScan: now, nextApply: now + 1800 } }
@@ -261,7 +260,7 @@ const draftTimes = { query: 'Technical writer', location: 'Remote, Boston', scan
 const prepared = { ...prepBoard, prep: { ...draftTimes, checked: null, failed: false, jobs: [],
   nextScan: now, nextDraft: now + 300, created: 0, canEdit: true, canStop: true } }
 
-test('Owners and managers can schedule one daily draft without granting Auto-send, then edit or stop it', async () => {
+test('Owners and managers can schedule one daily draft without granting Auto-apply, then edit or stop it', async () => {
   for (const profile of [owner, manager]) {
     const { run, show, calls, added } = await fixture(profile)
     const key = board.id
@@ -282,7 +281,7 @@ test('Owners and managers can schedule one daily draft without granting Auto-sen
     assert.ok(form.includes('option value="' + Intl.DateTimeFormat().resolvedOptions().timeZone + '"'))
     assert.match(form, /up to one new matching job/)
     assert.match(form, /never submits/)
-    assert.doesNotMatch(form, /Auto-send|name="slot"|name="approve"/)
+    assert.doesNotMatch(form, /Auto-apply|name="slot"|name="approve"/)
     for (const invalid of [{ query: '  ' }, { query: 'q'.repeat(101) }, { location: 'r'.repeat(161) },
       { location: 'Remote, ,Boston' }, { zone: 'Unknown/Zone' }, { scan: '23:60' }, { draft: '25:00' },
       { draft: '09:04' }, { scan: '23:56', draft: '00:05' }])
@@ -299,7 +298,7 @@ test('Owners and managers can schedule one daily draft without granting Auto-sen
     assert.match(show(), /Refresh results/)
     assert.match(show(), /Edit draft schedule/)
     assert.match(show(), /Stop scheduled drafts/)
-    assert.doesNotMatch(show(), /Set daily schedule|Start hourly checks|Preapprove one match|>Schedule drafts</)
+    assert.doesNotMatch(show(), /Set daily schedule|Start hourly checks|Set up Recruitee Auto-apply|>Schedule drafts</)
     for (const watch of ['daily', 'on']) await assert.rejects(run('scan', { key, watch }), /already has/)
     await assert.rejects(run('prepare', save), /Reopen/)
     const edit = await run('edit-prep', { key })
@@ -391,7 +390,7 @@ test('Owners and managers can schedule the tenth board, with one shared limit fo
   }
 })
 
-test('The daily scan and later Auto-send time take effect only when the owner saves the schedule', async () => {
+test('The daily scan and later Auto-apply time take effect only when the owner saves the schedule', async () => {
   const { run, calls, show } = await fixture()
   const key = board.id
   const setup = { key, watch: 'daily', query: ' Editor ' }
@@ -402,7 +401,7 @@ test('The daily scan and later Auto-send time take effect only when the owner sa
   assert.match(form, /Daily schedule/)
   assert.match(form, /Filter jobs \(optional\) Editor/)
   assert.match(form, /Scan every day at/)
-  assert.match(form, /Set an Auto-send time/)
+  assert.match(form, /Set an Auto-apply time/)
   assert.match(form, /10 minutes/)
   for (const scan of ['24:00', '09:60', '18', '']) await assert.rejects(run('schedule', { ...times, scan }), /scan time/)
   for (const apply of ['09:60', '', '08:34', '07:00', '00:01']) await assert.rejects(run('schedule', { ...times, apply }), /5 minutes/)
@@ -416,17 +415,17 @@ test('The daily scan and later Auto-send time take effect only when the owner sa
   assert.match(show(), /Next /)
   assert.match(show(), /Edit schedule/)
   assert.match(show(), /Stop daily scans/)
-  assert.doesNotMatch(show(), /Preapprove one match|within an hour/)
+  assert.doesNotMatch(show(), /Set up Recruitee Auto-apply|within an hour/)
   const edit = await run('edit', { key })
   assert.match(edit, /name="slot" checked/)
-  assert.match(edit, /Auto-send at 09:00/)
+  assert.match(edit, /Auto-apply at 09:00/)
   await run('schedule', { ...times, slot: undefined }, async (body) => {
     assert.deepEqual(body.schedule, { ...daily, apply: '' })
     return { mode: 'auto', boards: [{ ...scheduled, watch: { ...scheduled.watch, schedule: body.schedule } }] }
   })
   assert.match(show(), /Scanning only/)
-  assert.doesNotMatch(show(), /Preapprove one match/)
-  await assert.rejects(run('preapprove', { key }), /daily Auto-send time/)
+  assert.doesNotMatch(show(), /Set up Recruitee Auto-apply/)
+  await assert.rejects(run('preapprove', { key }), /daily Auto-apply time/)
   await run('unwatch', { key }, async (body) => {
     assert.deepEqual(body, { op: 'unwatch', id: key })
     return { boards: [board] }
@@ -439,7 +438,7 @@ test('Scheduled searches respect board eligibility, the ten-board limit and priv
   const key = board.id
   const setup = { key, watch: 'daily' }
   const form = await run('scan', setup)
-  assert.doesNotMatch(form, /Set an Auto-send time/)
+  assert.doesNotMatch(form, /Set an Auto-apply time/)
   await assert.rejects(run('schedule', { ...daily, key, slot: 'on' }), /only supports scheduled scans/)
   const full = Array.from({ length: 10 }, (_, i) => ({ ...scheduled, id: String(i) }))
   await run('load', {}, async () => ({ boards: [...full, board] }))
@@ -491,10 +490,10 @@ test('Telegram alerts can be enabled by the active recipient when available', as
   }
 })
 
-test('Preapproval binds a single exact match and PDF to a separate, explicit confirmation', async () => {
+test('Ongoing Auto-apply binds the exact title and location and PDF to a separate, explicit confirmation', async () => {
   const { run, show, added } = await fixture()
   await run('load', {}, async () => auto)
-  assert.match(show(), /Preapprove one match/)
+  assert.match(show(), /Set up Recruitee Auto-apply/)
   assert.match(await run('preapprove', choice), /Add a resume first/)
   const setup = await run('preapprove', choice, undefined, [pdf])
   assert.match(setup, /Exact job title/)
@@ -503,7 +502,7 @@ test('Preapproval binds a single exact match and PDF to a separate, explicit con
   for (const invalid of [{ title: '*' }, { location: '?' }, { title: ' ' }, { doc: 'missing' }])
     await assert.rejects(run('plan', { ...choice, ...invalid }, undefined, [pdf]))
   const review = await run('plan', choice, async (body) => {
-    assert.deepEqual(body, { op: 'plan', id: board.id, title: job.title, location: job.location, doc: pdf.id })
+    assert.deepEqual(body, { op: 'plan', id: board.id, continuous: true, matchSchedule: false, title: job.title, location: job.location, doc: pdf.id })
     return plan
   }, [pdf])
   assert.match(review, /type="checkbox" name="approve" required/)
@@ -513,19 +512,19 @@ test('Preapproval binds a single exact match and PDF to a separate, explicit con
   await assert.rejects(run('arm', choice), /confirm/)
   await assert.rejects(run('arm', { key: 'other', approve: 'on' }), /confirm/)
   await run('arm', { ...choice, approve: 'on', doc: 'tampered', title: '*', proof: 'tampered' }, async (body) => {
-    assert.deepEqual(body, { op: 'arm', id: employer.id, title: job.title, location: job.location, doc: pdf.id,
+    assert.deepEqual(body, { op: 'arm', id: employer.id, continuous: true, matchSchedule: false, title: job.title, location: job.location, doc: pdf.id,
       expires: plan.expires, until: plan.until, proof: plan.proof, approve: true })
     return { ...auto, rule }
   })
-  assert.match(show(), /Waiting for one exact match/)
-  assert.match(show(), /Cancel preapproval/)
-  assert.doesNotMatch(show(), /Preapprove one match/)
+  assert.match(show(), /Recruitee Auto-apply · On/)
+  assert.match(show(), /Turn off Recruitee Auto-apply/)
+  assert.doesNotMatch(show(), /Set up Recruitee Auto-apply/)
   await assert.rejects(run('preapprove', choice), /hourly/)
   await run('disarm', choice, async (body) => {
     assert.deepEqual(body, { op: 'disarm', id: employer.id })
     return { ...auto, rule: { ...rule, state: 'stopped' } }
   })
-  assert.match(show(), /Preapproval stopped/)
+  assert.match(show(), /Recruitee Auto-apply · Off/)
   assert.equal(added.length, 0)
 })
 
@@ -560,7 +559,7 @@ const workday = { ...board, url: 'https://example.wd123.myworkdayjobs.com/en-US/
     { ...job, url: 'https://example.wd123.myworkdayjobs.com/Careers/job/Remote/Writer_R1', title: '<Editor>' },
     { ...job, url: 'https://example.wd123.myworkdayjobs.com/en-US/Other/job/Remote/Writer_R2', title: 'Another job' },
   ] } }
-const workdayFields = { key: board.id, firstName: ' Sample ', lastName: ' Person ', title: ' Technical writer ',
+const workdayFields = { key: board.id, scope: 'exact', firstName: ' Sample ', lastName: ' Person ', title: ' Technical writer ',
   location: ' Remote ', document: pdf.id, approve: 'on' }
 const workdayList = (row = workday, mode = 'auto') => async () => ({ mode, boards: [row] })
 
@@ -595,9 +594,9 @@ test('Workday approval binds the exact board, manager schedule, owner names, loc
   await assert.rejects(setup([pdf], ''), /email/)
   assert.match(await setup([{ ...pdf, id: 'draft-1' }]), /Add a résumé first/)
   const form = await setup()
-  for (const detail of ['Manager’s draft schedule', 'Technical writer', 'example.wd123.myworkdayjobs.com/Careers',
+  for (const detail of ['Manager’s daily search', 'Technical writer', 'example.wd123.myworkdayjobs.com/Careers',
     'Copy from a board match', '&lt;Editor>', plan.email, 'First name', 'Last name', 'Sample &lt;Resume>.pdf',
-    'one application per day', '7 days', 'without asking', 'save each field', 'personal attestations',
+    'one application per day', 'until I turn this off', 'without asking', 'save each field', 'personal attestations',
     'name="approve" required', 'Enable Workday Auto-apply']) assert.ok(form.includes(detail), detail)
   assert.doesNotMatch(form, /Another job|<Editor>|<Resume>|password|manager-schedule-1| checked/)
   for (const bad of [{ firstName: '' }, { firstName: 'x'.repeat(81) }, { lastName: 'a\nb' }, { title: 'Test*' },
@@ -610,10 +609,10 @@ test('Workday approval binds the exact board, manager schedule, owner names, loc
   assert.deepEqual(calls, [{ op: 'list' }])
   await setup()
   await run('workday-enable', { ...workdayFields, schedule: 'untrusted', password: 'ignored' }, async (body) => {
-    assert.deepEqual(body, { op: 'workday-enable', id: board.id, firstName: 'Sample', lastName: 'Person',
+    assert.deepEqual(body, { op: 'workday-enable', id: board.id, continuous: true, matchSchedule: false, firstName: 'Sample', lastName: 'Person',
       title: 'Technical writer', location: 'Remote', document: pdf.id, approve: true, schedule: workday.prep.version })
     return workdayList({ ...workday, workday: { available: true, enabled: true, title: body.title,
-      location: body.location, status: 'ready', expires: plan.until } })()
+      location: body.location, status: 'ready', expires: now + 86400 } })()
   }, [pdf], plan.email)
   assert.match(show(), /Waiting for an exact match/)
   assert.match(show(), /Expires /)
@@ -648,9 +647,15 @@ test('Choosing a Workday match fills the exact fields and editing them clears ap
     const { run } = await fixture(applicant)
     await run('load', {}, workdayList())
     await run('workday-setup', workdayFields, undefined, [pdf], plan.email)
-    const fields = { approve: { checked: true }, title: {}, location: {} }
+    const fields = { approve: { checked: true }, title: { disabled: true }, location: { disabled: true } }
+    const section = { hidden: true, querySelectorAll: () => [fields.title, fields.location] }
     const target = { name: 'reference', value: '0', matches: (selector) => selector.includes('workday-enable'),
-      form: { elements: { namedItem: (key) => fields[key] } } }
+      form: { querySelector: () => section, elements: { namedItem: (key) => fields[key] } } }
+    listeners.change({ target: { ...target, name: 'scope', value: 'exact' } })
+    assert.equal(section.hidden, false)
+    assert.equal(fields.title.disabled, false)
+    assert.equal(fields.approve.checked, false)
+    fields.approve.checked = true
     listeners.change({ target })
     assert.equal(fields.title.value, '<Editor>')
     assert.equal(fields.location.value, job.location)
@@ -660,10 +665,94 @@ test('Choosing a Workday match fills the exact fields and editing them clears ap
     listeners.change({ target: { ...target, name: 'title' } })
     assert.equal(fields.title.value, 'Different title')
     assert.equal(fields.approve.checked, false)
+    fields.approve.checked = true
+    listeners.change({ target: { ...target, name: 'scope', value: 'schedule' } })
+    assert.equal(section.hidden, true)
+    assert.equal(fields.location.disabled, true)
+    assert.equal(fields.approve.checked, false)
     listeners.close()
     await assert.rejects(run('workday-enable', workdayFields, undefined, [pdf], plan.email), /Reopen/)
   } finally {
     if (previous === undefined) delete globalThis.document
     else globalThis.document = previous
   }
+})
+
+test('Recruitee search approval is explicit, linked to the saved keywords and never inferred from the mode', async () => {
+  const { run, show, calls } = await fixture()
+  const row = { ...employer, watch: { ...employer.watch, query: 'Writer <Remote>' } }
+  const search = { key: row.id, scope: 'schedule', doc: pdf.id }
+  const scope = { continuous: true, matchSchedule: true, title: '', location: '' }
+  const proposal = { ...plan, ...scope, query: row.watch.query }
+  await run('load', {}, async () => ({ mode: 'auto', boards: [row] }))
+  assert.match(show(), /aria-current="true">Auto-apply/)
+  assert.match(show(), /Set up Recruitee Auto-apply/)
+  const form = await run('preapprove', search, undefined, [pdf])
+  assert.match(form, /name="scope" required>\s*<option value="schedule">/)
+  assert.match(form, /option value="exact"/)
+  assert.match(form, /data-exact hidden/)
+  assert.deepEqual(calls, [{ op: 'list' }])
+  for (const changed of [{ query: 'Writer' }, { continuous: false }, { matchSchedule: false },
+    { title: job.title }, { until: now + 604800 }, { file: 'Another PDF' }])
+    await assert.rejects(run('plan', search, async () => ({ ...proposal, ...changed }), [pdf]), /changed/)
+  const confirmation = await run('plan', search, async (body) => {
+    assert.deepEqual(body, { op: 'plan', id: row.id, ...scope, doc: pdf.id })
+    return proposal
+  }, [pdf])
+  assert.match(confirmation, /Writer &lt;Remote>/)
+  assert.match(confirmation, /multiple real applications/)
+  assert.match(confirmation, /until I turn this off/)
+  assert.doesNotMatch(confirmation, /seven days|9999|253402300799| checked/)
+  await assert.rejects(run('arm', search), /confirm/)
+  await run('arm', { ...choice, approve: 'on', matchSchedule: false }, async (body) => {
+    assert.deepEqual(body, { op: 'arm', id: row.id, ...scope, doc: pdf.id, approve: true,
+      proof: proposal.proof, expires: proposal.expires, until: proposal.until })
+    return { mode: 'auto', boards: [row], rule: { ...rule, ...scope, query: row.watch.query, lastResult: 'question' } }
+  })
+  assert.match(show(), /Turn off Recruitee Auto-apply/)
+  assert.match(show(), /Search · Writer &lt;Remote>/)
+  assert.match(show(), /missing information in Questions/)
+  assert.doesNotMatch(show(), /9999|253402300799|seven days|one exact match|board-preapprove/)
+})
+
+test('Empty Recruitee filters require an exact match and legacy one-shot approvals retain their end date', async () => {
+  const { run, show, calls } = await fixture()
+  await run('load', {}, async () => auto)
+  const form = await run('preapprove', choice, undefined, [pdf])
+  assert.match(form, /name="scope" value="exact"/)
+  assert.doesNotMatch(form, /option value="schedule"/)
+  for (const scope of ['schedule', '', undefined])
+    await assert.rejects(run('plan', { ...choice, scope }, undefined, [pdf]), /exact title/)
+  assert.deepEqual(calls, [{ op: 'list' }])
+  await run('load', {}, async () => ({ ...auto, rule: { ...rule, continuous: undefined, expires: now + 86400 } }))
+  assert.match(show(), /Waiting for one exact match/)
+  assert.match(show(), /One application approved until /)
+  assert.match(show(), /Cancel preapproval/)
+  const disabled = await fixture({ ...owner, canSubmit: false })
+  await disabled.run('load', {}, async () => auto)
+  assert.doesNotMatch(disabled.show(), /board-preapprove/)
+  await assert.rejects(disabled.run('preapprove', choice, undefined, [pdf]))
+})
+
+test('Workday approval follows the selected saved search and schedule without a weekly expiry', async () => {
+  const { run, show } = await fixture(applicant)
+  await run('load', {}, workdayList({ ...workday, prep: null }))
+  assert.match(show(), /name="prep" value="setup">Set daily schedule/)
+  assert.doesNotMatch(show(), />Schedule drafts</)
+  await run('load', {}, workdayList())
+  const form = await run('workday-setup', workdayFields, undefined, [pdf], plan.email)
+  assert.match(form, /name="scope" required>\s*<option value="schedule">/)
+  assert.match(form, /data-exact hidden/)
+  assert.doesNotMatch(form, /7 days|seven days| checked/)
+  const search = { key: board.id, firstName: 'Sample', lastName: 'Person', scope: 'schedule', document: pdf.id }
+  await assert.rejects(run('workday-enable', search, undefined, [pdf], plan.email), /check the box/)
+  await run('workday-enable', { ...search, approve: 'on' }, async (body) => {
+    assert.deepEqual(body, { op: 'workday-enable', id: board.id, continuous: true, matchSchedule: true,
+      firstName: 'Sample', lastName: 'Person', document: pdf.id, schedule: workday.prep.version, approve: true })
+    return workdayList({ ...workday, workday: { enabled: true, available: true, status: 'ready',
+      title: '', location: '', expires: null, matchSchedule: true, continuous: true } })()
+  }, [pdf], plan.email)
+  assert.match(show(), /Waiting for an eligible search match/)
+  assert.match(show(), /Turn off Workday Auto-apply/)
+  assert.doesNotMatch(show(), /expires|7 days|seven days|one exact match|253402300799/i)
 })
