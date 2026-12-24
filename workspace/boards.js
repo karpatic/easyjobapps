@@ -209,7 +209,8 @@ export function boardView({ h, button, submit, field, modal, notice }) {
   }
 
   const scheduled = (board) => board.watch || board.prep
-  const watchLimit = () => view.boards.filter(scheduled).length >= 5
+  const scheduleLimit = 10
+  const watchLimit = () => view.boards.filter(scheduled).length >= scheduleLimit
   const armed = (row) => view.rule?.id === row.id && view.rule.state === 'armed'
   const canPreapprove = (row) => view.role === 'owner' && view.mode === 'auto' && row?.watch &&
     row.canArm === true && (!row.watch.schedule || row.watch.schedule.apply) && !['armed', 'pending'].includes(view.rule?.state)
@@ -295,7 +296,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
 
   function scheduleChoices(row, owner) {
     if (scheduled(row) || (!owner && row.prep === undefined)) return ''
-    if (watchLimit()) return '<p class="board-watch">Five boards are already scheduled. Stop one to add another.</p>'
+    if (watchLimit()) return `<p class="board-watch">All ${scheduleLimit} schedule slots are in use. Stop a schedule to add another.</p>`
     return `${row.prep === null ? '<button class="board-watch" type="submit" name="prep" value="setup">Schedule drafts</button>' : ''}
       ${owner ? `<details class="board-watch"><summary>Hourly checks or daily schedule</summary>
         <p>Choose when to search using the filter above. Your team sees the results. Scheduling a scan never authorizes an application.</p>
@@ -481,6 +482,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         ${p.telegram.alerts ? '<strong>Telegram alerts on</strong><p>Watch for new matches and questions. Reply to a question alert in Telegram or open Questions to answer privately.</p>' :
           `<p>Get new matches and questions for ${h(p.name)} in Telegram.</p>${button('tg-notify', 'Turn on bot alerts')}`}
       </div>` : ''}
+      ${editor ? `<p>${view.boards.filter(scheduled).length} of ${scheduleLimit} boards scheduled for this profile.</p>` : ''}
       ${view.boards.some(scheduled) ? btn('load', 'Refresh results', '', 'subtle') : ''}
       ${view.boards.map((row) => board(row, owner, editor, p)).join('') || `<p>${editor ?
         'Save a company’s careers page here to find jobs again.' : 'No boards saved yet.'}</p>`}
@@ -496,7 +498,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       <li><strong>Finish on the employer’s site.</strong> Workday and LinkedIn may require sign-in. A saved draft or a manager’s reply does not submit the application.</li>
       ${view.boards.some((row) => row.prep !== undefined) ? '<li><strong>Schedule drafts.</strong> Owners and managers can pick daily scan and draft times. Each board saves up to one new match a day in Applications. Scheduling alone never authorizes submission.</li>' : ''}
       ${view.boards.some((row) => row.workday) ? '<li><strong>Workday Auto-apply.</strong> Turn on Auto-send, save a private login under Manage and choose Schedule drafts. Only the owner may approve an exact title, location and PDF for up to one application per day for 7 days. Turn it off on the board.</li>' : ''}
-      <li><strong>Schedule scans.</strong> The owner can also set hourly checks or a daily scan. Up to five boards can have a schedule. To hear about new matches and questions, choose Turn on bot alerts here or in Sharing.</li>
+      <li><strong>Schedule scans.</strong> The owner can also set hourly checks or a daily scan. Each profile can schedule up to ${scheduleLimit} boards across hourly checks, daily scans and scheduled drafts. To hear about new matches and questions, choose Turn on bot alerts here or in Sharing.</li>
       <li><strong>Choose how to apply.</strong> Draft keeps submission manual. For eligible Recruitee jobs, Auto-send lets the owner confirm one posting in Applications or preapprove one exact title and location for up to seven days.</li>
     </ol>`)
   }

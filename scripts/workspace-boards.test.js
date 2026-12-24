@@ -194,7 +194,7 @@ test('Late scans, profile switches and rejected access cannot repopulate the pre
   assert.doesNotMatch(show(), /Example/)
 })
 
-test('Hourly checks use the current filter, require an owner and stop at five supported boards', async () => {
+test('Hourly checks use the current filter, require an owner and stop at ten supported boards', async () => {
   const { run, show, added } = await fixture()
   const start = { key: board.id, query: ' Editor ', watch: 'on' }
   const watch = { query: 'Editor', checked: 0, failed: false, jobs: [] }
@@ -214,7 +214,7 @@ test('Hourly checks use the current filter, require an owner and stop at five su
     return { boards: [board] }
   })
   assert.doesNotMatch(show(), /Stop hourly checks/)
-  const watched = Array.from({ length: 5 }, (_, i) => ({ ...board, id: String(i), watch }))
+  const watched = Array.from({ length: 10 }, (_, i) => ({ ...board, id: String(i), watch }))
   await run('load', {}, async () => ({ boards: [...watched, board] }))
   assert.doesNotMatch(show(), /Start hourly checks/)
   await assert.rejects(run('scan', start), /another board/)
@@ -355,10 +355,10 @@ test('Legacy hosts, existing watches, mixed schedule capacity and refreshed boar
   await assert.rejects(run('scan', setupPrep), /already has/)
   await run('load', {}, async () => ({ boards: [prepBoard] }))
   await run('scan', setupPrep)
-  const mixed = [prepared, scheduled, scheduled, prepared, prepared].map((row, i) => ({ ...row, id: String(i) }))
+  const mixed = Array.from({ length: 10 }, (_, i) => ({ ...(i % 2 ? scheduled : prepared), id: String(i) }))
   await run('load', {}, async () => ({ boards: [...mixed, prepBoard] }))
   await assert.rejects(run('prepare', { key: board.id, ...draftTimes }), /Reopen/)
-  assert.match(show(), /Five boards/)
+  assert.match(show(), /All 10 schedule slots are in use/)
   assert.doesNotMatch(show(), />Schedule drafts<|Set daily schedule|Start hourly checks/)
   await assert.rejects(run('scan', setupPrep), /another board/)
   await assert.rejects(run('scan', { key: board.id, watch: 'daily' }), /another board/)
@@ -367,6 +367,28 @@ test('Legacy hosts, existing watches, mixed schedule capacity and refreshed boar
     assert.equal(body.id, '0')
     return { boards: mixed }
   })
+})
+
+test('Owners and managers can schedule the tenth board, with one shared limit for all schedule types', async () => {
+  const nine = Array.from({ length: 9 }, (_, i) => ({
+    ...[scheduled, prepared, employer][i % 3], id: String(i),
+  }))
+  for (const person of [owner, manager]) {
+    const { run, show } = await fixture(person)
+    const next = { ...prepBoard, id: 'eleven' }
+    await run('load', {}, async () => ({ boards: [...nine, prepBoard, next] }))
+    assert.match(show(), /9 of 10 boards scheduled/)
+    assert.match(await run('help'), /schedule up to 10 boards/)
+    assert.match(show(), />Schedule drafts</)
+    await run('scan', setupPrep)
+    await run('prepare', { key: prepBoard.id, ...draftTimes }, async (body) => {
+      assert.deepEqual(body, { op: 'prepare', id: prepBoard.id, ...draftTimes })
+      return { boards: [...nine, prepared, next] }
+    })
+    assert.match(show(), /10 of 10 boards scheduled/)
+    assert.doesNotMatch(show(), />Schedule drafts<|Set daily schedule|Start hourly checks/)
+    await assert.rejects(run('scan', { ...setupPrep, key: next.id }), /another board/)
+  }
 })
 
 test('The daily scan and later Auto-send time take effect only when the owner saves the schedule', async () => {
@@ -412,14 +434,14 @@ test('The daily scan and later Auto-send time take effect only when the owner sa
   assert.doesNotMatch(show(), /Stop daily scans/)
 })
 
-test('Scheduled searches respect board eligibility, the five-board limit and private roles', async () => {
+test('Scheduled searches respect board eligibility, the ten-board limit and private roles', async () => {
   const { run, show, ui } = await fixture()
   const key = board.id
   const setup = { key, watch: 'daily' }
   const form = await run('scan', setup)
   assert.doesNotMatch(form, /Set an Auto-send time/)
   await assert.rejects(run('schedule', { ...daily, key, slot: 'on' }), /only supports scheduled scans/)
-  const full = Array.from({ length: 5 }, (_, i) => ({ ...scheduled, id: String(i) }))
+  const full = Array.from({ length: 10 }, (_, i) => ({ ...scheduled, id: String(i) }))
   await run('load', {}, async () => ({ boards: [...full, board] }))
   assert.doesNotMatch(show(), /Set daily schedule/)
   await assert.rejects(run('scan', setup), /another board/)

@@ -1,6 +1,6 @@
 {
   "name": "freejobapps-chrome-extension",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Self-contained AI job application Chrome extension",
   "main": "webpack.config.js",
   "scripts": {
