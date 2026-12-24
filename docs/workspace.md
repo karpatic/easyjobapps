@@ -16,9 +16,9 @@ Use one private browser profile per person. Everyone who can open this browser c
 1. [Open Telegram](https://t.me/EasyJobAppsBot?start=web) and tap **Start** if prompted, or send `/web` in your private chat with **@EasyJobAppsBot**.
 2. Tap **Sign in to Free Job Apps** in the newest reply. The workspace opens in the browser that handles the link. Check the name shown before editing. Only use your own link. It works once for up to two minutes. Never share it.
 3. To use another screen or stay in an [installed copy](https://app.easyjobapps.com/workspace/#install), choose **Use a code on this device instead** in the [workspace](https://app.easyjobapps.com/workspace/). In the bot, tap **Open app**, tap your name, then **Sign in on another device → Show code**. Enter it only on **app.easyjobapps.com** within two minutes. A new link or code replaces the previous one.
-4. Create or accept a profile in Telegram first if you’re new to the beta. The web app uses the same profiles and permissions and requires internet access. Closing, reloading or reaching the one-hour limit requires a fresh sign-in. Wait for changes to sync before leaving. Click your name and **Sign out** to end the session.
+4. Create or accept a profile in Telegram first if you’re new to the beta. The web app uses the same profiles and permissions and requires internet access. Wait for changes to sync before closing the tab. Reopen the [workspace](https://app.easyjobapps.com/workspace/) in the same browser to pick up your saved profiles and drafts. The browser remembers you for up to 30 days. If an open tab times out after an hour, choose **Continue in this browser**.
 
-The installed app keeps session data in memory and leaves synced records on the host. It does not import the offline editor or extension automatically. The QR only opens the bot. It does not include a code or grant access.
+Use **Sign out** before sharing your device. To sign out all remembered browsers and cancel unused links and codes, send `/forget_browsers` in your private bot chat. This leaves the Mini App signed in. Clearing cookies, changing permissions or switching browsers can require a fresh sign-in. The browser and the installed app may use separate cookie stores. It does not import the offline editor or extension automatically. The QR only opens the bot. It does not include a code or grant access.
 
 ## Open a hosted workspace in Telegram
 
@@ -100,9 +100,13 @@ For each text change, check the bot’s reply and tap its save command within 10
 
 ### Telegram alerts and AI chat
 
+Send a new message directly to [@EasyJobAppsBot](https://t.me/EasyJobAppsBot). Say “hi” to check whether AI is connected, “show my drafts” to check recent job links or “do you have any questions for me?” to see outstanding questions. Use `/open` when you want the Mini App.
+
+To check your submission summary interval, send `/checkins`. For example, send “check in with me every five applications” and use the save command to confirm. Choose 5, 10 or 20. The interval changes your in-app progress summary. Alerts and automatic submissions have separate settings.
+
 **Alerts are optional.** Start a private chat with [@EasyJobAppsBot](https://t.me/EasyJobAppsBot). Owners and managers can use **Sharing → Turn on bot alerts** for each profile. Job match alerts tell you there are new listings. Open **Job boards** to see them. The bot leaves applicant names, employers, answers and documents out of alerts. Telegram receives the recipient ID, alert type and delivery time. To stop future alerts for one profile, choose **Mute bot alerts**. Messages already in flight may arrive.
 
-**Answer the right question.** Compare the short question number on the alert with **Questions** in the app. Within 24 hours, use Telegram’s **Reply** on that specific alert to send your answer to the application. Your reply goes through Telegram and stays out of AI chat. For private details, expired alerts or a failed reply, answer in **Questions** instead.
+**Answer the right question.** Use `/questions` or **Questions** in the app to match the short number on the alert. For grouped questions, send `/answer CODE your answer` using the number shown for that question. Within 24 hours, use Telegram’s **Reply** on that specific alert to send your answer to the application. Your reply updates that application and stays out of AI chat. The last answer moves the application to review. To reuse a personal answer on your profile, start it with `Remember:`. For private details, expired alerts or a failed reply, answer in **Questions** instead.
 
 **AI chat is optional.** Open **Sharing → Telegram AI** and enter your OpenAI-compatible provider’s public HTTPS base URL ending in `/v1`, model ID and personal API key. Review the provider and charges before choosing **Connect AI chat**. Keep the key out of chat. The host stores it encrypted and uses it for your Telegram account across profiles. Other profile members cannot access it.
 

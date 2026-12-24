@@ -10,7 +10,7 @@ Free Job Apps helps you prepare applications in your browser or work with a mana
 
 To sign in on a different device or in an [installed copy](https://app.easyjobapps.com/workspace/#install), choose **Use a code on this device instead** in the [workspace](https://app.easyjobapps.com/workspace/). In the bot, tap **Open app**, tap your name, then choose **Sign in on another device → Show code**.
 
-The private beta requires an existing linked Telegram profile and internet access. The browser uses the same profiles and permissions. Sessions last up to an hour. Closing or reloading the app requires a fresh sign-in. The offline editor and extension keep their separate data.
+The private beta requires an existing linked Telegram profile and internet access. The browser uses the same profiles and permissions. Your browser can remember a Telegram sign-in for up to 30 days. Sign out on shared devices. Send `/forget_browsers` to the bot to disconnect all remembered browsers. The offline editor and extension keep their separate data.
 
 ## Private Telegram beta
 

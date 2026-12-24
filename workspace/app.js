@@ -41,6 +41,10 @@ function managerCode(value) {
 }
 // Both hosted entry points use the same account API and a fresh memory-only store.
 const webLogin = pilot && !initData
+// Only an ordinary browser launch can restore an account. A malformed or expired
+// sign-in link must never silently land in another person's saved workspace.
+const resumeOnOpen = webLogin && window.top === window && !location.search &&
+  initialLink === null && (!location.hash || location.hash === '#install')
 const telegramSession = !!initData || pilot
 const webEntry = pilot && initData && launchParams.has('web-login') && !launchParams.has('join')
 const webLink = 'https://t.me/EasyJobAppsBot?start=web'
@@ -55,7 +59,7 @@ if (pilot) {
   window.addEventListener('fja-release-changed', () => {
     const banner = $('#new-release')
     banner.textContent = webLogin
-      ? 'Update available. Save your changes, then reload and sign in again.'
+      ? 'Update available. Save your changes, then reload.'
       : 'Update available. Keep a copy of any unsaved edits, then close this app and tap Open app in Telegram.'
     banner.hidden = false
   }, { once: true })
@@ -99,7 +103,7 @@ let state,
   historyLimit = 30
 let draftUrl
 let telegramReady = !telegramSession
-let expiresAt = 0, expiryTimer
+let expiresAt = 0, expiryTimer, browserOpened = false
 // Hide private views when a sleeping or disconnected browser reaches its session limit.
 // Keep any pending changes only for the same identity, as on a server-side expiry.
 async function expireBrowser() {
@@ -115,7 +119,7 @@ async function expireBrowser() {
     await save(scope, state)
     moved()
     render()
-    notice('Your session ended. Sign in again with Telegram.')
+    notice('This tab timed out. Continue here or sign out of this browser.')
   })
 }
 if (webLogin) {
@@ -199,6 +203,7 @@ function browserSignIn() {
       </div>
       <div class="web-steps">
         <h2>Sign in with Telegram</h2>
+        ${browserOpened ? `<div class="row">${button('web-resume', 'Continue in this browser', '', 'primary')}${button('logout', 'Sign out')}</div>` : ''}
         ${state.auth?.locked ? '<p class="alert">Your changes are waiting. Use the same account to finish syncing.</p>' : ''}
         <p>Open the bot, then tap <b>Sign in to Free Job Apps</b>. Your workspace opens where you tap the link.</p>
         <div id="link-error" class="alert" role="alert" hidden></div>
@@ -216,14 +221,14 @@ function browserSignIn() {
         </form>
         <p class="web-hint">Enter your code here within two minutes. Never share it.</p>
         </details>
-        <p class="web-hint">Sign in again after an hour or when you reopen or reload the app.</p>
+        <p class="web-hint">This browser stays signed in for up to 30 days. Sign out on shared devices.</p>
       </div>
     </div>
   </main>`
 }
 function browserOffer() {
   if (!initData || !pilot || !telegramReady || !state.auth || state.auth.locked) return
-  modal('Sign in on another device', `<p>Only use this code if you opened <b>app.easyjobapps.com</b> yourself. Anyone with the code could access your workspace for an hour.</p>
+  modal('Sign in on another device', `<p>Only use this code if you opened <b>app.easyjobapps.com</b> yourself. Anyone with the code could stay signed in for up to 30 days.</p>
     <p>Never share it or send it in a chat.</p>${button('issue-web-code', 'Show code', '', 'primary')}`)
 }
 function render() {
@@ -262,7 +267,7 @@ function render() {
  <div class="row">${state.auth?.canCreate === false ? '' : `${button('new', 'Create a profile', '', 'primary')}`}${button('join', 'Join a profile')}${telegramSession ? button('sync', 'Sync now') : ''}</div></section>
  ${telegramSession ? '' : `<section class="grid"><div class="card"><h2>On this device</h2><p>Work offline. Pair directly with another device when you want to share updates.</p>${ext ? button('import', 'Import from extension') : ''}</div>
  <div class="card"><h2>On a trusted host</h2><p>Use one account across devices. Invite people as managers or viewers and control access.</p>${button('account', state.auth ? 'Manage account' : 'Sign in or register')}</div></section>`}`
-  const identity = webLogin ? `<div class="web-identity">Signed in as <b>${h(state.auth.account.name)}</b></div>` : ''
+  const identity = webLogin ? `<div class="web-identity row between"><span>Signed in as <b>${h(state.auth.account.name)}</b></span>${button('logout', 'Sign out', '', 'small')}</div>` : ''
   app.innerHTML = header(p) + `<main>${identity}<div id="sync-status" role="status"></div>${main}</main>`
   if (focusJob) {
     const card = app.querySelector('[data-open-posting]')
@@ -950,17 +955,19 @@ async function run(action, data, origin) {
         return
       }
       return run('telegram', { code: invitation, accept: true })
+    case 'web-resume':
     case 'web-link':
     case 'web-signin':
     case 'signin':
     case 'tg-register':
     case 'telegram': {
-      const browser = action === 'web-signin' || action === 'web-link'
+      const browser = action === 'web-signin' || action === 'web-link' || action === 'web-resume'
       if (browser !== webLogin || (browser && window.top !== window)) throw Error('Open your workspace directly.')
       const viaTelegram = action !== 'signin'
       const target = viaTelegram ? location.origin : endpoint(data.host)
-      const req = action === 'web-link' ? { browserLink: data.browserLink }
-        : browser ? { browserCode: data.browserCode.trim() }
+      const req = action === 'web-resume' ? { resume: true }
+        : action === 'web-link' ? { browserLink: data.browserLink, remember: true }
+        : browser ? { browserCode: data.browserCode.trim(), remember: true }
         : action === 'tg-register' ? { initData, register: true, name: data.name.trim() }
         : action === 'telegram' ? { initData, code: data.code.trim() } : { name: data.name, password: data.password }
       if (action === 'telegram' && req.code.startsWith('invite_') && data.display?.trim()) req.name = data.display.trim()
@@ -976,6 +983,7 @@ async function run(action, data, origin) {
         '/api/' + (viaTelegram ? 'telegram' : data.register ? 'register' : 'login'),
         null,
         req,
+        browser,
       )
       if (req.auto && auth.needsRegistration) {
         launchUsed = false
@@ -987,6 +995,7 @@ async function run(action, data, origin) {
         throw Error('Sign back into the same account to recover pending edits.')
       state.auth = { token: auth.token, account: auth.account, origin: target }
       if (browser) {
+        browserOpened = true
         clearTimeout(expiryTimer)
         expiresAt = started + 3600000
         expiryTimer = setTimeout(expireBrowser, Math.max(0, expiresAt - Date.now()))
@@ -1013,9 +1022,14 @@ async function run(action, data, origin) {
       if (state.profiles.some((p) => hosted(p) && p.pending.length))
         throw Error('Sync pending changes before signing out.')
       try {
-        await api(state, 'logout')
+        if (webLogin) await rpc(location.origin, '/api/logout', state.auth?.token, {}, true)
+        else await api(state, 'logout')
       } catch (e) {
         if (e.status !== 401) throw e
+      }
+      if (webLogin) {
+        browserOpened = false
+        notice('Signed out of this browser.')
       }
       pendingJob = ''
       forgetSession(state)
@@ -1479,6 +1493,11 @@ async function action(name, data = {}, origin) {
     await mutate(() => run(name, data, origin))
     if (name !== 'sync' && !name.startsWith('work-draft')) schedule()
   } catch (e) {
+    if (name === 'web-resume' && e.status === 401) {
+      browserOpened = false
+      render()
+      return notice('Please sign in with Telegram again.')
+    }
     if (name === 'web-signin' && $('#web-error')) {
       $('#web-error').textContent = e.message || 'Sign-in failed. Please try again.'
       $('#browser-code').focus()
@@ -1641,25 +1660,28 @@ if (telegramSession)
 window.addEventListener('pagehide', stopDirect)
 // A normal HTTPS link may also target an already-open app. It must never
 // switch the active account or overwrite work in a sleeping tab.
-async function signInFromLink(browserLink) {
-  if (!webLogin || window.top !== window || browserLink === null) return render()
+async function openBrowser(browserLink) {
+  if (!webLogin || window.top !== window) return render()
   if (document.prerendering)
     await new Promise((resolve) => document.addEventListener('prerenderingchange', resolve, { once: true }))
   if (state.auth || busy) {
     notice('This workspace already has a session. Open your link in a new browser tab.')
     return
   }
+  const resume = browserLink === null
   let message = 'This link is invalid, expired or already used. Send /web to the bot for a new one.'
-  if (browserLink) {
+  if (resume || browserLink) {
     busy = true
     app.innerHTML = '<main role="status">Signing you in…</main>'
     try {
-      await mutate(() => run('web-link', { browserLink }))
+      await mutate(() => resume ? run('web-resume', {}) : run('web-link', { browserLink }))
       schedule()
       return
     } catch (error) {
       telegramReady = false
-      if (error.status === 429) message = 'Too many tries. Wait a minute, then send /web for a new link.'
+      if (resume && error.status === 401) return render()
+      if (resume) message = 'We couldn’t restore this browser’s sign-in. Reload to try again.'
+      else if (error.status === 429) message = 'Too many tries. Wait a minute, then send /web for a new link.'
       else if (!error.status || error.status >= 500)
         message = 'We couldn’t reach your workspace. Check your connection, then send /web for a fresh link.'
     } finally {
@@ -1680,10 +1702,14 @@ async function start() {
     }
   })
   // An invitation never joins on opening or preview. Only Accept can redeem it.
-  if (webLogin && initialLink !== null) {
+  if (webLogin) window.addEventListener('hashchange', () => {
+    const link = takeBrowserLink()
+    if (link !== null) openBrowser(link)
+  })
+  if (webLogin && (initialLink !== null || resumeOnOpen)) {
     const link = initialLink
     initialLink = null
-    await signInFromLink(link)
+    await openBrowser(link)
   } else if (initData && pilot && !invitation) {
     await action('telegram', { auto: true, code: '' })
     if (!telegramReady) render()
@@ -1692,10 +1718,6 @@ async function start() {
     render()
     if (initData) showAccount()
   }
-  if (webLogin) window.addEventListener('hashchange', () => {
-    const link = takeBrowserLink()
-    if (link !== null) signInFromLink(link)
-  })
   if (!ext && !initData && 'serviceWorker' in navigator)
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => notice(webLogin ? 'App installation is unavailable in this browser.' : 'Offline loading unavailable in this browser.'))
   setInterval(background, 30000)

@@ -180,14 +180,19 @@ export function watchRelease(changed) {
 }
 const observeRelease = watchRelease(() => window.dispatchEvent(new Event('fja-release-changed')))
 
-export async function rpc(origin, action, token, data) {
+export async function rpc(origin, action, token, data, browserSession = false) {
+  // Only the hosted browser's sign-in and sign-out handlers use its HttpOnly cookie.
+  // Mini App, sync, standalone clients and optional peer hosts keep omitting credentials.
+  if (browserSession && (origin !== 'https://app.easyjobapps.com' || location.origin !== origin ||
+    location.pathname !== '/workspace/' || window.top !== window || !['/api/telegram','/api/logout'].includes(action)))
+    fail('Open your workspace directly.')
   const res = await fetch(endpoint(origin) + action, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     body: JSON.stringify(data),
     referrerPolicy: 'no-referrer',
     redirect: 'error',
-    credentials: 'omit',
+    credentials: browserSession ? 'same-origin' : 'omit',
     cache: 'no-store',
     signal: AbortSignal.timeout(action === '/api/draft' || (action === '/api/boards' && data?.op === 'submit') ? 55000 : 25000),
   })
