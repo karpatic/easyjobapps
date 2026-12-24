@@ -1,9 +1,16 @@
 // Cache only the offline editor. Never cache responses, Telegram launches or credentials.
-const cacheName = 'fja-workspace-v5'
+const hosted = location.origin === 'https://app.easyjobapps.com'
+const cacheName = 'fja-workspace-v6'
 const assets = [
   './',
   'index.html',
+  'manifest.webmanifest',
+  'icon-192.png',
+  'icon-512.png',
+  'icon-maskable-512.png',
+  'apple-touch-icon.png',
   'app.js',
+  'install.js',
   'boards.js',
   'direct.js',
   'extension.js',
@@ -15,23 +22,31 @@ const assets = [
   'team.js',
   'work.js',
 ]
-self.addEventListener('install', (e) => e.waitUntil(caches.open(cacheName).then((c) => c.addAll(assets))))
+self.addEventListener('install', (e) => {
+  if (hosted) return
+  const files = assets.map((path) => new Request(new URL(path, self.registration.scope), {
+    credentials: 'omit', redirect: 'error', cache: 'no-store',
+  }))
+  e.waitUntil(caches.open(cacheName).then((c) => c.addAll(files)))
+})
 self.addEventListener('activate', (e) =>
   e.waitUntil(
     (async () => {
       for (const name of await caches.keys())
-        if (name.startsWith('fja-workspace-') && name !== cacheName) await caches.delete(name)
+        if (name.startsWith('fja-workspace-') && (hosted || name !== cacheName)) await caches.delete(name)
       await self.clients.claim()
     })(),
   ),
 )
 self.addEventListener('fetch', (e) => {
+  // The hosted workspace always goes to the network, including its sign-in screen.
+  if (hosted) return
   const url = new URL(e.request.url)
   if (
     e.request.method !== 'GET' ||
     e.request.headers.has('Authorization') ||
     url.origin !== location.origin ||
-    url.search ||
+    url.search || url.hash ||
     !assets.some((path) => new URL(path, self.registration.scope).href === url.href)
   )
     return

@@ -64,7 +64,7 @@ function details(team, job, uid) {
 
 // Keep the private link on this device. A manager URL fits QR version 5-M
 // (37 modules, byte mode, two 43-byte blocks, 24 check bytes per block).
-function invitationQR(url) {
+function invitationQR(url, login = false) {
   const bytes = new TextEncoder().encode(url)
   if (bytes.length > 84) throw Error('Invitation too long for a QR code.')
   const data = [0x40 | (bytes.length >> 4)]
@@ -131,7 +131,7 @@ function invitationQR(url) {
   }
   let path = ''
   matrix.forEach((row, y) => row.forEach((dark, x) => { if (dark) path += `M${x} ${y}h1v1h-1z` }))
-  return `<svg role="img" aria-label="Scan to open this manager invitation in Telegram" viewBox="-4 -4 45 45" shape-rendering="crispEdges">
+  return `<svg role="img" aria-label="${login ? 'Scan to open Free Job Apps in Telegram' : 'Scan to open this manager invitation in Telegram'}" viewBox="-4 -4 45 45" shape-rendering="crispEdges">
     <rect x="-4" y="-4" width="45" height="45" fill="white"/><path d="${path}" fill="black"/></svg>`
 }
 
@@ -328,5 +328,5 @@ export function teamView({ h, button, submit, textarea, field, format }) {
       'Personal questions go to ' + owner.name + '. Other questions go to ' + manager.name + '.' :
       'Goes to ' + (applicant.has(select.value) ? owner : manager).name
   }
-  return { inbox, jobLine, show, managerLink, telegram, telegramLogin, updateRecipient }
+  return { invitationQR, inbox, jobLine, show, managerLink, telegram, telegramLogin, updateRecipient }
 }

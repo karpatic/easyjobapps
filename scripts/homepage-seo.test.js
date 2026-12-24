@@ -26,10 +26,10 @@ const visibleSearchPhrases = [
 ]
 
 const expectedHeadings = [
-  '<h1>Apply for jobs.<br><em>Skip the retyping.</em></h1>',
-  '<h2>One profile, many applications.</h2>',
-  '<h2>Bring someone into<br>your job search.</h2>',
-  '<h2>Where your work lives.</h2>',
+  '<h1>Your job search,<br><em>all in one place.',
+  '<h2>From job link to application.</h2>',
+  '<h2>Get help with the details.</h2>',
+  '<h2>Keep your workspace one tap away.</h2>',
   '<h2>Frequently asked questions</h2>',
 ]
 
@@ -41,6 +41,7 @@ const expectedSupportedContexts = [
 ]
 
 const expectedQuestions = [
+  'Can I use the same account on my phone and computer?',
   'Do I need a Chrome extension?',
   'Which sites support job application autofill?',
   'Can I tailor a resume and cover letter to a job?',
@@ -82,6 +83,32 @@ test('homepage exposes natural SEO metadata and crawlable search-aligned copy', 
   }
 })
 
+test('workspace sign-in, installation, bot access and device-only tools have distinct paths', () => {
+  for (const file of homepageFiles) {
+    const main = section(read(file), 'main')
+    const hero = section(main, 'section', 'workspace')
+    const install = section(main, 'section', 'install')
+    const tools = section(main, 'section', 'tools')
+    const workspace = 'https://app.easyjobapps.com/workspace/'
+    assert.ok(hero.includes(`href="${workspace}#telegram"`))
+    assert.match(hero, /Sign in with Telegram/)
+    assert.ok(hero.includes('href="#install">Install on your device'))
+    assert.match(hero, /Use your existing Telegram profile/)
+    assert.doesNotMatch(hero, /popup\.html|data-download-open|t\.me\//)
+    assert.ok(install.includes(`href="${workspace}">Open web app`))
+    assert.match(install, /internet access to sync/)
+    assert.match(install, /Safari.*Add to Home Screen/)
+    assert.match(install, /Android.*Chrome.*Install/)
+    assert.match(install, /Desktop Chrome.*Install page as app/)
+    assert.match(tools, /without an account.*href="\/popup\.html">Open offline editor/)
+    assert.match(tools, /data-download-open>Download Extension/)
+    assert.match(hero, /Sample workspace/)
+    for (const label of ['Applications', 'Questions', 'Job boards']) assert.ok(hero.includes(label))
+    assert.match(hero, /Profile owner.*Manager.*Next daily scan/)
+    assert.match(main, /up to 10 boards per profile.*Scheduling alone never sends an application/)
+  }
+})
+
 test('private Telegram beta explains access and sharing separately from browser storage', () => {
   for (const file of homepageFiles) {
     const source = read(file)
@@ -96,10 +123,10 @@ test('private Telegram beta explains access and sharing separately from browser 
     assert.match(telegram, /Sharing.*one-use link or QR code privately/)
     assert.match(telegram, /first person to accept within 10 minutes gets manager access/)
     assert.match(telegram, /keep ownership and can revoke access anytime/)
-    assert.match(privacy, /web app and Chrome extension.*records stay in the browser by default/)
+    assert.match(privacy, /offline editor or Chrome extension.*records stay in the browser by default/)
     assert.match(privacy, /the app sends relevant details to your chosen provider/)
     assert.match(privacy, /folder sync saves a copy of your profile, including any saved API key/)
-    assert.match(privacy, /private Telegram beta, the host stores your profile and its history/)
+    assert.match(privacy, /signed-in web app and private Telegram beta share a workspace.*host stores your profile, documents and history/)
     assert.match(privacy, /A manager can read your profile history, edit details and documents, and prepare drafts/)
     assert.match(privacy, /Telegram starts in Draft mode\. .*owner can enable Auto-send.*Recruitee.*Workday.*Apply on LinkedIn can submit a real application after 20 seconds/)
     assert.doesNotMatch(main, /no (?:app|application) backend/i)

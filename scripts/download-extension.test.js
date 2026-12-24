@@ -26,11 +26,11 @@ const removedPolicyLinks = [
   'https://developer.chrome.com/docs/webstore/program-policies/policies',
 ]
 
-test('dedicated cover page opens the app and extension download dialog', () => {
+test('dedicated cover page links to the separate offline editor and extension download dialog', () => {
   assert.equal(packageJson.version, packageLock.version)
   assert.equal(packageJson.version, packageLock.packages[''].version)
   assert.match(coverSource, new RegExp(`<title>${websiteTitle}</title>`))
-  assert.match(coverSource, /href="\/popup\.html">Open Free Job Apps/)
+  assert.match(coverSource, /href="\/popup\.html">Open offline editor/)
   assert.match(coverSource, /data-download-open>Download Extension/)
   assert.match(coverSource, /<dialog class="downloadDialog" id="download-extension"/)
   assert.match(coverSource, new RegExp(`href="/${zipName.replaceAll('.', '\\.')}`))

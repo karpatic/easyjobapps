@@ -11,13 +11,22 @@ In the extension, select **Workspace** next to the profile picker. You can also 
 
 Use one private browser profile per person. Everyone who can open this browser can open its local profiles. Signing out removes hosted copies and their local preferences. Local profiles remain. A hosted workspace saves readable data on the chosen server. Only use a host you trust.
 
+## Install the hosted app and sign in
+
+1. Open [Free Job Apps](https://app.easyjobapps.com/workspace/) in your browser. Choose **Install app** to add an icon to your device, or continue in this browser. Open the installed copy before signing in.
+2. Choose **Open Telegram**, or scan the QR on a computer. Tap **Start** when prompted. If the conversation is already open, send `/web` in [@EasyJobAppsBot](https://t.me/EasyJobAppsBot).
+3. Tap **Sign in on another device → Show code**. You can also find this under your name in the Mini App. Enter the code only at **app.easyjobapps.com** within two minutes. Never send it to anyone. Each code works once and replaces the previous one.
+4. You’ll see the profiles and permissions already connected to your Telegram account. Create or accept a profile in Telegram first if you’re new to the beta. The web app requires internet access. Closing, reloading or reaching the one-hour limit requires a new code. Wait for changes to sync before leaving. Click your name and **Sign out** to end the session.
+
+The installed app keeps session data in memory and leaves synced records on the host. It does not import the offline editor or extension automatically. The QR only opens the bot. It does not include a code or grant access.
+
 ## Open a hosted workspace in Telegram
 
-Start the host’s bot in a private chat and tap **Open app**. In the pilot you can also send `/open` and tap **Open Free Job Apps** in the reply. Keep codes and personal details inside the Mini App. The private pilot uses [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) and requires a fresh Telegram launch. Opening the pilot in an ordinary browser points you back to the bot. Use **Continue with Telegram** to get back to the sign-in screen if you close it. Use a separate account for each person, even when you share a profile.
+Start the host’s bot in a private chat and tap **Open app**. In the pilot you can also send `/open` and tap **Open Free Job Apps** in the reply. The private pilot uses [@EasyJobAppsBot](https://t.me/EasyJobAppsBot). Use a fresh Telegram launch for automatic sign-in inside Telegram. Use **Continue with Telegram** to get back to the sign-in screen if you close it. Use a separate account for each person, even when you share a profile.
 
 | Your situation | What to do |
 |---|---|
-| You already use Workspace on the web or in the extension | Link that account first. Select the hosted profile, choose **Sharing → Link my Telegram** and enter the private five-minute code in **Link code** in the Mini App. Never send this code to someone else or paste it into chat. Enable other existing profiles separately. |
+| You have a separate password-based workspace | Link that account first. Select the hosted profile, choose **Sharing → Link my Telegram** and enter the private five-minute code in **Link code** in the Mini App. Never send this code to someone else or paste it into chat. Enable other existing profiles separately. |
 | Someone invited you | Open their private link or scan the QR code. If Telegram asks, tap **Start**. Tap **Open invitation**, then **Accept** if you know the sender. You get your own account and access to that profile. |
 | You’re new and the host has approved your Telegram ID | Choose an account name and tap **Create account**. Choose **Create a profile** to add an applicant. |
 | You’ve already connected | **Open app** signs you in automatically and displays the profiles enabled for this Telegram account. |
@@ -160,7 +169,7 @@ Choose **Turn off Workday Auto-apply** on the board to withdraw permission for f
 
 ### Sync and history
 
-The extension and web editor keep a local change log in IndexedDB. Open the web app online once before working offline. With the workspace open, sync runs after edits, on reconnect and about every 30 seconds. Use **Sync now** to refresh immediately. Different fields combine and edits to the same field use the newest edit time, with a deterministic tie breaker. Device clocks should be accurate. Changes over five minutes ahead are rejected until the clock catches up. A removal blocks old offline edits from restoring that item.
+The extension and standalone offline editor keep a local change log in IndexedDB. Open the offline editor online once before working offline. The Telegram workspace and its installed web app require a connection. With the workspace open, sync runs after edits, on reconnect and about every 30 seconds. Use **Sync now** to refresh immediately. Different fields combine and edits to the same field use the newest edit time, with a deterministic tie breaker. Device clocks should be accurate. Changes over five minutes ahead are rejected until the clock catches up. A removal blocks old offline edits from restoring that item.
 
 **Sync history** identifies authors and devices. Restoring an old field, job or document creates a new edit. Replace a PDF with the same file name to retain earlier versions. Submission records are permanent while the profile exists. The same posting URL gives independent applicants' copies of that job a consistent identifier within a profile. Conflicting submissions are flagged for review. Different links to the same posting can still look like different jobs.
 

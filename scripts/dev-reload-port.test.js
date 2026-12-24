@@ -41,9 +41,17 @@ test('packaged output includes only Workspace assets and omits the development W
   })
   assert.equal(output.status, 0, output.stderr || output.stdout)
 
-  const assets = ['app.js', 'boards.js', 'direct.js', 'extension.js', 'index.html', 'merge.js', 'peer.js',
-    'store.js', 'style.css', 'sw.js', 'sync.js', 'team.js', 'work.js']
-  assert.deepEqual(readdirSync('output/workspace').sort(), assets)
+  const assets = [
+    'app.js', 'apple-touch-icon.png', 'boards.js', 'direct.js', 'extension.js',
+    'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'index.html', 'install.js',
+    'manifest.webmanifest', 'merge.js', 'peer.js', 'store.js', 'style.css', 'sw.js',
+    'sync.js', 'team.js', 'work.js',
+  ]
+  for (const dir of ['output/workspace', 'output/SOURCE/workspace']) {
+    assert.deepEqual(readdirSync(dir).sort(), assets)
+    for (const file of assets)
+      assert.deepEqual(readFileSync(dir + '/' + file), readFileSync('workspace/' + file), dir + '/' + file)
+  }
   for (const file of ['client/table.js', 'client/profile_storage.js', 'shared/job_transfer.js', 'miniapp/portable.js']) {
     assert.equal(read('output/' + file), read(file))
   }

@@ -86,6 +86,8 @@ function copyWorkspace() {
     const assets = [
         'index.html', 'app.js', 'style.css', 'merge.js', 'peer.js', 'direct.js',
         'store.js', 'extension.js', 'sync.js', 'sw.js', 'team.js', 'work.js', 'boards.js',
+        'install.js', 'manifest.webmanifest', 'apple-touch-icon.png',
+        'icon-192.png', 'icon-512.png', 'icon-maskable-512.png',
     ];
     for (const file of assets) {
         const src = path.join('workspace', file);

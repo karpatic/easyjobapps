@@ -920,3 +920,108 @@ dialog form[data-action="team-event"] button {
     grid-row: 1/3;
   }
 }
+
+/* Browser and installed workspace entry */
+[data-install][hidden] { display: none !important; }
+#install-dialog h2 + p { margin-top: 18px; }
+#install-dialog button { margin-top: 12px; }
+#app > main.web-entry {
+  width: min(100%, 1040px);
+  padding: max(env(safe-area-inset-top), 32px) 32px 58px;
+  align-self: center;
+}
+.web-top, .web-top span, .web-open, .web-panel figure {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.web-top {
+  justify-content: space-between;
+  margin-bottom: 24px;
+  font-size: 19px;
+  letter-spacing: -.6px;
+  font-weight: 720;
+}
+.web-top img { border-radius: 10px; }
+.web-top button { color: var(--pine); padding-inline: 18px; }
+.web-card {
+  display: grid;
+  grid-template-columns: 46fr 54fr;
+  border-radius: 26px;
+  overflow: hidden;
+  background: white;
+  box-shadow: 0 15px 55px #163d370c, 0 0 0 1px var(--line);
+}
+.web-panel, .web-steps {
+  min-width: 0;
+  padding: clamp(32px, 4.6vw, 56px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.web-panel {
+  color: white;
+  background: var(--pine);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.web-panel::after {
+  content: "";
+  position: absolute;
+  width: 300px;
+  height: 300px;
+  right: -228px;
+  bottom: -160px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 40px #ffffff08, 0 0 0 80px #ffffff08, 0 0 0 120px #ffffff08;
+  z-index: -1;
+}
+.web-panel small { color: var(--gold); }
+.web-panel h1 {
+  color: white;
+  font-size: clamp(37px, 4.4vw, 52px);
+  letter-spacing: -.055em;
+  line-height: 1.05;
+  margin: 0;
+}
+.web-panel p { color: #d8ede4; font-size: 17px; }
+.web-panel figure { margin: auto 0 0; padding-top: 20px; gap: 18px; }
+.web-panel figcaption { font-size: 14px; color: #d8ede4; }
+.web-panel strong { color: white; }
+.web-panel svg { width: min(47%, 146px); flex-shrink: 0; border-radius: 9px; }
+.web-steps { gap: 14px; }
+.web-steps h2 { font-size: clamp(25px, 3vw, 30px); line-height: 1.16; letter-spacing: -.04em; }
+.web-steps p { font-size: 15px; }
+.web-steps b { color: var(--ink); font-weight: 620; }
+.web-steps .web-hint { font-size: 13px; }
+.web-open {
+  justify-content: center;
+  background: #e8f4fc;
+  color: #075983;
+  text-decoration: none;
+  font-weight: 650;
+  border-radius: 10px;
+  padding: 12px;
+}
+.web-open:hover { background: #d8ecfa; }
+.web-steps form { border-top: 1px solid var(--line); padding-top: 19px; margin-top: 4px; }
+.web-steps input {
+  font: 600 18px/1.4 ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: .055em;
+  margin: 7px 0 12px;
+}
+.web-steps input, .web-steps button { width: 100%; }
+.web-steps button { min-height: 47px; font-size: 16px; }
+.web-steps input::placeholder { color: #71847d; font-weight: 450; }
+#web-error:not(:empty) { margin-bottom: 12px; font-size: 14px; }
+@media (max-width: 760px) {
+  #app > main.web-entry { max-width: 540px; padding: max(env(safe-area-inset-top), 20px) 16px 28px; align-self: start; }
+  .web-top { font-size: 16px; margin-bottom: 18px; }
+  .web-top button { padding: 9px 12px; font-size: 13px; }
+  .web-top img { width: 30px; height: 30px; }
+  .web-panel { display: none; }
+  .web-steps { padding: 27px clamp(19px, 6vw, 32px); }
+  .web-card { grid-template-columns: 1fr; border-radius: 18px; }
+}

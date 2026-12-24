@@ -4,6 +4,12 @@ Free Job Apps helps you prepare applications in your browser or work with a mana
 
 **On LinkedIn, Apply can submit a real application after a 20-second delay, even when Continuous Mode is off.** Try Manually Load with a sample job first. Review everything the AI writes and verify attachments yourself.
 
+## Sign in on the web or install the app
+
+Open [Free Job Apps](https://app.easyjobapps.com/workspace/) in your browser. For a home screen or desktop icon, choose **Install app** and open the installed copy first. In [@EasyJobAppsBot](https://t.me/EasyJobAppsBot?start=web), tap **Start** or send `/web`. Tap **Sign in on another device → Show code** and enter the code on the original screen within two minutes. Never send it in chat.
+
+The private beta requires an existing linked Telegram profile and internet access. The browser uses the same profiles and permissions. Sessions last up to an hour. Closing or reloading the app requires a fresh sign-in. The offline editor and extension keep their separate data.
+
 ## Private Telegram beta
 
 Open [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) in Telegram and tap **Open app**. Approved applicants create their own account once. Returning users sign in automatically.

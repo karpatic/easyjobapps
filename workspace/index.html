@@ -4,8 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#163d37" />
+    <meta name="apple-mobile-web-app-title" content="Free Job Apps" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="referrer" content="no-referrer" />
     <title>Workspace · Free Job Apps</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./app.js"></script>
   </head>
@@ -14,5 +19,11 @@
     <div id="app"><main>Opening your workspace…</main></div>
     <div id="notice" role="status" hidden></div>
     <dialog id="dialog"></dialog>
+    <dialog id="install-dialog" aria-labelledby="install-title" aria-describedby="install-steps">
+      <h2 id="install-title">Install Free Job Apps</h2>
+      <p id="install-steps"></p>
+      <p>You’ll still need an internet connection to open your workspace.</p>
+      <button type="button" class="primary" autofocus>Got it</button>
+    </dialog>
   </body>
 </html>

@@ -1,3 +1,4 @@
+import { bindInstall } from './install.js'
 import { load, save, blank } from './store.js'
 import { materialize, skillKey } from './merge.js'
 import {
@@ -35,20 +36,28 @@ function managerCode(value) {
   return managerToken.test(token) ? token : ''
 }
 const pilot = location.origin === 'https://app.easyjobapps.com' && location.pathname === '/workspace/'
+// Both hosted entry points use the same account API and a fresh memory-only store.
+const webLogin = pilot && !initData
+const telegramSession = !!initData || pilot
+const webEntry = pilot && initData && launchParams.has('web-login') && !launchParams.has('join')
+const webLink = 'https://t.me/EasyJobAppsBot?start=web'
+bindInstall({ telegram: !!initData })
 let invitation = initData && pilot ? managerCode(launchParams.get('join') || '') : ''
 let pendingJob = pilot && initData && !invitation ? postingLink(launchParams.get('job')) : ''
 let focusJob
 let launchUsed = false
 let canRegister = false
-if (initData) history.replaceState(null, '', location.pathname)
-if (initData && pilot) {
+if (initData || (webLogin && location.hash)) history.replaceState(null, '', location.pathname)
+if (pilot) {
   window.addEventListener('fja-release-changed', () => {
     const banner = $('#new-release')
-    banner.textContent = 'Update available. Keep a copy of any unsaved edits, then close this app and tap Open app in Telegram.'
+    banner.textContent = webLogin
+      ? 'Update available. Save your changes, then reload and sign in again.'
+      : 'Update available. Keep a copy of any unsaved edits, then close this app and tap Open app in Telegram.'
     banner.hidden = false
   }, { once: true })
 }
-const scope = initData ? 'telegram-' + crypto.randomUUID() : 'workspace'
+const scope = telegramSession ? 'telegram-' + crypto.randomUUID() : 'workspace'
 const channel = new BroadcastChannel('fja-' + scope)
 const ext = isExtension()
 const h = (x) =>
@@ -66,7 +75,7 @@ const submit = (text) => `<button class="primary" type="submit">${h(text)}</butt
 const format = (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const teamUI = teamView({ h, button, submit, field, textarea, format })
 const boardUI = boardView({ h, button, submit, field, modal, notice })
-const withBoards = (p) => pilot && initData && p && hosted(p) && state.auth?.boardsEnabled && state.auth.origin === location.origin
+const withBoards = (p) => pilot && telegramSession && p && hosted(p) && state.auth?.boardsEnabled && state.auth.origin === location.origin
 const withTeam = (p) => p && hosted(p) && state.auth?.teamEnabled && p.role !== 'viewer'
 const pendingApprovals = (p) => p.telegram?.pending?.filter((x) => x.proof).length || 0
 const unread = (p) => withTeam(p) ? needsYou(teamFor(p), state.auth.account.id) : 0
@@ -86,7 +95,30 @@ let state,
   issue = '',
   historyLimit = 30
 let draftUrl
-let telegramReady = !initData
+let telegramReady = !telegramSession
+let expiresAt = 0, expiryTimer
+// Hide private views when a sleeping or disconnected browser reaches its session limit.
+// Keep any pending changes only for the same identity, as on a server-side expiry.
+async function expireBrowser() {
+  if (!expiresAt || Date.now() < expiresAt) return
+  await lock(async () => {
+    if (!expiresAt || Date.now() < expiresAt || !state?.auth) return
+    expiresAt = 0
+    state = await load(scope)
+    if (!state.auth) return
+    if (state.profiles.some((p) => hosted(p) && p.pending.length)) state.auth.locked = true
+    else forgetSession(state)
+    state.revision++
+    await save(scope, state)
+    moved()
+    render()
+    notice('Your session ended. Sign in again with Telegram.')
+  })
+}
+if (webLogin) {
+  window.addEventListener('pageshow', expireBrowser)
+  document.addEventListener('visibilitychange', expireBrowser)
+}
 const current = () => profileById(state)
 function canHandle(p, job) {
   if (p.role === 'viewer') return false
@@ -126,8 +158,8 @@ function confirmAction(text) {
   if (!window.confirm(text)) throw Error('Canceled.')
 }
 function offlineLabel(p) {
-  if (initData)
-    return p.pending?.length ? 'Waiting to sync. Keep this window open.' : 'Telegram session · Stored on the host'
+  if (telegramSession)
+    return p.pending?.length ? 'Waiting to sync. Keep this window open.' : (webLogin ? 'Signed in with Telegram · Synced online' : 'Telegram session · Stored on the host')
   if (!navigator.onLine) return 'Offline · Saved on this device'
   if (p?.error) return p.error
   if (p?.pending?.length) return p.pending.length + ' waiting to sync'
@@ -139,19 +171,62 @@ function railBadge(p) {
   return count ? '<span class="queue-count" aria-label="' + count + ' need your attention">' + count + '</span>' : ''
 }
 function roleLabel(p) {
-  if (!initData || !hosted(p)) return languages[p.mode] + ' · ' + p.role
+  if (!telegramSession || !hosted(p)) return languages[p.mode] + ' · ' + p.role
   return { owner: 'You own this profile', manager: 'You manage this profile', viewer: 'View only' }[p.role]
 }
 function header(p) {
   return `<aside><div class="brand"><b aria-hidden="true">F</b> Free Job Apps</div>
  <div class="rail"><div class="row between"><small>Applicants</small>${state.auth?.canCreate === false ? '' : `${button('new', '+ New', '', 'small')}`}</div>
  <nav aria-label="Applicants">${state.profiles.map((x) => `<button type="button" data-action="select" data-key="${h(x.id)}" class="profile ${x.id === p?.id ? 'selected' : ''}"><span class="avatar">${h(x.name.slice(0, 1).toUpperCase())}</span><span>${h(x.name)}<em>${h(roleLabel(x))}</em></span>${railBadge(x)}</button>`).join('')}</nav>
- <div class="tools">${button('join', 'Join a profile', '', 'railbtn')}${ext ? button('import', 'Import from extension', '', 'railbtn') : ''}
+ <div class="tools"><button type="button" class="railbtn" data-install hidden>Install app</button>${button('join', 'Join a profile', '', 'railbtn')}${ext ? button('import', 'Import from extension', '', 'railbtn') : ''}
  ${button('account', state.auth?.account.name || 'Sign in or register', '', 'railbtn account')}</div></div></aside>`
+}
+function browserSignIn() {
+  if (window.top !== window)
+    return '<main><h1>Open Free Job Apps in your browser</h1><a target="_blank" rel="noopener noreferrer" href="/workspace/">Open workspace</a></main>'
+  return `<main class="web-entry">
+    <div class="web-top"><span><img src="./icon-192.png" width="36" height="36" alt="">Free Job Apps</span>
+      <button type="button" data-install hidden>Install app</button></div>
+    <div class="web-card">
+      <div class="web-panel">
+        <small>Applicant workspace</small>
+        <h1>Pick up where<br>you left off.</h1>
+        <p>Open the same profiles, job searches and drafts you use in Telegram.</p>
+        <figure>${teamUI.invitationQR(webLink, true)}<figcaption>Scan to open<br><strong>@EasyJobAppsBot</strong><br>on your phone.</figcaption></figure>
+      </div>
+      <div class="web-steps">
+        <h2>Sign in with Telegram</h2>
+        ${state.auth?.locked ? '<p class="alert">Your changes are waiting. Use the same account to finish syncing.</p>' : ''}
+        <p>Open the bot and tap <b>Start</b> if prompted. Choose <b>Sign in on another device</b>, then <b>Show code</b>.</p>
+        <a class="web-open" href="${webLink}" target="_blank" rel="noopener noreferrer">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M21 3 2 11q-1 .6.2 1.1l5 1.7L19 6 10 15l-.4 4 3.4-3 5.3 4q1 .6 1.3-.8l2.6-15Q22.3 2.4 21 3"/></svg>Open Telegram</a>
+        <p class="web-hint">Already in the bot? Send <b>/web</b> to get the button.</p>
+        <form data-action="web-signin" method="post" autocomplete="off">
+          <label for="browser-code">One-time code</label>
+          <input id="browser-code" name="browserCode" placeholder="XXXX-XXXX-XXXX" spellcheck="false" autocomplete="one-time-code" autocapitalize="characters" required maxlength="32" aria-describedby="web-error">
+          <div id="web-error" class="alert" role="alert"></div>
+          ${submit('Sign in')}
+        </form>
+        <p class="web-hint">Codes last up to 2 minutes. Sign in again after an hour or when you reopen or reload the app.</p>
+      </div>
+    </div>
+  </main>`
+}
+function browserOffer() {
+  if (!initData || !pilot || !telegramReady || !state.auth || state.auth.locked) return
+  modal('Sign in on another device', `<p>Only use this code if you opened <b>app.easyjobapps.com</b> yourself. Anyone with the code could access your workspace for an hour.</p>
+    <p>Never share it or send it in a chat.</p>${button('issue-web-code', 'Show code', '', 'primary')}`)
 }
 function render() {
   if (tab !== 'Job boards' || !telegramReady || !withBoards(current()) || state.auth?.locked) boardUI.clear()
-  if (!telegramReady || state.auth?.locked || (initData && !state.auth)) {
+  if (webLogin && (!telegramReady || !state.auth || state.auth.locked)) {
+    dirty = stale = false
+    telegramReady = false
+    dialog.close()
+    app.innerHTML = browserSignIn()
+    return
+  }
+  if (!telegramReady || state.auth?.locked || (telegramSession && !state.auth)) {
     app.innerHTML = `<main><section class="card"><small>Free Job Apps</small><h1>Open your workspace</h1>${button('account', initData ? 'Continue with Telegram' : 'Sign in again', '', 'primary')}</section></main>`
     return
   }
@@ -163,7 +238,7 @@ function render() {
   const waiting = p && unread(p)
   const approvals = p && pendingApprovals(p)
   const main = p
-    ? `<header><div><small>${h(roleLabel(p))}${p.owner && (!initData || p.role !== 'owner') ? ' · Owned by ' + h(p.owner) : ''}</small>
+    ? `<header><div><small>${h(roleLabel(p))}${p.owner && (!telegramSession || p.role !== 'owner') ? ' · Owned by ' + h(p.owner) : ''}</small>
  <h1>${h(p.name)}</h1><p class="muted">${h(offlineLabel(p))}</p></div>${button('sync', 'Sync now')}</header>
   ${(waiting && tab !== 'Questions') || (approvals && tab !== 'Sharing') ?
       `<div class="next-steps" role="status">
@@ -174,9 +249,9 @@ function render() {
  <nav class="tabs" aria-label="Profile pages">${titles(p).map((t) => button('page', t, t, t === tab ? 'on' : '')).join('')}</nav>
  <div class="stack">${tab === 'Profile' ? profileView(p, snapshot) : tab === 'Job boards' ? boardUI.show(p, state.auth?.deliveryEnabled) : tab === 'Applications' ? jobs(p, snapshot, team, uid) : tab === 'Questions' ? teamUI.inbox(team, uid, snapshot) : tab === 'Sync history' ? historyView(p) : tab === 'Work' ? renderWork(p, workSnapshot(p, snapshot)) : sharing(p)}</div>`
     : `<section class="welcome"><small>Workspace</small><h1>${state.auth?.approvalPending ? 'Waiting for approval' : 'Who are you helping?'}</h1>
- <p>${initData ? (state.auth?.approvalPending ? 'Compare the confirmation code with the person who invited you. Sync again after they accept.' : state.auth?.canCreate === false ? 'Ask for a new invitation to open another profile.' : 'Create an applicant profile or join someone else’s.') : 'Keep applications, resumes and updates together for each person. Start on this device or sign in to share a profile.'}</p>
- <div class="row">${state.auth?.canCreate === false ? '' : `${button('new', 'Create a profile', '', 'primary')}`}${button('join', 'Join a profile')}${initData ? button('sync', 'Sync now') : ''}</div></section>
- ${initData ? '' : `<section class="grid"><div class="card"><h2>On this device</h2><p>Work offline. Pair directly with another device when you want to share updates.</p>${ext ? button('import', 'Import from extension') : ''}</div>
+ <p>${telegramSession ? (state.auth?.approvalPending ? 'Compare the confirmation code with the person who invited you. Sync again after they accept.' : state.auth?.canCreate === false ? 'Ask for a new invitation to open another profile.' : 'Create an applicant profile or join someone else’s.') : 'Keep applications, resumes and updates together for each person. Start on this device or sign in to share a profile.'}</p>
+ <div class="row">${state.auth?.canCreate === false ? '' : `${button('new', 'Create a profile', '', 'primary')}`}${button('join', 'Join a profile')}${telegramSession ? button('sync', 'Sync now') : ''}</div></section>
+ ${telegramSession ? '' : `<section class="grid"><div class="card"><h2>On this device</h2><p>Work offline. Pair directly with another device when you want to share updates.</p>${ext ? button('import', 'Import from extension') : ''}</div>
  <div class="card"><h2>On a trusted host</h2><p>Use one account across devices. Invite people as managers or viewers and control access.</p>${button('account', state.auth ? 'Manage account' : 'Sign in or register')}</div></section>`}`
   app.innerHTML = header(p) + `<main><div id="sync-status" role="status"></div>${main}</main>`
   if (focusJob) {
@@ -233,7 +308,7 @@ function profileView(p, s) {
    .join('')}
  ${lock ? '' : `<form class="row" data-action="pdf"><input type="file" name="pdf" required accept="application/pdf" aria-label="PDF document">${submit('Save PDF')}</form>`}</section>
  <div class="row">${ext && p.role === 'owner' ? button('export', 'Copy into extension') : ''}
- ${p.role === 'owner' && !initData ? button('clone', hosted(p) ? 'Make a local copy' : 'Copy to host') : ''}${p.role === 'owner' || p.mode === 'peer' ? button('delete', p.mode === 'peer' ? 'Leave device share' : 'Delete profile', p.id, 'danger') : ''}</div>`
+ ${p.role === 'owner' && !telegramSession ? button('clone', hosted(p) ? 'Make a local copy' : 'Copy to host') : ''}${p.role === 'owner' || p.mode === 'peer' ? button('delete', p.mode === 'peer' ? 'Leave device share' : 'Delete profile', p.id, 'danger') : ''}</div>`
 }
 // Rebuild updates from the durable receipts. A job can be removed or have
 // duplicate receipts after an offline sync, but only its first receipt counts.
@@ -357,7 +432,7 @@ function jobs(p, s, team, uid) {
 }
 function sharing(p) {
   if (hosted(p))
-    return `${teamUI.telegram(p, state.auth, !!initData)}<section class="card"><h2>Account access</h2><p>Hosted at ${h(state.auth.origin)}. Owned by ${h(p.owner)}.</p>${p.role === 'owner' ? `<p>${warning}</p><div class="row">${button('members', 'Manage access', '', 'primary')}${state.auth.inviteOnly ? '' : `${button('invite', 'Invite someone')}${button('transfer', 'Transfer ownership')}`}</div>` : '<p>Only the owner can invite people or change your access.</p>'}</section>`
+    return `${teamUI.telegram(p, state.auth, !!telegramSession)}<section class="card"><h2>Account access</h2><p>Hosted at ${h(state.auth.origin)}. Owned by ${h(p.owner)}.</p>${p.role === 'owner' ? `<p>${warning}</p><div class="row">${button('members', 'Manage access', '', 'primary')}${state.auth.inviteOnly ? '' : `${button('invite', 'Invite someone')}${button('transfer', 'Transfer ownership')}`}</div>` : '<p>Only the owner can invite people or change your access.</p>'}</section>`
   return `<section class="card"><div class="row between"><h2>Paired devices</h2>${p.mode === 'local' ? button('pair', 'Pair a device', '', 'primary') : ''}</div>
  <p>Exchange changes directly while both browsers are open, or use an encrypted mailbox to sync at different times.</p><p>${warning}</p>
  ${p.links
@@ -414,8 +489,9 @@ function showAccount() {
     return modal(
       a.account.name,
       `<p>${h(a.origin)}</p>
- ${a.telegramEnabled && !initData ? (a.account.telegram ? button('unlink', 'Unlink Telegram from account') : '<p>To link Telegram, select the hosted applicant and open Sharing.</p>') : ''}
- <p class="muted">Signing out removes this browser’s hosted copies and their device preferences. Local profiles remain available on this device.</p>${button('logout', 'Sign out', '', 'danger')}`,
+ ${initData && pilot && !a.approvalPending ? button('browser-offer', 'Sign in on another device') : ''}
+ ${a.telegramEnabled && !telegramSession ? (a.account.telegram ? button('unlink', 'Unlink Telegram from account') : '<p>To link Telegram, select the hosted applicant and open Sharing.</p>') : ''}
+ <p class="muted">${telegramSession ? 'Signing out clears this session. Your synced profiles stay in your account.' : 'Signing out removes this browser’s hosted copies and their device preferences. Local profiles remain available on this device.'}</p>${button('logout', 'Sign out', '', 'danger')}`,
     )
   modal(
     'Your account',
@@ -487,16 +563,16 @@ function modalAction(action, key, p, s) {
         'New profile',
         `<form data-action="create" class="stack">
  ${field('Applicant name', 'label', '', 'required maxlength="100"')}
- <label>Where should it live?<select name="mode">${!initData ? '<option value="local">This device · offline first</option>' : ''}${state.auth ? ' <option value="hosted">Hosted · ' + h(state.auth.origin) + '</option>' : ''}</select></label>
+ <label>Where should it live?<select name="mode">${!telegramSession ? '<option value="local">This device · offline first</option>' : ''}${state.auth ? ' <option value="hosted">Hosted · ' + h(state.auth.origin) + '</option>' : ''}</select></label>
  <p>${state.auth ? 'Hosted profiles sync through the account server.' : 'Sign in to create a hosted profile.'}</p>${submit('Create profile')}</form>`,
       )
     case 'join':
       return modal(
         'Join a profile',
-        `${initData ? `<form class="stack" data-action="tg-claim"><p>Request access from the person who invited you, then compare the confirmation code.</p>
+        `${telegramSession ? `<form class="stack" data-action="tg-claim"><p>Request access from the person who invited you, then compare the confirmation code.</p>
           ${field('Telegram invitation code', 'code', '', 'required autocomplete="off" maxlength="128" autocapitalize="off"')}
           ${submit('Request access')}</form>` : ''}
-        ${state.auth?.inviteOnly ? '' : `<form data-action="claim" class="stack"><p>${initData ? 'Have a regular Workspace invitation instead?' : 'Use a one-time account invitation or paste a private device pairing code beginning with FJA1.'}</p>${textarea('Invitation code', 'code', '', 'required autocomplete="off"')}${submit('Join profile')}</form>`}`,
+        ${state.auth?.inviteOnly ? '' : `<form data-action="claim" class="stack"><p>${telegramSession ? 'Have a regular Workspace invitation instead?' : 'Use a one-time account invitation or paste a private device pairing code beginning with FJA1.'}</p>${textarea('Invitation code', 'code', '', 'required autocomplete="off"')}${submit('Join profile')}</form>`}`,
       )
     case 'field':
       return modal(
@@ -619,14 +695,14 @@ async function teamAction(action, data, p, call) {
 }
 async function telegramAction(action, data, p, call) {
   if (action === 'tg-claim') {
-    if (!initData) throw Error('Open the Mini App in Telegram first.')
+    if (!telegramSession) throw Error('Open the Mini App in Telegram first.')
     const result = await api(state, 'telegram-claim', { code: data.code.trim() })
     return showProof(result.proof)
   }
   if (!p || !hosted(p)) throw Error('Choose a hosted profile.')
   if (action === 'tg-create-owner' || action === 'tg-create-manager') {
     const owner = action === 'tg-create-owner'
-    if (!owner && initData && pilot) {
+    if (!owner && telegramSession && pilot) {
       const invite = await call('telegram-invite', { role: 'manager', direct: true })
       if (!managerToken.test(invite.code)) throw Error('Update the workspace before creating a link.')
       await refresh(state)
@@ -737,7 +813,7 @@ async function run(action, data, origin) {
   }
   const call = (action, body = {}) => api(state, action, { profile: p.id, ...body })
   if (action === 'tg-ai-connect' || action === 'tg-ai-remove') {
-    if (!pilot || !initData || !hosted(p) || state.auth?.origin !== location.origin ||
+    if (!pilot || !telegramSession || !hosted(p) || state.auth?.origin !== location.origin ||
         !state.auth.deliveryEnabled || !p.telegram?.enabled || p.role === 'viewer')
       throw Error('Open your account in Telegram.')
     const connect = action === 'tg-ai-connect'
@@ -853,20 +929,25 @@ async function run(action, data, origin) {
         return
       }
       return run('telegram', { code: invitation, accept: true })
+    case 'web-signin':
     case 'signin':
     case 'tg-register':
     case 'telegram': {
+      const browser = action === 'web-signin'
+      if (browser !== webLogin || (browser && window.top !== window)) throw Error('Open your workspace directly.')
       const viaTelegram = action !== 'signin'
       const target = viaTelegram ? location.origin : endpoint(data.host)
-      const req = action === 'tg-register' ? { initData, register: true, name: data.name.trim() }
+      const req = browser ? { browserCode: data.browserCode.trim() }
+        : action === 'tg-register' ? { initData, register: true, name: data.name.trim() }
         : action === 'telegram' ? { initData, code: data.code.trim() } : { name: data.name, password: data.password }
       if (action === 'telegram' && req.code.startsWith('invite_') && data.display?.trim()) req.name = data.display.trim()
       if (action === 'telegram' && data.auto === true) req.auto = true
       if (action === 'telegram' && data.accept === true) req.accept = true
-      if (viaTelegram) {
+      if (viaTelegram && !browser) {
         if (launchUsed) throw Error('Reopen the app in Telegram to sign in again.')
         launchUsed = true
       }
+      const started = Date.now()
       const auth = await rpc(
         target,
         '/api/' + (viaTelegram ? 'telegram' : data.register ? 'register' : 'login'),
@@ -882,6 +963,11 @@ async function run(action, data, origin) {
       if (state.auth?.locked && (state.auth.account.id !== auth.account.id || state.auth.origin !== target))
         throw Error('Sign back into the same account to recover pending edits.')
       state.auth = { token: auth.token, account: auth.account, origin: target }
+      if (browser) {
+        clearTimeout(expiryTimer)
+        expiresAt = started + 3600000
+        expiryTimer = setTimeout(expireBrowser, Math.max(0, expiresAt - Date.now()))
+      }
       telegramReady = true
       issue = (await syncAll(state)).join(' ')
       if (auth.joined) invitation = ''
@@ -911,7 +997,9 @@ async function run(action, data, origin) {
       pendingJob = ''
       forgetSession(state)
       issue = ''
-      if (initData) telegramReady = false
+      clearTimeout(expiryTimer)
+      expiresAt = 0
+      if (telegramSession) telegramReady = false
       moved()
       return
     case 'telegram-code':
@@ -1100,7 +1188,7 @@ async function run(action, data, origin) {
     case 'claim': {
       const code = data.code.trim()
       if (code.startsWith('FJA1.')) {
-        if (initData) throw Error('Pair devices outside Telegram.')
+        if (telegramSession) throw Error('Pair devices outside Telegram.')
         const peer = readTicket(code)
         if (profileById(state, peer.id)) throw Error('This profile is already on your device.')
         const mail = peer.links[0].mail
@@ -1277,6 +1365,23 @@ async function action(name, data = {}, origin) {
         return showManagerOffer()
       }
     }
+    if (name === 'browser-offer') return browserOffer()
+    if (name === 'issue-web-code') {
+      if (!initData || !pilot || !telegramReady || !state.auth || state.auth.locked) return
+      const offer = dialog.querySelector('[data-action="issue-web-code"]')
+      if (!dialog.open || !offer) return
+      const { code, expires } = await api(state, 'browser-code')
+      if (!dialog.open || !offer.isConnected) return
+      const remaining = Math.min(120000, expires * 1000 - Date.now())
+      if (!/^[2-9A-HJKMNP-TV-Z]{4}(?:-[2-9A-HJKMNP-TV-Z]{4}){2}$/.test(code) || !(remaining > 0))
+        throw Error('Reopen from Telegram and try again. Check your device clock.')
+      secret('Your sign-in code', code, 'Enter this once at app.easyjobapps.com within ' + Math.ceil(remaining / 1000) + ' seconds. Never share it.')
+      const field = $('#code')
+      setTimeout(() => {
+        if (field.isConnected) browserOffer()
+      }, remaining)
+      return
+    }
     if (name === 'copy') {
       const code = $('#code')
       code.select()
@@ -1345,6 +1450,11 @@ async function action(name, data = {}, origin) {
     await mutate(() => run(name, data, origin))
     if (name !== 'sync' && !name.startsWith('work-draft')) schedule()
   } catch (e) {
+    if (name === 'web-signin' && $('#web-error')) {
+      $('#web-error').textContent = e.message || 'Sign-in failed. Please try again.'
+      $('#browser-code').focus()
+      return
+    }
     if (name === 'accept-manager' && !telegramReady) {
       invitation = ''
       modal('Invitation unavailable', '<p>This link may have expired, been used or been cancelled. Ask the profile owner for a new link. To return to your workspace, close this window and open the app from the bot.</p>')
@@ -1456,6 +1566,11 @@ document.addEventListener('click', (e) => {
 document.addEventListener('submit', (e) => {
   e.preventDefault()
   const values = Object.fromEntries(new FormData(e.target, e.submitter))
+  if (e.target.dataset.action === 'web-signin') {
+    if (busy) return notice('Sign-in is in progress.')
+    $('#web-error').textContent = ''
+    e.target.elements.browserCode.value = ''
+  }
   if (e.target.dataset.action === 'tg-ai-connect') e.target.elements.providerKey.value = ''
   action(e.target.dataset.action, values, e.target)
 })
@@ -1467,11 +1582,11 @@ dialog.addEventListener('change', (e) => {
   if (e.target.matches('[data-action="team-ask"] [name="kind"]'))
     teamUI.updateRecipient(e.target, teamFor(current()), state.auth.account.id)
 })
-app.addEventListener('input', () => {
-  dirty = true
+app.addEventListener('input', (e) => {
+  if (!e.target.closest('[data-action="web-signin"]')) dirty = true
 })
-app.addEventListener('change', () => {
-  dirty = true
+app.addEventListener('change', (e) => {
+  if (!e.target.closest('[data-action="web-signin"]')) dirty = true
 })
 channel.onmessage = async (e) => {
   if (!telegramReady || !state) return
@@ -1487,7 +1602,7 @@ channel.onmessage = async (e) => {
   }
 }
 window.addEventListener('online', schedule)
-if (initData)
+if (telegramSession)
   window.addEventListener('beforeunload', (event) => {
     if (dirty || state?.profiles.some((p) => p.pending?.length)) {
       event.preventDefault()
@@ -1496,13 +1611,9 @@ if (initData)
   })
 window.addEventListener('pagehide', stopDirect)
 async function start() {
-  if (pilot && !initData) {
-    app.innerHTML = '<main><section class="card"><small>Free Job Apps</small><h1>Open in Telegram</h1><p>Tap Open app in the bot. If someone sent you a manager link, open that link in Telegram instead.</p><a href="https://t.me/EasyJobAppsBot" rel="noreferrer">Open @EasyJobAppsBot</a></section></main>'
-    return
-  }
   await lock(async () => {
     state = await load(scope)
-    if (!state || initData) {
+    if (!state || telegramSession) {
       state = blank()
       await save(scope, state)
     }
@@ -1511,12 +1622,13 @@ async function start() {
   if (initData && pilot && !invitation) {
     await action('telegram', { auto: true, code: '' })
     if (!telegramReady) render()
+    else if (webEntry && !dialog.open) browserOffer()
   } else {
     render()
     if (initData) showAccount()
   }
   if (!ext && !initData && 'serviceWorker' in navigator)
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => notice('Offline loading unavailable in this browser.'))
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => notice(webLogin ? 'App installation is unavailable in this browser.' : 'Offline loading unavailable in this browser.'))
   setInterval(background, 30000)
   schedule()
 }
