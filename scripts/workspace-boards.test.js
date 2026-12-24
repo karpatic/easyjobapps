@@ -255,6 +255,120 @@ const auto = { mode: 'auto', boards: [employer, { ...employer, id: 'other' }] }
 const daily = { zone: 'America/New_York', scan: '08:30', apply: '09:00' }
 const scheduled = { ...employer, watch: { ...employer.watch, schedule: daily, nextScan: now, nextApply: now + 1800 } }
 
+const prepBoard = { ...employer, watch: null, prep: null }
+const setupPrep = { key: board.id, query: ' Technical writer ', prep: 'setup' }
+const draftTimes = { query: 'Technical writer', location: 'Remote, Boston', scan: '09:00', draft: '09:05', zone: 'UTC' }
+const prepared = { ...prepBoard, prep: { ...draftTimes, checked: null, failed: false, jobs: [],
+  nextScan: now, nextDraft: now + 300, created: 0, canEdit: true, canStop: true } }
+
+test('Owners and managers can schedule one daily draft without granting Auto-send, then edit or stop it', async () => {
+  for (const profile of [owner, manager]) {
+    const { run, show, calls, added } = await fixture(profile)
+    const key = board.id
+    const save = { key, ...draftTimes, query: setupPrep.query, location: ' Remote, Boston ', slot: 'on', apply: '10:00', approve: 'on' }
+    await run('load', {}, async () => ({ mode: 'auto', boards: [prepBoard, { ...prepBoard, id: 'manual', canScan: false }] }))
+    assert.equal(show().match(/>Schedule drafts</g).length, 1)
+    assert.match(await run('help'), /Schedule drafts/)
+    await assert.rejects(run('scan', { ...setupPrep, key: 'manual' }), /Open the board/)
+    await assert.rejects(run('prepare', save), /Reopen/)
+    const form = await run('scan', setupPrep)
+    assert.equal(form.match(/<form/g).length, 1)
+    assert.match(form, /data-action="board-prepare"/)
+    assert.match(form, /Job keywords Technical writer .*required maxlength="100"/)
+    assert.match(form, /Every word must match/)
+    assert.match(form, /Locations \(optional\).*maxlength="160"/)
+    assert.match(form, /Scan every day at 09:00/)
+    assert.match(form, /Save draft at 09:15/)
+    assert.ok(form.includes('option value="' + Intl.DateTimeFormat().resolvedOptions().timeZone + '"'))
+    assert.match(form, /up to one new matching job/)
+    assert.match(form, /never submits/)
+    assert.doesNotMatch(form, /Auto-send|name="slot"|name="approve"/)
+    for (const invalid of [{ query: '  ' }, { query: 'q'.repeat(101) }, { location: 'r'.repeat(161) },
+      { location: 'Remote, ,Boston' }, { zone: 'Unknown/Zone' }, { scan: '23:60' }, { draft: '25:00' },
+      { draft: '09:04' }, { scan: '23:56', draft: '00:05' }])
+      await assert.rejects(run('prepare', { ...save, ...invalid }))
+    assert.deepEqual(calls, [{ op: 'list' }])
+    await run('prepare', save, async (body) => {
+      assert.deepEqual(body, { op: 'prepare', id: key, ...draftTimes })
+      return { mode: 'auto', boards: [prepared] }
+    })
+    assert.match(show(), /Scheduled drafts/)
+    assert.match(show(), /Technical writer · Remote, Boston/)
+    assert.match(show(), /Waiting for first scan/)
+    assert.equal(show().match(/Next /g).length, 2)
+    assert.match(show(), /Refresh results/)
+    assert.match(show(), /Edit draft schedule/)
+    assert.match(show(), /Stop scheduled drafts/)
+    assert.doesNotMatch(show(), /Set daily schedule|Start hourly checks|Preapprove one match|>Schedule drafts</)
+    for (const watch of ['daily', 'on']) await assert.rejects(run('scan', { key, watch }), /already has/)
+    await assert.rejects(run('prepare', save), /Reopen/)
+    const edit = await run('edit-prep', { key })
+    assert.match(edit, /Save draft at 09:05/)
+    assert.match(edit, /Locations \(optional\) Remote, Boston/)
+    await run('prepare', { key, ...draftTimes, location: '', draft: '10:00' }, async (body) => {
+      assert.deepEqual(body, { op: 'prepare', id: key, ...draftTimes, location: '', draft: '10:00' })
+      return { boards: [{ ...prepared, prep: { ...prepared.prep, location: '', draft: '10:00' } }] }
+    })
+    assert.match(show(), /All locations/)
+    await run('unprepare', { key }, async (body) => {
+      assert.deepEqual(body, { op: 'unprepare', id: key })
+      return { boards: [prepBoard] }
+    })
+    assert.match(show(), />Schedule drafts</)
+    assert.equal(added.length, 0)
+  }
+})
+
+test('Draft results are filtered for public links and editing and stopping have separate permissions', async () => {
+  const { run, show, added } = await fixture(manager)
+  const key = board.id
+  const prep = { ...prepared.prep, query: '<Editor>', location: '<Remote>', created: 3, checked: now, failed: true,
+    jobs: [job, { ...job, url: 'javascript:unsafe' }], canEdit: false, canStop: false }
+  const list = async () => ({ boards: [{ ...prepared, prep }] })
+  await run('load', {}, list)
+  assert.match(show(), /&lt;Editor> · &lt;Remote>/)
+  assert.match(show(), /3 drafts saved in total/)
+  assert.match(show(), /Check failed · 1 match/)
+  assert.match(show(), /previous check/)
+  assert.doesNotMatch(show(), /javascript:|<Editor>|<Remote>|Edit draft schedule|Stop scheduled drafts/)
+  for (const name of ['edit-prep', 'prepare', 'unprepare']) await assert.rejects(run(name, { key, ...draftTimes }))
+  await run('match', { key: job.url })
+  assert.deepEqual(added, [{ ...job, text: '' }])
+  const own = await fixture(owner)
+  prep.canStop = true
+  await own.run('load', {}, list)
+  assert.match(own.show(), /Stop scheduled drafts/)
+  assert.doesNotMatch(own.show(), /Edit draft schedule/)
+  await assert.rejects(own.run('edit-prep', { key }), /only edit/)
+  const limited = await fixture(viewer)
+  await limited.run('load', {}, list)
+  assert.doesNotMatch(limited.show(), /Editor|Scheduled drafts|board-match|Stop scheduled drafts/)
+  for (const name of ['edit-prep', 'prepare', 'unprepare']) await assert.rejects(limited.run(name, { key }), /read only/)
+})
+
+test('Legacy hosts, existing watches, mixed schedule capacity and refreshed boards block new draft schedules', async () => {
+  const { run, show } = await fixture()
+  assert.doesNotMatch(show(), />Schedule drafts</)
+  await assert.rejects(run('scan', setupPrep), /unavailable/)
+  await run('load', {}, async () => ({ boards: [{ ...scheduled, prep: null }] }))
+  assert.doesNotMatch(show(), />Schedule drafts</)
+  await assert.rejects(run('scan', setupPrep), /already has/)
+  await run('load', {}, async () => ({ boards: [prepBoard] }))
+  await run('scan', setupPrep)
+  const mixed = [prepared, scheduled, scheduled, prepared, prepared].map((row, i) => ({ ...row, id: String(i) }))
+  await run('load', {}, async () => ({ boards: [...mixed, prepBoard] }))
+  await assert.rejects(run('prepare', { key: board.id, ...draftTimes }), /Reopen/)
+  assert.match(show(), /Five boards/)
+  assert.doesNotMatch(show(), />Schedule drafts<|Set daily schedule|Start hourly checks/)
+  await assert.rejects(run('scan', setupPrep), /another board/)
+  await assert.rejects(run('scan', { key: board.id, watch: 'daily' }), /another board/)
+  assert.match(await run('edit-prep', { key: '0' }), /Save draft schedule/)
+  await run('prepare', { key: '0', ...draftTimes }, async (body) => {
+    assert.equal(body.id, '0')
+    return { boards: mixed }
+  })
+})
+
 test('The daily scan and later Auto-send time take effect only when the owner saves the schedule', async () => {
   const { run, calls, show } = await fixture()
   const key = board.id

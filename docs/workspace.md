@@ -73,6 +73,22 @@ An open question pauses that job’s draft and submission handoff. Other jobs co
 
 Only the owner can opt into **Reuse my answer** for a personal question. A later question with matching text and topic on that profile can then receive the saved answer automatically. The assigned manager can read the resulting answer. **Questions → Saved answers → Stop reusing** prevents future reuse and keeps past replies. Ownership changes clear the reusable answers.
 
+### Update your profile in Telegram
+
+Send `/profile` in your private chat with [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) for help. Chat edits apply when you have one linked profile you own. If you manage another person’s profile or need to choose between profiles, open the Mini App and select the applicant first.
+
+**Telegram receives every message and file you send, even if you cancel.** To keep a document out of chat, add it in **Profile** in the Mini App. People with profile access can read saved documents.
+
+| What you want to do | What to send in the private chat |
+|---|---|
+| Replace your bio | `Update my bio to I write technical guides for schools.` |
+| Keep your bio and add a detail | `Add to my bio: I also train new editors.` |
+| Save a company’s board | `Save this job board https://jobs.ashbyhq.com/example` using the company’s public board URL |
+
+For each text change, check the bot’s reply and tap its save command within 10 minutes. Send `/cancel_edit` to discard it. Saving a board leaves scheduling up to you.
+
+**Add a résumé.** Attach one PDF up to 6 MiB as a new document without a caption. Send `/save_resume` within 10 minutes to add it, or `/cancel_resume` to cancel. Check `/resume_status`, then open **Profile** and tap **Sync now**. The new PDF keeps your earlier files and application settings intact.
+
 ### Telegram alerts and AI chat
 
 **Alerts are optional.** Start a private chat with [@EasyJobAppsBot](https://t.me/EasyJobAppsBot). Owners and managers can use **Sharing → Turn on bot alerts** for each profile. Job match alerts tell you there are new listings. Open **Job boards** to see them. The bot leaves applicant names, employers, answers and documents out of alerts. Telegram receives the recipient ID, alert type and delivery time. To stop future alerts for one profile, choose **Mute bot alerts**. Messages already in flight may arrive.
@@ -88,6 +104,9 @@ Send an ordinary message to ask your provider a question. The provider receives 
 | `/alerts` | Check alert settings. |
 | `/alerts_on` | Turn on alerts. |
 | `/alerts_off` | Mute alerts. |
+| `/questions` | See up to five open questions assigned to you. |
+| `/enable_auto` | Turn on your alerts and Auto-send for the one linked profile you own. This sends no application. Each submission needs your separate approval. |
+| `/auto_off` | Return to Draft mode. Your alerts stay as they are. |
 | `/clear` | Clear recent AI chat context. |
 | `/chat_off` | Disconnect your AI provider and clear recent context. |
 
@@ -112,9 +131,12 @@ Use **Work** to connect browsers or choose an AI provider separately for each br
 
 1. **Already have a link?** Send a single public posting link directly to the [bot](https://t.me/EasyJobAppsBot). If you own one linked profile, the bot checks a supported posting, saves a draft and routes it for review. Use **/drafts** to see your five most recent imports from the past day, even with alerts off. For a LinkedIn posting with a job ID, the team can keep the link if the page hides its details. A forwarded message opens a preview. To choose among profiles or help someone you manage, tap **Review job**, select the applicant and check for an existing draft before adding the job.
 2. **Looking for openings?** Under **Job boards**, tap **+ Add board** and save a company careers page. Supported Workday, Greenhouse, Lever, Ashby and Recruitee pages have **Check for jobs**. For example, use a company’s Workday careers homepage, without the individual job path. Workday receives the search words and returns up to 20 results. Other supported boards show up to 30. Other sites are bookmarks.
-3. **Want the app to keep looking?** Open **Hourly checks or daily schedule** under a supported board. The owner can schedule up to five boards per profile. Pick **Start hourly checks** or **Set daily schedule**. For daily scans, choose the time zone and scan time, then tap **Save daily schedule**. Allow up to ten minutes after the chosen time for the scan to start. Use role keywords only. Profile members can read board links and filters. Tap **Refresh results** for matches. Scheduling a scan alone never sends an application.
+3. **Want the app to keep looking?** Each profile can schedule up to five boards in total. Choose one schedule per board. Tap **Refresh results** for matches.
+   - **Schedule drafts.** The owner or a manager can enter job keywords and optional locations. Every keyword must match. Separate acceptable locations with commas, such as `Remote, Boston`. Pick a time zone, a daily scan time and a draft time at least five minutes later that day. Tap **Save draft schedule**. The app saves up to one new match per board per day in **Applications** for review. This schedule never submits an application, even with Auto-send on.
+   - **Hourly checks or daily schedule.** The owner can choose **Start hourly checks** or **Set daily schedule**. For daily scans, choose the time zone and scan time, then tap **Save daily schedule**. Allow up to ten minutes after the chosen time for the scan to start. Use role keywords only. Profile members can read board links and filters. Scans alone never send an application.
+   - **Change your schedule.** The person who set up scheduled drafts can tap **Edit draft schedule**. That person or the owner can choose **Stop scheduled drafts**. Saved jobs stay in **Applications**. Stop the current schedule before switching between drafts and scans.
 4. **Who handles the application?** Open **Applications** to see the assigned reviewer. If you have one manager, you can ask them to prepare the application there. If you have several, use **Assign manager** first. Use **Questions** for details only you can answer. Workday keeps sign-in and submission on the employer site. A saved draft, a request for help and a PDF are all separate from a submission. Use **Record submission** only when the employer confirms receipt.
-5. **Want the app to send it?** Only the owner can turn on **Auto-send** in **Job boards**. For a simple Recruitee posting, choose **Check Auto-send** in **Applications**, select a résumé PDF, check the employer, details and document, and confirm **Send application now**. This is a real submission for one job. Recruitee can send a confirmation email. Required questions, sign-in steps or unsupported forms need manual completion. If delivery is uncertain, check your email and the site before taking further action. The app will not retry.
+5. **Want the app to send it?** Only the owner can turn on **Auto-send** in **Job boards** or send `/enable_auto` to enable both alerts and Auto-send. Turning on this mode sends nothing. For a simple Recruitee posting, choose **Check Auto-send** in **Applications**, select a résumé PDF, check the employer, details and document, and confirm **Send application now**. This is a real submission for one job. Recruitee can send a confirmation email. Required questions, sign-in steps or unsupported forms need manual completion. If delivery is uncertain, check your email and the site before taking further action. The app will not retry.
 6. **Want one application sent while you’re away?** Enable **Auto-send** on an employer’s Recruitee board. For hourly checks, the next scan can send one eligible match. For daily scans, choose **Set an Auto-send time** when setting or editing the schedule. Choose a time at least five minutes after the scan on the same day. Save the schedule. Reserving a time does not grant permission to apply.
 7. **Approve one exact match.** Tap **Preapprove one match**, enter the exact title and location as listed, then select a saved résumé PDF. Check the employer’s domain, your contact details and the document before confirming. Existing postings count. After a successful daily scan, the app can send within ten minutes of the chosen Auto-send time. Keep Telegram handy during that window. Only one approval can be active per profile. It lasts up to seven days. Choose **Cancel preapproval** before it runs to withdraw permission.
 
