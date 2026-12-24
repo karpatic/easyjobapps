@@ -108,12 +108,21 @@ To check your submission summary interval, send `/checkins`. For example, send �
 
 **Answer the right question.** Use `/questions` or **Questions** in the app to match the short number on the alert. For grouped questions, send `/answer CODE your answer` using the number shown for that question. Within 24 hours, use Telegram’s **Reply** on that specific alert to send your answer to the application. Your reply updates that application and stays out of AI chat. The last answer moves the application to review. To reuse a personal answer on your profile, start it with `Remember:`. For private details, expired alerts or a failed reply, answer in **Questions** instead.
 
+**Talk to the bot.** Ask “What’s good?” or “Show my matches” to check your latest saved searches. Try “Find me remote developer jobs” to filter those results. Pay may be unavailable. “What do you know about me?” reads your linked profile. “Remember that I mentor students” previews a bio addition before saving. Managers can read saved bios. The bot keeps account lookups separate from AI history.
+
 **AI chat is optional.** Open **Sharing → Telegram AI** and enter your OpenAI-compatible provider’s public HTTPS base URL ending in `/v1`, model ID and personal API key. Review the provider and charges before choosing **Connect AI chat**. Keep the key out of chat. The host stores it encrypted and uses it for your Telegram account across profiles. Other profile members cannot access it.
 
-Send an ordinary message to ask your provider a question. The provider receives that message and up to three recent exchanges. The bot does not attach stored profiles or documents. Telegram receives the conversation. The host clears temporary chat context after 30 minutes of inactivity. Clearing that context does not erase messages already delivered to Telegram or a provider.
+For tailored advice, say “Use my profile” to preview the exact summary from your own bio and skills and see your provider’s hostname. You have five minutes to approve that preview. Future AI questions will include this text until you stop, the summary changes or the connection is replaced. No PDFs, login details or application replies are attached. You can stop by saying “Stop using my bio”.
+
+Send an ordinary message to ask your provider a question. The provider receives that message and up to three recent exchanges. The bot keeps stored data out of AI requests by default. Telegram receives the conversation. The host clears temporary chat context after 30 minutes of inactivity. Clearing that context does not erase messages already delivered to Telegram or a provider.
 
 | Bot command | Action |
 |---|---|
+| `/today` | See outstanding tasks, scheduled searches and saved matches. |
+| `/matches` | See recent matches. Tap a draft command beside a supported result to prepare it for review. |
+| `/me` | Read your own synced bio, skills and PDF count without sending them to AI. |
+| `/personalize` | Review a career summary for optional use with your provider. |
+| `/personalize_off` | Stop including the summary and clear the personalized AI conversation on the host. |
 | `/alerts` | Check alert settings. |
 | `/alerts_on` | Turn on alerts. |
 | `/alerts_off` | Mute alerts. |

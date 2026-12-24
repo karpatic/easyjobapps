@@ -256,7 +256,7 @@ export function teamView({ h, button, submit, textarea, field, format }) {
         typeof p.telegram.aiConnected !== 'boolean') return ''
     return `<details class="stack">
       <summary>Telegram AI · ${p.telegram.aiConnected ? 'Connected' : 'Set up'}</summary>
-      <p>One connection serves your Telegram account across profiles. No saved profiles or documents go to AI. Replies to a question alert go straight to the application.</p>
+      <p>The bot can answer questions about your account without sending saved records to AI. Use /personalize in your bot chat to preview an optional bio and skills summary. Your provider gets that summary only after you approve it. Use /personalize_off to stop. PDFs and replies to question alerts stay out of AI chat.</p>
       ${p.telegram.aiConnected ? `<p>Send your question as a new message to the bot. Use /clear to forget the last three exchanges. Use /chat_off to disconnect.</p>
         ${button('tg-ai-remove', 'Disconnect AI')}` :
         `<form class="stack" data-action="tg-ai-connect" autocomplete="off">
