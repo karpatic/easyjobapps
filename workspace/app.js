@@ -1,4 +1,5 @@
 import { bindInstall, takeBrowserLink } from './install.js'
+import { dashboard, mark, icon, navigation, timeline, jobLabel } from './home.js'
 import { load, save, blank } from './store.js'
 import { materialize, skillKey } from './merge.js'
 import {
@@ -84,7 +85,8 @@ const textarea = (label, name, value = '', attrs = '') =>
   `<label>${h(label)}<textarea name="${name}" ${attrs}>${h(value)}</textarea></label>`
 const submit = (text) => `<button class="primary" type="submit">${h(text)}</button>`
 const format = (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-const teamUI = teamView({ h, button, submit, field, textarea, format })
+const overview = dashboard({h,button})
+const teamUI = teamView({ h, button, submit, field, textarea, format, answerOptions:overview.answerOptions })
 const boardUI = boardView({ h, button, submit, field, modal, notice })
 const withBoards = (p) => pilot && telegramSession && p && hosted(p) && state.auth?.boardsEnabled && state.auth.origin === location.origin
 const withTeam = (p) => p && hosted(p) && state.auth?.teamEnabled && p.role !== 'viewer'
@@ -94,9 +96,10 @@ const warning =
   'Recipients can read past versions and save copies. Removing access stops future sync but cannot erase copies.'
 const access = `<label>Permission<select name="role"><option value="viewer">Viewer · read only</option><option value="manager">Manager · edit and prepare</option></select></label><label class="check"><input type="checkbox" name="allow"> Allow managers to start and record submissions</label>`
 const languages = { local: 'On this device', hosted: 'Hosted', peer: 'Shared device' }
-const titles = (p) => ['Profile', ...(withBoards(p) ? ['Job boards'] : []), 'Applications', ...(withTeam(p) ? ['Questions'] : []), 'Work', 'Sharing', 'Sync history']
+const titles = (p) => ['Home', 'Profile', ...(withBoards(p) ? ['Job boards'] : []), 'Applications', ...(withTeam(p) ? ['Questions'] : []), 'Work', 'Sharing', 'Sync history']
+let jobFilter = 'all', jobLimit = 15, catalog
 let state,
-  tab = 'Profile',
+  tab = 'Home',
   timer,
   busy = false,
   dirty = false,
@@ -169,10 +172,10 @@ function confirmAction(text) {
   if (!window.confirm(text)) throw Error('Canceled.')
 }
 function offlineLabel(p) {
+  if (!navigator.onLine) return telegramSession ? 'Offline · Reconnect to sync' : 'Offline · Saved on this device'
+  if (p?.error) return p.error
   if (telegramSession)
     return p.pending?.length ? 'Waiting to sync. Keep this window open.' : (webLogin ? 'Signed in with Telegram · Synced online' : 'Telegram session · Stored on the host')
-  if (!navigator.onLine) return 'Offline · Saved on this device'
-  if (p?.error) return p.error
   if (p?.pending?.length) return p.pending.length + ' waiting to sync'
   if (p?.updated) return 'Last sync ' + format(p.updated)
   return 'Saved on this device'
@@ -186,11 +189,136 @@ function roleLabel(p) {
   return { owner: 'You own this profile', manager: 'You manage this profile', viewer: 'View only' }[p.role]
 }
 function header(p) {
-  return `<aside><div class="brand"><b aria-hidden="true">F</b> Free Job Apps</div>
- <div class="rail"><div class="row between"><small>Applicants</small>${state.auth?.canCreate === false ? '' : `${button('new', '+ New', '', 'small')}`}</div>
- <nav aria-label="Applicants">${state.profiles.map((x) => `<button type="button" data-action="select" data-key="${h(x.id)}" class="profile ${x.id === p?.id ? 'selected' : ''}"><span class="avatar">${h(x.name.slice(0, 1).toUpperCase())}</span><span>${h(x.name)}<em>${h(roleLabel(x))}</em></span>${railBadge(x)}</button>`).join('')}</nav>
- <div class="tools"><button type="button" class="railbtn" data-install hidden>Install app</button>${button('join', 'Join a profile', '', 'railbtn')}${ext ? button('import', 'Import from extension', '', 'railbtn') : ''}
- ${button('account', state.auth?.account.name || 'Sign in or register', '', 'railbtn account')}</div></div></aside>`
+  const account = state.auth?.account
+  const switcher = `<details class="switcher"><summary>
+    <span class="avatar">${h((p?.name || account?.name || 'F').slice(0,1).toUpperCase())}</span>
+    <span class="switch-name">${h(p?.name || account?.name || 'Account')}</span>
+    ${p ? railBadge(p) : ''}${icon('down')}</summary>
+    <aside><div class="row between"><small>Applicants</small>
+    ${state.auth?.canCreate === false ? '' : button('new','+ New','','small')}</div>
+    <nav aria-label="Applicants">${state.profiles.map(x =>
+    `<button type="button" data-action="select" data-key="${h(x.id)}" class="profile ${x.id === p?.id ? 'selected' : ''}"><span class="avatar">${h(x.name.slice(0,1).toUpperCase())}</span><span>${h(x.name)}<em>${h(roleLabel(x))}</em></span>${railBadge(x)}</button>`).join('')}</nav>
+    ${p ? `<div class="shortcuts">${titles(p).filter(t => !['Home','Applications','Profile'].includes(t)).map(t=>button('page',t,t)).join('')}</div>` : ''}
+    <div class="account-list"><button type="button" data-install hidden>Install app</button>
+      ${button('join','Join a profile') }${ext ? button('import','Import from extension') : ''}
+      ${button('account',account?.name || 'Sign in or register')}
+      ${webLogin ? button('logout','Sign out') : ''}
+    </div></aside></details>`
+  return `<div class="topbar"><div class="top-inner">
+    <div class="wordmark">${mark} Free Job Apps</div>
+    ${p ? navigation(tab) : ''}${switcher}</div></div>`
+}
+// Keep the editor and its write lock available while fetching the dashboard.
+// The in-memory context is deliberately discarded on account or applicant change.
+function forgetCatalog() {
+  clearTimeout(catalog?.timer)
+  catalog = undefined
+  boardUI.clear()
+}
+function live(ctx) {
+  const p = current()
+  return ctx && catalog === ctx && telegramReady && !state.auth?.locked &&
+    ctx.token === state.auth?.token && p?.id === ctx.id && withBoards(p) &&
+    p.role === ctx.role && p.canSubmit === ctx.canSubmit && p.telegram?.enabled === ctx.enabled
+}
+function boardContext(p) {
+  if (catalog && !live(catalog)) forgetCatalog()
+  if (!withBoards(p) || !telegramReady || state.auth?.locked) return
+  return catalog ??= {id:p.id, role:p.role, canSubmit:p.canSubmit, enabled:p.telegram?.enabled,
+    token:state.auth.token, value:'', at:0}
+}
+function updateView(ctx) {
+  if (!live(ctx)) return
+  if (dialog.open || dirty || busy || app.querySelector('.inline-answer :focus')) {
+    stale = true
+    return
+  }
+  if (['Home','Job boards','Applications'].includes(tab)) render()
+}
+async function updateCatalog(ctx, force = false) {
+  if (!live(ctx) || ctx.loading || ctx.posting || dialog.open || dirty || busy) return
+  const prior = boardUI.catalog(current())
+  if (!force && (prior || ctx.error) && Date.now() - ctx.at < 30000) return
+  ctx.loading = true
+  try {
+    const result = await api(state,'boards',{profile:ctx.id,op:'list'})
+    if (!live(ctx) || prior !== boardUI.catalog(current()) || ctx.posting) return
+    if (prior && (dirty || busy || dialog.open)) return
+    // Use the same board URL and permission filtering as the management page.
+    if (tab === 'Job boards' && prior && !force) return
+    await boardUI.run('board-load',{},current(),async () => result)
+    if (!live(ctx)) return
+    ctx.at = Date.now()
+    ctx.error = false
+    const latest = boardUI.catalog(current())?.links || []
+    if (ctx.request?.ref) ctx.request = latest.find(x => x.ref === ctx.request.ref) || ctx.request
+    else if (!ctx.request && latest.length) ctx.request = latest[0]
+  } catch {
+    if (!live(ctx) || prior !== boardUI.catalog(current()) || ctx.posting || (prior && (busy || dialog.open))) return
+    ctx.error = true
+    ctx.at = Date.now()
+    boardUI.clear()
+  } finally {
+    ctx.loading = false
+  }
+  updateView(ctx)
+}
+function followLink(ctx, step = 0) {
+  clearTimeout(ctx.timer)
+  const ref = ctx.request?.ref
+  if (!ref || !['checking','queued','unknown'].includes(ctx.request.state) || step >= 5) return
+  ctx.timer = setTimeout(async () => {
+    if (!live(ctx) || ctx.request?.ref !== ref) return
+    try {
+      const result = await api(state,'boards',{profile:ctx.id,op:'link-status',ref})
+      if (!live(ctx) || ctx.request?.ref !== ref || result.ref !== ref) return
+      ctx.request = result
+      if (result.job) schedule()
+      updateView(ctx)
+    } catch {
+      if (!live(ctx) || ctx.request?.ref !== ref) return
+      if (step === 4) {
+        ctx.request.message = 'Status unavailable. Check Applications before trying again.'
+        updateView(ctx)
+      }
+    }
+    followLink(ctx,step+1)
+  },[1500,2500,4000,8000,12000][step])
+}
+async function sendLink(ctx,data,form) {
+  if (!live(ctx) || ctx.posting || !form?.isConnected) return
+  const feed = boardUI.catalog(current())
+  const apply = data.intent === 'apply'
+  const url = postingLink(data.url.trim())
+  if (!url) return notice('Paste a public link to one job, without login codes.')
+  if (!feed?.linkImport || (apply && (!feed.linkApply || !current().canSubmit || feed.mode !== 'auto')) ||
+      (!apply && data.intent !== 'draft')) return notice('Check your access and application mode.')
+  ctx.posting = true
+  clearTimeout(ctx.timer)
+  ctx.request = {message:apply ? 'Checking this job and your permission…' : 'Saving this job…'}
+  const box = form.closest('.link-box')
+  box.querySelectorAll('input,button').forEach(x => { x.disabled = true })
+  box.querySelector('[role=status]').textContent = ctx.request.message
+  try {
+    const result = await api(state,'boards',{profile:ctx.id,op:apply ? 'apply-link' : 'draft-link',url})
+    if (!live(ctx)) return
+    ctx.request = result
+    if (result.state !== 'failed') ctx.value = ''
+    followLink(ctx)
+    schedule()
+  } catch (e) {
+    if (!live(ctx)) return
+    ctx.request = {message:e.status && e.status < 500 ? e.message :
+      'Response missing. Check Applications before trying again.'}
+  } finally {
+    ctx.posting = false
+    if (box.isConnected) {
+      box.querySelectorAll('input,button').forEach(x => { x.disabled = false })
+      box.querySelector('[role=status]').textContent = ctx.request.message
+      form.elements.url.value = ctx.value
+    }
+    updateView(ctx)
+  }
 }
 function browserSignIn() {
   if (window.top !== window)
@@ -236,7 +364,13 @@ function browserOffer() {
     <p>Never share it or send it in a chat.</p>${button('issue-web-code', 'Show code', '', 'primary')}`)
 }
 function render() {
-  if (tab !== 'Job boards' || !telegramReady || !withBoards(current()) || state.auth?.locked) boardUI.clear()
+  const ctx = boardContext(current())
+  const previous = document.activeElement
+  const editingLink = previous?.matches?.('form[data-action="quick-link"] input')
+  const priorList = app.querySelector('.job-list')
+  const expanded = priorList && priorList.dataset.profile === state?.active && !focusJob ?
+    new Set([...priorList.querySelectorAll('details[data-job][open]')].map(el=>el.dataset.job)) : null
+  const menuOpen = !!app.querySelector('details.switcher[open]')
   if (webLogin && (!telegramReady || !state.auth || state.auth.locked)) {
     dirty = stale = false
     telegramReady = false
@@ -250,29 +384,51 @@ function render() {
   }
   const p = current()
   const snapshot = p && materialize(p.log)
-  if (p && !titles(p).includes(tab)) tab = 'Profile'
-  const team = withTeam(p) && teamFor(p)
+  if (p && !titles(p).includes(tab)) tab = 'Home'
+  const team = withTeam(p) ? teamFor(p) : undefined
   const uid = state.auth?.account.id
   const waiting = p && unread(p)
   const approvals = p && pendingApprovals(p)
+  const feed = ctx && (boardUI.catalog(p) || {error:ctx.error})
+  const composer = tab === 'Job boards' && ctx && overview.linkBox(p,feed,ctx.value,ctx.request)
   const main = p
-    ? `<header><div><small>${h(roleLabel(p))}${p.owner && (!telegramSession || p.role !== 'owner') ? ' · Owned by ' + h(p.owner) : ''}</small>
- <h1>${h(p.name)}</h1><p class="muted">${h(offlineLabel(p))}</p></div>${button('sync', 'Sync now')}</header>
-  ${(waiting && tab !== 'Questions') || (approvals && tab !== 'Sharing') ?
-      `<div class="next-steps" role="status">
-        ${waiting && tab !== 'Questions' ? button('page', 'Needs you · ' + waiting + (waiting === 1 ? ' question' : ' questions'), 'Questions', 'small') : ''}
-        ${approvals && tab !== 'Sharing' ? button('page', 'Review Telegram requests · ' + approvals, 'Sharing', 'small') : ''}
-      </div>` : ''}
- ${pendingJob && withBoards(p) ? button('pick-applicant', 'Choose applicant for Telegram link') : ''}
- <nav class="tabs" aria-label="Profile pages">${titles(p).map((t) => button('page', t, t, t === tab ? 'on' : '')).join('')}</nav>
- <div class="stack">${tab === 'Profile' ? profileView(p, snapshot) : tab === 'Job boards' ? boardUI.show(p, state.auth?.deliveryEnabled) : tab === 'Applications' ? jobs(p, snapshot, team, uid) : tab === 'Questions' ? teamUI.inbox(team, uid, snapshot) : tab === 'Sync history' ? historyView(p) : tab === 'Work' ? renderWork(p, workSnapshot(p, snapshot)) : sharing(p)}</div>`
+    ? `<div class="context">
+      <div><strong>${tab === 'Home' ? h(p.name) : h(tab)}</strong>
+        <span>${tab === 'Home' ? h(roleLabel(p)) : h(p.name)}${p.owner && p.role !== 'owner' ? ' · Owner ' + h(p.owner) : ''}</span></div>
+      ${tab === 'Home' ? (withTeam(p) ? button('page',waiting ? 'Questions · ' + waiting : 'Questions','Questions','home-text') : '') : button('page','Home','Home','home-text')}
+    </div>
+    ${tab !== 'Home' && waiting && tab !== 'Questions' ? button('page','Needs you · ' + waiting,'Questions','small') : ''}
+    ${tab !== 'Home' && approvals && tab !== 'Sharing' ? button('page','Review Telegram requests · ' + approvals,'Sharing','small') : ''}
+    ${pendingJob && withBoards(p) ? button('pick-applicant', 'Choose applicant for Telegram link') : ''}
+    <div class="stack page-content">${tab === 'Home' ?
+      overview.home({p,s:snapshot,team,uid,receipts:firstSubmissions(snapshot.submissions),feed,
+        value:ctx?.value,request:ctx?.request,device:deviceApply?.status(state,p,snapshot),approvals}) :
+      tab === 'Profile' ? profileView(p, snapshot) :
+      tab === 'Job boards' ? (feed?.boards ? boardUI.show(p,state.auth?.deliveryEnabled,composer) :
+        (composer || (feed?.error ? button('retry-boards','Retry') : '<p role="status">Loading boards…</p>'))) :
+      tab === 'Applications' ? jobs(p,snapshot,team,uid) :
+      tab === 'Questions' ? teamUI.inbox(team,uid,snapshot) :
+      tab === 'Sync history' ? historyView(p) : tab === 'Work' ? renderWork(p,workSnapshot(p,snapshot)) : sharing(p)}</div>
+    <footer class="sync-line">${h(offlineLabel(p))} ${button('sync','Sync now','','home-text')}</footer>`
     : `<section class="welcome"><small>Workspace</small><h1>${state.auth?.approvalPending ? 'Waiting for approval' : 'Who are you helping?'}</h1>
  <p>${telegramSession ? (state.auth?.approvalPending ? 'Compare the confirmation code with the person who invited you. Sync again after they accept.' : state.auth?.canCreate === false ? 'Ask for a new invitation to open another profile.' : 'Create an applicant profile or join someone else’s.') : 'Keep applications, resumes and updates together for each person. Start on this device or sign in to share a profile.'}</p>
  <div class="row">${state.auth?.canCreate === false ? '' : `${button('new', 'Create a profile', '', 'primary')}`}${button('join', 'Join a profile')}${telegramSession ? button('sync', 'Sync now') : ''}</div></section>
  ${telegramSession ? '' : `<section class="grid"><div class="card"><h2>On this device</h2><p>Work offline. Pair directly with another device when you want to share updates.</p>${ext ? button('import', 'Import from extension') : ''}</div>
  <div class="card"><h2>On a trusted host</h2><p>Use one account across devices. Invite people as managers or viewers and control access.</p>${button('account', state.auth ? 'Manage account' : 'Sign in or register')}</div></section>`}`
-  const identity = webLogin ? `<div class="web-identity row between"><span>Signed in as <b>${h(state.auth.account.name)}</b></span>${button('logout', 'Sign out', '', 'small')}</div>` : ''
-  app.innerHTML = header(p) + `<main>${identity}<div id="sync-status" role="status"></div>${main}</main>`
+  app.innerHTML = header(p) + `<main class="workspace-page"><div id="sync-status" role="status"></div>${main}</main>`
+  if (expanded) for (const el of app.querySelectorAll('details[data-job]')) {
+    if (expanded.has(el.dataset.job)) el.open = true
+  }
+  if (menuOpen && previous?.closest('.switcher') && !dialog.open) app.querySelector('.switcher').open = true
+  const input = app.querySelector('form[data-action="quick-link"] input')
+  if (ctx?.posting && input) {
+    input.form.querySelectorAll('input,button').forEach(x => {x.disabled = true})
+  } else if (editingLink && input && previous.value === input.value) {
+    input.focus({preventScroll:true})
+    input.setSelectionRange(previous.selectionStart,previous.selectionEnd)
+  }
+  if (ctx && ['Home','Job boards'].includes(tab) && (!feed.boards || tab === 'Home'))
+    setTimeout(() => updateCatalog(ctx), 0)
   if (focusJob) {
     const card = app.querySelector('[data-open-posting]')
     if (card) card.scrollIntoView({ block: 'start' })
@@ -310,7 +466,8 @@ function profileView(p, s) {
     attr = lock ? 'readonly' : ''
   const extra = Object.keys(s.fields).filter((k) => !Object.hasOwn(standard, k))
   const link = hosted(p) && state.auth?.telegramEnabled
-  return `${link ? `<div class="telegram-entry">
+  return `<div class="profile-tools">${['Sharing','Work','Sync history'].map(t => button('page',t,t)).join('')}</div>
+    ${link ? `<div class="telegram-entry">
       <span>${p.telegram?.enabled ? 'Connected to Telegram' : 'Telegram for ' + h(p.name)}</span>
       ${button('page', p.telegram?.enabled ? 'Manage Telegram' : 'Link to Telegram', 'Sharing', 'small')}</div>` : ''}
     <section class="card"><div class="row between"><h2>Applicant details</h2>${lock ? 'Read only' : button('field', 'Add field')}</div>
@@ -432,7 +589,8 @@ async function reviewLink(profile) {
   else {
     await run('page', { key: 'Job boards' })
     if (!boardUI.prefill(pendingJob)) throw Error('Review this posting in Job boards.')
-    notice('Check /drafts in Telegram for automatic imports. You can also preview the job here.')
+    boardContext(p).value = pendingJob
+    notice('This link is ready in Job boards. Existing applications won’t be sent twice.')
   }
   pendingJob = ''
 }
@@ -441,19 +599,34 @@ function jobs(p, s, team, uid) {
   const locked = p.role === 'viewer'
   const panel = ext && p.mode === 'local' && p.role === 'owner' && p.preferences?.extension
   const submitted = firstSubmissions(s.submissions)
-  return `${deviceApply?.summary(state,p,s) || ''}<section class="card"><div class="row between"><h2>Applications</h2>${locked ? '' : button('job', 'Add application', '', 'primary')}</div>
- ${applicationProgress(s.applications, team, submitted, s.settings[checkinKey], p.role === 'owner')}
+  const focus = focusJob?.profile === p.id && focusJob.id
+  if (focus) jobFilter = 'all'
+  const list = timeline(p,s,submitted).filter(x =>
+    jobFilter === 'all' || (jobFilter === 'sent' ? !!x.receipt : !x.receipt))
+  if (focus) {
+    const i = list.findIndex(x => x.id === focus)
+    if (i > 0) list.unshift(...list.splice(i,1))
+  }
+  return `${deviceApply?.summary(state,p,s) || ''}<section class="card job-list" data-profile="${h(p.id)}"><div class="row between"><h2>Applications</h2>${locked ? '' : button('job','+ Add job','','primary')}</div>
+ <div class="job-filters" role="group" aria-label="Show applications">${[['all','All'],['open','Open'],['sent','Submitted']].map(([value,label]) =>
+    `<button data-action="filter-jobs" data-key="${value}" aria-pressed="${jobFilter === value}">${label}</button>`).join('')}</div>
  ${
-   Object.entries(s.applications)
-     .map(([id, a]) => {
+   list.slice(0,jobLimit)
+     .map(({id, a}) => {
        const editable = canHandle(p, id)
        const onHold = withTeam(p) && (!team || paused(team, id))
        const record = submitted.get(id)
        const opened = focusJob?.profile === p.id && focusJob.id === id
        const board = withBoards(p)
        const workday = board && /^https:\/\/[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com\//i.test(a.url)
-       return `<article${opened ? ' data-open-posting' : ''}><small>Saved stage · ${h(a.status || 'Considering')}</small><h3>${h(a.title)} · ${h(a.company)}</h3>
- <p>${record ? 'Submission recorded · ' + h(Number.isFinite(record.time) ? format(record.time) : record.at) : 'No submission recorded'}</p>
+       const question = team?.questions.find(q => q.job === id && q.answer == null && q.assignee === uid && team.jobs[id]?.status !== 'skipped')
+       const outcome = catalog?.request?.job === id ? catalog.request : boardUI.catalog(p)?.links.find(r => r.job === id)
+       const blocked = question || team?.questions.find(q => q.job === id && q.answer == null)
+       const label = jobLabel(a,record,team?.jobs[id],blocked,uid,outcome)
+       return `<details class="job-detail" data-job="${h(id)}"${opened ? ' open data-open-posting' : ''}><summary>
+       <span><strong>${h(a.title || 'Saved posting')}</strong><span>${h(a.company)}</span></span>
+       <span class="activity-state ${record ? 'success' : question || outcome?.state === 'unknown' ? 'attention' : ''}">${h(label)}</span>${icon('down')}</summary>
+       <div class="job-content"><p>${record ? 'Submission recorded · ' + h(Number.isFinite(record.time) ? format(record.time) : record.at) : h(outcome?.message || 'No submission recorded')}</p>
  ${!record && board && team ? boardUI.nextStep(team, id, uid) : ''}
  ${team ? teamUI.jobLine(team, id, uid, !!record, state.auth.postingsEnabled && a.url) : ''}
  ${!record && workday ? '<p>Check Job boards for Workday Auto-apply and delivery status. If a result is uncertain, check the employer site before trying again.</p>' : ''}
@@ -465,15 +638,17 @@ function jobs(p, s, team, uid) {
  ${p.canSubmit && editable && !record && !onHold ? (a.url ? button('handoff', board ? 'View original posting' : 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
  ${withBoards(p) && p.role === 'owner' && p.canSubmit && !record && !onHold && /^https:\/\/[a-z0-9-]+\.recruitee\.com\/o\//i.test(a.url) ? button('delivery-select', 'Check eligibility', id) : ''}
  ${hosted(p) && state.auth.browserEnabled && editable && !onHold ? button('hostdraft', 'Create hosted draft PDF', id) : ''}</div>
- </article>`
-     })
-     .join('') || '<p>Save a job here to track drafts, interviews and offers.</p>'
+ </div></details>`
+     }).join('') || '<p>No jobs in this view yet.</p>'
  }
- </section><section class="card"><h2>Submission log</h2><p>Confirmed applications appear here. If you applied elsewhere, choose Record submission. Entries stay in history.</p>${Object.values(
-   s.submissions,
- )
-   .map((x) => `<p class="line">${h(x.title || x.job)} · ${h(x.at)}</p>`)
-   .join('')}</section>`
+ ${list.length > jobLimit ? button('more-jobs','Show more jobs') : ''}
+ </section><details class="card history"><summary>Progress and check-ins</summary>
+ ${applicationProgress(s.applications, team, submitted, s.settings[checkinKey], p.role === 'owner')}</details>
+ <details class="card history"><summary>Submission log · ${Object.keys(s.submissions).length}</summary>
+ <p>For jobs you submitted elsewhere, choose Record submission on the job.</p>${Object.values(s.submissions)
+   .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))
+   .map((x) => `<p class="line">${h(x.title || x.job)} · ${h(Number.isFinite(Date.parse(x.at)) ? format(Date.parse(x.at)) : x.at)}</p>`)
+   .join('')}</details>`
 }
 function sharing(p) {
   if (hosted(p))
@@ -677,8 +852,10 @@ function modalAction(action, key, p, s) {
   }
 }
 function moved() {
-  boardUI.clear()
-  tab = 'Profile'
+  forgetCatalog()
+  tab = 'Home'
+  jobFilter = 'all'
+  jobLimit = 15
   historyLimit = 30
   dialog.close()
   stopDirect()
@@ -755,7 +932,15 @@ async function teamAction(action, data, p, call) {
   if (name === 'ask') tab = 'Questions'
   if (name === 'answer') {
     const q = team.questions.find((q) => q.id === data.id)
-    notice(q && team.jobs[q.job]?.status === 'review' ? 'Answer saved. Ready for review.' : 'Answer saved.')
+    const title = q && materialize(p.log).applications[q.job]?.company
+    const waiting = q && team.questions.some(x => x.job === q.job && x.answer == null)
+    notice((title ? title + ' · ' : '') + (waiting ? 'Saved. More answers needed.' :
+      q && team.jobs[q.job]?.status === 'review' ? 'Answer saved. Ready for review.' :
+      'Answer saved. Eligible applications can resume.'))
+    if (q && catalog?.request?.job === q.job && !waiting) {
+      catalog.request = {...catalog.request,state:'checking',message:'Answer saved. Checking status…'}
+      followLink(catalog)
+    }
   } else notice(({ ask: 'Question saved.', redirect: 'Question reassigned.', assign: 'Assignment saved.',
     event: 'Team updated.', forget: 'Answer removed from reuse.' })[name])
 }
@@ -904,6 +1089,7 @@ async function run(action, data, origin) {
   if (action.startsWith('board-')) {
     if (!withBoards(p)) throw Error('Reopen the app in Telegram.')
     if (action === 'board-preview' && p.role !== 'viewer') {
+      if (!boardUI.catalog(p)) await run('board-load', {})
       await syncHosted(state, p)
       if (openPosting(p, data.url)) return notice('Opened the saved application for ' + p.name + '.')
     }
@@ -945,6 +1131,7 @@ async function run(action, data, origin) {
       await run('save-job', { title: job.title, company: job.company, url: job.url, status: 'Draft',
         notes: [job.location, job.text].filter(Boolean).join('\n\n').slice(0, 64000) })
       openPosting(p, job.url)
+      if (catalog) catalog.value = ''
       notice('Draft added for ' + p.name + '. Keep this window open until it syncs.')
     }, savedPdfs, s.fields.email)
   }
@@ -1052,7 +1239,6 @@ async function run(action, data, origin) {
       state.active = auth.joined || first?.id || state.profiles.find(hosted)?.id || state.active
       if (auth.joined) notice(issue || 'You now have manager access.')
       moved()
-      if (first) tab = 'Questions'
       if (pendingJob && !auth.joined && withBoards(current())) {
         try {
           await reviewLink()
@@ -1485,6 +1671,10 @@ async function hostPermission(raw) {
   if (!(await chrome.permissions.request({ origins: [url + '/*'] }))) throw Error('Host permission was declined.')
 }
 async function action(name, data = {}, origin) {
+  if (name === 'quick-link') {
+    if (data.intent !== 'preview') return sendLink(catalog,data,origin)
+    name = 'board-preview'
+  }
   if (busy) {
     notice('A sync or save is in progress. Please try again in a moment.')
     return
@@ -1603,6 +1793,37 @@ async function action(name, data = {}, origin) {
       confirmAction('Discard the unsaved form changes?')
       render()
     }
+    if (name === 'retry-boards') {
+      const ctx = catalog
+      if (live(ctx)) {
+        ctx.error = false
+        ctx.at = 0
+        render()
+      }
+      return
+    }
+    if (p && ['page','open-job','filter-jobs','more-jobs'].includes(name)) {
+      if (name === 'more-jobs') {
+        jobLimit += 15
+        return render()
+      }
+      const next = name === 'page' ? data.key : 'Applications'
+      if (!titles(p).includes(next)) throw Error('This page isn’t available for this applicant.')
+      if (name === 'open-job') {
+        if (!Object.hasOwn(materialize(p.log).applications,data.key)) {
+          schedule()
+          return notice('This job is syncing. It will appear in Applications.')
+        }
+        focusJob = {profile:p.id,id:data.key}
+      }
+      jobFilter = name === 'filter-jobs' && ['open','sent'].includes(data.key) ? data.key : 'all'
+      jobLimit = 15
+      historyLimit = 30
+      tab = next
+      render()
+      if (name !== 'open-job') window.scrollTo(0,0)
+      return
+    }
     if (['new', 'join', 'account', 'job', 'field', 'pair', 'invite', 'direct'].includes(name))
       return modalAction(name, data.key, p, p && materialize(p.log))
     if (['team-compose','team-reply','team-choose','team-events'].includes(name))
@@ -1630,6 +1851,12 @@ async function action(name, data = {}, origin) {
         if (input.name === 'id' || (name === 'save-job' && !data.id)) continue
         if (input.value === input.defaultValue) delete data[input.name]
       }
+    }
+    if (name === 'team-answer' && !data.answer?.trim()) throw Error('Enter your answer first.')
+    if (name === 'team-answer' && origin?.isConnected) {
+      const question = teamFor(p)?.questions.find(q => q.id === data.id)
+      if (!question || question.answer != null || question.assignee !== state.auth.account.id ||
+          teamFor(p).jobs[question.job]?.status === 'skipped') throw Error('This question has changed. Refresh to see the latest request.')
     }
     await mutate(() => run(name, data, origin))
     if (name !== 'sync' && !name.startsWith('work-draft')) schedule()
@@ -1747,10 +1974,19 @@ dialog.addEventListener('close', () => {
   resetView()
 })
 document.addEventListener('click', (e) => {
+  const menu = app.querySelector('.switcher[open]')
+  if (menu && (!menu.contains(e.target) || e.target.closest('button'))) menu.open = false
   const target = e.target.closest('button[data-action]')
   if (!target) return
   e.preventDefault()
   action(target.dataset.action, { key: target.dataset.key })
+})
+document.addEventListener('keydown', e => {
+  const menu = app.querySelector('.switcher[open]')
+  if (e.key === 'Escape' && menu) {
+    menu.open = false
+    menu.querySelector('summary').focus()
+  }
 })
 document.addEventListener('submit', (e) => {
   e.preventDefault()
@@ -1761,7 +1997,20 @@ document.addEventListener('submit', (e) => {
     e.target.elements.browserCode.value = ''
   }
   if (e.target.dataset.action === 'tg-ai-connect') e.target.elements.providerKey.value = ''
-  action(e.target.dataset.action, values, e.target)
+  const trigger = e.submitter
+  const text = trigger?.textContent
+  if (trigger && !busy) {
+    trigger.disabled = true
+    trigger.setAttribute('aria-busy','true')
+    if (e.target.dataset.action === 'team-answer') trigger.textContent = 'Saving…'
+  }
+  action(e.target.dataset.action, values, e.target).finally(() => {
+    if (trigger?.isConnected && trigger.getAttribute('aria-busy')) {
+      trigger.removeAttribute('aria-busy')
+      trigger.disabled = false
+      if (e.target.dataset.action === 'team-answer') trigger.textContent = text
+    }
+  })
 })
 dialog.addEventListener('input', (e) => {
   if (e.target.matches('form[data-action="import-copy"] select[name="id"]')) {
@@ -1782,10 +2031,14 @@ dialog.addEventListener('change', (e) => {
     teamUI.updateRecipient(e.target, teamFor(current()), state.auth.account.id)
 })
 app.addEventListener('input', (e) => {
+  if (e.target.closest('[data-action="quick-link"]') && catalog) {
+    catalog.value = e.target.value
+    return
+  }
   if (!e.target.closest('[data-action="web-signin"]')) dirty = true
 })
 app.addEventListener('change', (e) => {
-  if (!e.target.closest('[data-action="web-signin"]')) dirty = true
+  if (!e.target.closest('[data-action="web-signin"],[data-action="quick-link"]')) dirty = true
 })
 channel.onmessage = async (e) => {
   if (!telegramReady || !state) return
@@ -1800,7 +2053,12 @@ channel.onmessage = async (e) => {
     resetView()
   }
 }
-window.addEventListener('online', () => { schedule(); wakeDevice() })
+window.addEventListener('online', () => {
+  schedule()
+  wakeDevice()
+  if (catalog && (tab === 'Home' || (tab === 'Job boards' && !boardUI.catalog(current()))))
+    updateCatalog(catalog,true)
+})
 if (telegramSession)
   window.addEventListener('beforeunload', (event) => {
     if (dirty || state?.profiles.some((p) => p.pending?.length)) {
@@ -1876,6 +2134,9 @@ async function start() {
   if (!ext && !initData && 'serviceWorker' in navigator)
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => notice(webLogin ? 'App installation is unavailable in this browser.' : 'Offline loading unavailable in this browser.'))
   setInterval(background, 30000)
+  setInterval(() => {
+    if (tab === 'Home' && !document.hidden && navigator.onLine && catalog) updateCatalog(catalog)
+  }, 45000)
   wakeDevice()
   schedule()
 }

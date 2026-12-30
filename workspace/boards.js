@@ -595,7 +595,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         <p>${rule.continuous ? (row?.watch?.schedule ? 'Eligible matches can be submitted within 10 minutes of the Auto-apply time.' : 'Eligible matches can be submitted automatically at each check.') : 'One application approved' + (rule.expires < ongoingUntil ? ' until ' + h(checkedAt(rule.expires)) : '') + '.'}
           Choosing Save drafts only, stopping scans or changing this schedule ends permission.</p>
         ${rule.continuous && rule.catchUp && row?.watch?.schedule ? '<p>If the computer misses that window, it can apply when it reconnects.</p>' : ''}
-        ${rule.direct ? '<p>The bot can also apply immediately to matching links you or an authorized manager send on Telegram.</p>' : ''}
+        ${rule.direct ? (rule.workspaceLinks ? '<p>Matching links from you or an authorized manager can apply immediately in this app and Telegram.</p>' : '<p>Immediate links are approved for Telegram only. To include this app, turn off this rule and set it up again.</p>') : ''}
         ${btn('disarm', rule.continuous ? 'Turn off Recruitee Auto-apply' : 'Cancel preapproval', rule.id, 'danger')}` : ''}
       ${rule.reason || (rule.state === 'armed' && progress) ? `<p>${h(rule.reason || progress)}</p>` : ''}
       ${url ? link(url, 'View posting') : ''}
@@ -612,25 +612,25 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       </div>` : `<span class="tag">${auto ? 'Auto-apply' : 'Save drafts only'}</span>`}</div>
       <p>${auto ? 'The owner approves a search and résumé once on a supported Workday or Recruitee board. Eligible matches then go to the employer automatically. Check Questions for missing details.' :
         'Automatic submissions are off. Saved jobs stay in Applications.'}</p>
-      ${auto ? '<p>Saving a job or schedule alone does not submit it. Other sites require manual submission.</p>' : ''}
+      ${auto ? '<p>Save only skips automatic delivery for that job. Other sites require manual submission.</p>' : ''}
       ${owner && view.rule ? ruleStatus(view.rule) : ''}
     </section>`
   }
 
-  function show(p, deliveryEnabled) {
+  function show(p, deliveryEnabled, composer = '') {
     if (!matches(p) || !view.boards) {
       clear()
       return `<section class="card boards"><h2>Job boards</h2>${btn('load', 'Load job boards')}</section>`
     }
     const owner = p.role === 'owner'
     const editor = owner || p.role === 'manager'
-    return `${modePanel(owner)}${editor ? `<section class="card boards board-paste">
+    return `${modePanel(owner)}${composer || (editor ? `<section class="card boards board-paste">
       <div class="row between"><h2>Paste a job link</h2>${btn('help', 'Help', '', 'subtle')}</div>
       <form class="board-form" data-action="board-preview">
         ${field('Public posting URL for ' + p.name, 'url', view.url, urlAttrs)}${submit('Preview job')}
       </form>
       <p>Use a public link, including Workday or LinkedIn. If the preview fails, save just the link for review.</p>
-    </section>` : ''}
+    </section>` : '')}
     <section class="card boards">
       <div class="row between"><h2>Saved boards</h2>${editor ? btn('new', '+ Add board') : ''}</div>
       ${editor && p.telegram?.enabled && deliveryEnabled ? `<div class="board-alerts">
@@ -739,7 +739,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       ${row.watch.schedule ? `<label class="check"><input type="checkbox" name="catchUp" checked>
         If the computer running this search misses the 10-minute Auto-apply window, allow it to apply when it reconnects.</label>` :
         `<label class="check"><input type="checkbox" name="direct" checked>
-        Also apply immediately to matching Telegram links sent for my profile by me or a manager with submission access.</label>`}
+        Also apply immediately to matching links I send in Telegram or Free Job Apps. Include links from my managers with submission access.</label>`}
       <label>Resume PDF<select name="doc" required><option value="">Choose a PDF</option>
         ${documents.map((doc) => `<option value="${h(doc.id)}">${h(doc.name)}</option>`).join('')}</select></label>
       ${submit('Continue')}</form>`)
@@ -756,7 +756,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       ${plan.schedule ? dailyTimes(plan.schedule) +
         '<p>After a successful scan, applications can go out within 10 minutes of the Auto-apply time.</p>' : '<p>Applications can go out at each 12-hour check.</p>'}
       ${plan.schedule && plan.catchUp ? '<p>You also allow missed applications to go out when the computer reconnects, even after the 10-minute window.</p>' : ''}
-      ${plan.direct ? '<p>The Telegram bot can also apply immediately with this PDF when you or a manager with submission access sends a matching link. If a phone number is missing, your reply can trigger submission.</p>' : ''}
+      ${plan.direct ? '<p>Matching links you or an authorized manager send in Telegram or Free Job Apps can submit immediately with this PDF. If your phone number is missing, answering can trigger submission.</p>' : ''}
       <p>Multiple eligible applications can be sent with these details and PDF. Existing postings count. Changing the schedule ends permission.</p>
       <p>If the employer requires a phone number, we’ll use the one in your profile or ask you in Questions for this job. Finish manually if the form needs other answers. Check any unconfirmed delivery before applying again.</p>
       <label class="check"><input type="checkbox" name="approve" required> I allow automatic submissions to this employer for matching jobs until I turn this off.</label>
@@ -813,7 +813,9 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         }
         boards.push(row)
       }
-      view = { id: p.id, role: p.role, boards, mode: result.mode }
+      view = { id: p.id, role: p.role, boards, mode: result.mode,
+        links: Array.isArray(result.links) ? result.links : [],
+        linkImport: result.linkImport === true, linkApply: result.linkApply === true }
       if (p.role === 'owner' && result.rule) view.rule = result.rule
       if (body.op === 'watch') {
         const saved = boards.find(board => board.id === body.id)?.watch
@@ -831,7 +833,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     if (action === 'board-help') return help()
     if (action === 'board-preview') {
       const url = postingLink(requireLink(data.url))
-      if (!url) throw Error('Paste a public LinkedIn link to one job.')
+      if (!url) throw Error('Paste a public link to one job, without login codes.')
       let job
       try {
         job = await request({ op: 'preview', url })
@@ -965,6 +967,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       if (action === 'board-plan') {
         const scope = { title: '', location: '', ...applicationScope(data, row.watch.query, 240),
           direct: !row.watch.schedule && data.direct === 'on',
+          workspaceLinks: !row.watch.schedule && data.direct === 'on',
           ...(row.watch.schedule && { catchUp: data.catchUp === 'on' }) }
         const pdf = documents.find((doc) => doc.id === data.doc)
         if (view.setup !== row.id || !pdf) throw Error('Choose a saved resume PDF first.')
@@ -973,6 +976,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         if (plan.id !== row.id || plan.host !== new URL(row.url).hostname || plan.file !== pdf.name ||
             !sameSchedule(row.watch.schedule, plan.schedule) || plan.query !== row.watch.query ||
             plan.continuous !== true || plan.matchSchedule !== scope.matchSchedule || (plan.direct ?? false) !== scope.direct ||
+            (plan.workspaceLinks ?? false) !== scope.workspaceLinks ||
             (plan.catchUp ?? false) !== (scope.catchUp ?? false) ||
             plan.title !== scope.title || plan.location !== scope.location ||
             !plan.proof || !Number.isSafeInteger(plan.expires) || plan.until !== ongoingUntil)
@@ -1024,5 +1028,6 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     }
     throw Error('Check the board settings and try again.')
   }
-  return { show, run, clear, prefill, nextStep }
+  const catalog = p => matches(p) && view.boards ? view : null
+  return { show, run, clear, prefill, nextStep, catalog }
 }

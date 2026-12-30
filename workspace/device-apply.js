@@ -88,22 +88,41 @@ export function stop(state,p,g) {
   if (p.devices) delete p.devices[g.id]
 }
 
-export function prior(p,s,key,url,offer) {
-  // Old manual receipts only stored the job key. Remember their historical
-  // URLs as well, even if a listing was subsequently edited or deleted.
-  const receipts = Object.values(s.submissions)
-  const jobs = new Set(receipts.map(x => x.job))
-  if (jobs.has(key) || receipts.some(x => x.url === url || (offer && x.offer === offer)) ||
-      p.log.some(c => c.collection === 'applications' && jobs.has(c.key) && c.value?.url === url))
-    return 'Submission already recorded.'
-  for (const op of p.log) {
-    if (op.collection !== 'settings' || !op.key.startsWith(attemptPrefix)) continue
-    const a = parse(op.value)
-    if (a && (a.job === key || a.url === url || (offer && a.offer === offer))) {
-      return s.settings['apply:declined:' + op.id] ? 'Employer rejected the application. No automatic retry.'
-        : 'Send started. Check the employer receipt before retrying. No automatic retry.'
+// Index one materialized revision once, even when every visible job needs a
+// duplicate check. A write replaces the log and invalidates the snapshot.
+const indexed = new WeakMap()
+function deliveryHistory(p,s) {
+  const hit = indexed.get(s)
+  if (hit?.log === p.log) return hit
+  const sent = new Set(), starts = new Map(), jobs = new Set()
+  for (const r of Object.values(s.submissions)) {
+    jobs.add(r.job)
+    sent.add('job:' + r.job)
+    if (r.url) sent.add('url:' + r.url)
+    if (r.offer) sent.add('offer:' + r.offer)
+  }
+  for (const c of p.log) {
+    if (c.collection === 'applications' && jobs.has(c.key) && c.value?.url)
+      sent.add('url:' + c.value.url)
+    if (c.collection !== 'settings' || !c.key.startsWith(attemptPrefix)) continue
+    const a = parse(c.value)
+    if (!a) continue
+    for (const field of ['job','url','offer']) {
+      if (a[field]) starts.set(field + ':' + a[field],c.id)
     }
   }
+  const value = {log:p.log,sent,starts}
+  indexed.set(s,value)
+  return value
+}
+export function prior(p,s,key,url,offer) {
+  const {sent,starts} = deliveryHistory(p,s)
+  const ids = ['job:' + key, 'url:' + url]
+  if (offer) ids.push('offer:' + offer)
+  if (ids.some(id => sent.has(id))) return 'Submission already recorded.'
+  const attempt = ids.map(id => starts.get(id)).find(Boolean)
+  if (attempt) return s.settings['apply:declined:' + attempt] ? 'Employer rejected the application. No automatic retry.'
+    : 'Send started. Check the employer receipt before retrying. No automatic retry.'
 }
 
 export function matching(state,p,s,job) {

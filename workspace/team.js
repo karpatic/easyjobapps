@@ -135,7 +135,7 @@ function invitationQR(url, login = false) {
     <rect x="-4" y="-4" width="45" height="45" fill="white"/><path d="${path}" fill="black"/></svg>`
 }
 
-export function teamView({ h, button, submit, textarea, field, format }) {
+export function teamView({ h, button, submit, textarea, field, format, answerOptions }) {
   const btn = (action, label, key, type) => button('team-' + action, label, key, type)
   const hidden = (name, value) => '<input type="hidden" name="' + name + '" value="' + h(value) + '">'
   const title = (job) => h([job?.title, job?.company].filter(Boolean).join(' · ') || 'Application')
@@ -197,12 +197,13 @@ export function teamView({ h, button, submit, textarea, field, format }) {
       const q = team.questions.find((entry) => entry.id === key)
       if (!q || q.assignee !== uid || q.answer != null) throw Error('This question changed. Sync and reopen it.')
       const { owner } = details(team, q.job, uid)
+      const options = answerOptions?.(q)
       return modal('Answer question', `<form class="stack" data-action="team-answer">
         ${hidden('id', key)}<h3>${title(snapshot.applications[q.job])}</h3><p class="lines">${h(q.prompt)}</p>
-        ${textarea('Your answer','answer','','required autocomplete="off" maxlength="4096"')}
+        ${options ? '' : textarea('Your answer','answer','','required autocomplete="off" maxlength="4096"')}
         ${uid === owner.id && applicant.has(q.kind) ? '<label class="check"><input type="checkbox" name="remember"> Reuse my answer for matching questions on this profile</label>' : ''}
         <p>The owner and assigned manager can see the answer. An approved Auto-apply search can continue once the required answers are in.</p>
-        ${submit('Save answer')}</form>`)
+        ${options ? `<div class="answer-entry">${options}</div>` : submit('Save answer')}</form>`)
     }
     const job = snapshot.applications[key]
     if (!job) throw Error('Check that the application is still on this profile.')

@@ -1,6 +1,6 @@
 // Cache only the offline editor. Never cache responses, Telegram launches or credentials.
 const hosted = location.origin === 'https://app.easyjobapps.com'
-const cacheName = 'fja-workspace-v6'
+const cacheName = 'fja-workspace-v7'
 const assets = [
   './',
   'index.html',
@@ -10,6 +10,8 @@ const assets = [
   'icon-maskable-512.png',
   'apple-touch-icon.png',
   'app.js',
+  'home.js',
+  'flight.svg',
   'install.js',
   'boards.js',
   'board-handlers.json',

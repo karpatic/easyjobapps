@@ -149,5 +149,12 @@ export function controls({ h, field, submit, button, modal, notice }) {
     for (const g of rules) stop(state,p,g)
   }
 
-  return { summary, jobControls, newJob, saved, before, handle, revoke }
+  function status(state,p,s) {
+    if (!eligible(p)) return ''
+    const rules = grants(state,p,s)
+    if (rules.some(allowed)) return 'Auto-apply on this computer'
+    if (rules.some(r => r.valid)) return 'Auto-apply paused here'
+    return rules.length ? 'Permission needs updating' : 'Set up Auto-apply in Applications'
+  }
+  return { summary, status, jobControls, newJob, saved, before, handle, revoke }
 }

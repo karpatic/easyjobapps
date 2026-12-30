@@ -110,7 +110,7 @@ To check your submission summary interval, send `/checkins`. For example, send �
 
 **Alerts are optional.** Start a private chat with [@EasyJobAppsBot](https://t.me/EasyJobAppsBot). Owners and managers can use **Sharing → Turn on bot alerts** for each profile. Job match alerts tell you there are new listings. Open **Job boards** to see them. The bot leaves applicant names, employers, answers and documents out of alerts. Telegram receives the recipient ID, alert type and delivery time. To stop future alerts for one profile, choose **Mute bot alerts**. Messages already in flight may arrive.
 
-**Answer the right question.** Use `/questions` or **Questions** in the app to match the short number on the alert. For grouped questions, send `/answer CODE your answer` using the number shown for that question. Within 24 hours, use Telegram’s **Reply** on that specific alert to send your answer to the application. Your reply updates that application and stays out of AI chat. The last answer moves the application to review. To reuse a personal answer on your profile, start it with `Remember:`. For private details, expired alerts or a failed reply, answer in **Questions** instead.
+**Answer the right question.** Send `/questions` in Telegram. Check the applicant and job, then use **Reply** on the message. For a single question, reply with your answer. For a numbered list, reply with one number and answer, like `2. Monday`. You can also send `/answer CODE your answer` with the code from the alert. Your answer stays out of AI chat. A previously approved application can resume after the last required answer. For an expired message, open **Questions** in the app.
 
 **Talk to the bot.** Ask “What’s good?” or “Show my matches” to check your latest saved searches. Try “Find me remote developer jobs” to filter those results. Pay may be unavailable. “What do you know about me?” reads your linked profile. “Remember that I mentor students” previews a bio addition before saving. Managers can read saved bios. The bot keeps account lookups separate from AI history.
 
@@ -159,6 +159,10 @@ Check **Applications** for missing details or a changed form. These device reque
 **Sync before switching computers.** Each device checks the attempts and receipts it knows about. Two offline copies can still send the same application before they sync. **Pause here** affects just this computer. **Stop for everyone** takes effect on the other computer once you sync. To remove a manager, use **Revoke device → Deliver stop** and connect directly. Wait for confirmation. The other device can still send until it receives the stop. It returns its delivery history on removal.
 
 ## Day-to-day use
+
+**Home** shows today's submissions, the next scheduled search when available and the first question waiting for you. Answer there or open **Questions** for the full list. Choose **Submitted** or **Open jobs** to filter **Applications**. Tap a job for its details. Tap your name in the top corner to change applicants, open **Sharing** or reach **Work** and **Sync history**.
+
+**Paste a job link** on Home or in Job boards in the hosted app. Check the applicant’s name before tapping Apply. A matching Recruitee job can go out immediately if the owner approved workspace links for that search. Earlier Telegram-only approvals still cover Telegram only. Use **Save only** to keep a new link out of automatic delivery or **Preview** to inspect it first. Workday uses scheduled searches. If delivery is uncertain, check the existing job before trying again.
 
 Use **Work** to connect browsers or choose an AI provider separately for each browser and profile. Job review requests wait for approval on the other browser. Drafting shows the destination and text before sending. Keys entered in **Work** stay on the device. The optional Telegram AI connection uses a separate key on the host.
 

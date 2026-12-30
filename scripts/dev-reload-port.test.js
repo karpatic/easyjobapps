@@ -42,7 +42,8 @@ test('packaged output includes only Workspace assets and omits the development W
   assert.equal(output.status, 0, output.stderr || output.stdout)
 
   const assets = [
-    'app.js', 'apple-touch-icon.png', 'board-handlers.json', 'boards.js', 'direct.js', 'extension.js',
+    'app.js', 'apple-touch-icon.png', 'board-handlers.json', 'boards.js',
+    'device-apply.js', 'device-panel.js', 'device-recruitee.js', 'direct.js', 'extension.js', 'flight.svg', 'home.js',
     'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'index.html', 'install.js',
     'manifest.webmanifest', 'merge.js', 'peer.js', 'store.js', 'style.css', 'sw.js',
     'sync.js', 'team.js', 'work.js',

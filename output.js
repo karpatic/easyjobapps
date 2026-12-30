@@ -84,7 +84,7 @@ function copyRuntimeResources() {
 // and local profile helpers, never a development server or a whole working tree.
 function copyWorkspace() {
     const assets = [
-        'index.html', 'app.js', 'style.css', 'merge.js', 'peer.js', 'direct.js',
+        'index.html', 'app.js', 'home.js', 'flight.svg', 'style.css', 'merge.js', 'peer.js', 'direct.js',
         'store.js', 'extension.js', 'sync.js', 'sw.js', 'team.js', 'work.js', 'boards.js', 'board-handlers.json',
         'install.js', 'manifest.webmanifest', 'apple-touch-icon.png',
         'device-apply.js', 'device-panel.js', 'device-recruitee.js',
