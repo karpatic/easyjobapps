@@ -164,7 +164,7 @@ npm run test:yaml
 
 Commit source and tests. Keep generated builds, personal data and credentials out of commits. Build releases from a clean checkout. If you have a clone from before the history cleanup, clone again and reapply only reviewed changes. Merging the old history would restore files that were removed for privacy.
 
-Pushing to `main` updates the code on GitHub. Publishing the static site is a separate manual action in the Deploy GitHub Pages workflow.
+Keep source on `main`. For a website release, run `npm ci` and `npm run package` on the build machine. Review the finished `dist/` directory, then push its contents, including `CNAME` and `.nojekyll`, to the root of `gh-pages`. GitHub Pages publishes that branch automatically at [easyjobapps.com](https://easyjobapps.com/).
 
 For a new preview, increment the numeric Chrome manifest version, set `version_name` to `X.Y.Z-preview.YYYYMMDD` and use that name in the download page's ZIP query string. Use one preview per package version per day. Tag the release with `v` followed by that name and attach `freejobapps-chrome-extension-X.Y.Z.zip`. A stable `vX.Y.Z` follows its previews. The checker considers the first 30 releases and skips drafts and releases without a matching ZIP.
 

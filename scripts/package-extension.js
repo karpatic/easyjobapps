@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { deflateRawSync } from 'node:zlib'
 
@@ -169,6 +169,11 @@ if (!files.some((file) => relative(outputDir, file) === 'manifest.json')) {
 writeFileSync(zipPath, createZip(files))
 mkdirSync(dirname(staticZipPath), { recursive: true })
 copyFileSync(zipPath, staticZipPath)
+// The Pages branch serves this directory as-is, including the selected runtime assets.
+const siteDir = dirname(staticZipPath)
+cpSync(join(outputDir, 'rsc'), join(siteDir, 'rsc'), { recursive: true })
+writeFileSync(join(siteDir, '.nojekyll'), '')
+writeFileSync(join(siteDir, 'CNAME'), 'easyjobapps.com\n')
 
 console.log(`Packaged ${files.length} files into ${zipPath}`)
 console.log(`Copied package to ${staticZipPath}`)

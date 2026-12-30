@@ -11,7 +11,8 @@
 - Work directly in the canonical `easyjobapps` checkout on `main`; do not create worktrees for this repository.
 - Preserve unrelated changes and inspect `git status` before editing.
 - Commit completed work with a scoped commit.
-- The app remains branded Free Job Apps. The standalone build has no application backend. The optional Telegram workspace runs separately in the services repository under local/jim-freejobapps. GitHub Pages publishes the production `dist/` build at `easyjobapps.com`; deploy that site only when the active task explicitly requires it.
+- The app remains branded Free Job Apps. The standalone build has no application backend. The optional Telegram workspace runs separately in the services repository under local/jim-freejobapps.
+- Build website releases on Jim. Only when explicitly asked to publish, push the reviewed contents of `dist/` to the root of `gh-pages` for automatic GitHub Pages hosting at `easyjobapps.com`. Keep source on `main`. Do not add custom Actions workflows, install runners or use other build services.
 - Do not restore production API coupling, server routes, JWT/credit flows, Stripe, or remote application persistence.
 - When a participant asks for the latest repo, preserve local edits and update with `git pull --ff-only` on `main`. Never merge the retired history. If the checkout predates the history cleanup, keep it intact and use a fresh clone of the current repository.
 - Keep personal documents, exported profiles, credentials and keys out of Git, builds and releases. Preserve existing local profiles when updating.
