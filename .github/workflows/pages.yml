@@ -3,6 +3,11 @@ name: Deploy GitHub Pages
 on:
   # Direct pushes should not publish the website. Deploy a reviewed main build by hand.
   workflow_dispatch:
+    inputs:
+      use_arm:
+        description: Use the standard Ubuntu ARM runner if the default pool is busy
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,7 +21,7 @@ concurrency:
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.use_arm && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
