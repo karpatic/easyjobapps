@@ -1,0 +1,258 @@
+[
+  {
+    "package": "latex",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/latex.tar.xz",
+    "sha256": "984dc82a8766615e075fdb84328769e89882ade95c66e45d1b6f058761af3d1d"
+  },
+  {
+    "package": "latexconfig",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/latexconfig.tar.xz",
+    "sha256": "9e1c8cab3c3521b85800ada4acf4f95cc8688e52e5cb16b3c7629e016f24dced"
+  },
+  {
+    "package": "latex-bin",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/latex-bin.tar.xz",
+    "sha256": "173d84ec918acfc190b8ee1ae6dc399c9d6d1861eff7bfbda3ecd7f29b77cf9f"
+  },
+  {
+    "package": "latex-fonts",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/latex-fonts.tar.xz",
+    "sha256": "c542058e4dc1dfedc36bd65c44b472f69cf1d85bf271090cb10f698e901ebdbf"
+  },
+  {
+    "package": "cm",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/cm.tar.xz",
+    "sha256": "b6ab07931636348df2059df8f3a60f6ad978ed3614e7a3ada190cb8ba4d13302",
+    "note": "cmbx12.864pk is 864 dpi METAFONT output for the included cm sources; sha256 f5f7bb97869519d45b4ca07e649094fbcd93aa6793454b51f9684a89e01793ee"
+  },
+  {
+    "package": "pdftex",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/pdftex.tar.xz",
+    "sha256": "24f98bbff1c300abe6d24dcca26b5cfad8d2103948c112a084ebd6a8289a3e7e"
+  },
+  {
+    "package": "graphics",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/graphics.tar.xz",
+    "sha256": "47387f7eff90b49e966681993ce20ef55e0ee741b6ae4cb7599aad631d065e71"
+  },
+  {
+    "package": "graphics-def",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/graphics-def.tar.xz",
+    "sha256": "af86eb7b291be3607d2bfe40a6058b8012dac9808285e80594a9aa3520a0a3c5"
+  },
+  {
+    "package": "graphics-cfg",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/graphics-cfg.tar.xz",
+    "sha256": "f49fd69ee7b03442e3ce16837e846d1e108e8a71db098fe8eb707c0e3d8e2c6c"
+  },
+  {
+    "package": "geometry",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/geometry.tar.xz",
+    "sha256": "eba1319a6c7c49cd6a92f4ac60790abf69ed73a4fd0ad0121933a6d1c04e5a8e"
+  },
+  {
+    "package": "enumitem",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/enumitem.tar.xz",
+    "sha256": "e6a9dd8e8cbaafcda600fab787ee0eb39ababe1588c4ed6a4a021439c424cd6d"
+  },
+  {
+    "package": "titlesec",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/titlesec.tar.xz",
+    "sha256": "43e2aedfa399aa78d11392ab6bddf20e03961b3d2426a8f384d03011ccbaeb80"
+  },
+  {
+    "package": "hyperref",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/hyperref.tar.xz",
+    "sha256": "cc6e574417a2d7f7096a2d59114fb7a7e6b4e9452ed2e51cefb86f02c6d09e02"
+  },
+  {
+    "package": "xcolor",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/xcolor.tar.xz",
+    "sha256": "c601e18569ae135377e0c5dfdc24cf2209458adbe6cb69334a4eb469d1b65437"
+  },
+  {
+    "package": "tools",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/tools.tar.xz",
+    "sha256": "10f7d2166a9dfeff617ba813cfaa1313ade907d7454e692a7c011b6e34abed6d"
+  },
+  {
+    "package": "fancyhdr",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/fancyhdr.tar.xz",
+    "sha256": "3f43ccdf4e1098f244af8a25c7054def5121d0948ad8f26a7c0ec36069ac3832"
+  },
+  {
+    "package": "parskip",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/parskip.tar.xz",
+    "sha256": "502b0e17d324c5565af30e0eac25e578cd10f1f5c99537205c802bd8b0434e63"
+  },
+  {
+    "package": "kvsetkeys",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/kvsetkeys.tar.xz",
+    "sha256": "8f1464c26a81ed8166548e7715dab80c7b1e63c3b157cba56818b527c17498af"
+  },
+  {
+    "package": "kvdefinekeys",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/kvdefinekeys.tar.xz",
+    "sha256": "a90858af573082c7036978a150bf92dfc44a6310499a8a7109d400a87486b8c5"
+  },
+  {
+    "package": "kvoptions",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/kvoptions.tar.xz",
+    "sha256": "816f5fcdf0d1de66ceb753a8e893b494ee3b187c95c1591f18483831fdfc7d9b"
+  },
+  {
+    "package": "ltxcmds",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/ltxcmds.tar.xz",
+    "sha256": "a6fefc1096eef929a0c18c7271840fcbc53858dc0d3816458a115357227c6f61"
+  },
+  {
+    "package": "pdftexcmds",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/pdftexcmds.tar.xz",
+    "sha256": "7854d61c149e644e0f7df32ed735646de1ec4440518eeefc90307bf7113fd46f"
+  },
+  {
+    "package": "infwarerr",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/infwarerr.tar.xz",
+    "sha256": "107adb14139d734d6dd4977429fe125469fa2a6241338942c4f3244052e54197"
+  },
+  {
+    "package": "intcalc",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/intcalc.tar.xz",
+    "sha256": "84646bf7330976c7a61b08b788612a6ac12f504beeb988e8ef0e7669fe6657ab"
+  },
+  {
+    "package": "bigintcalc",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/bigintcalc.tar.xz",
+    "sha256": "a1007a427877adfa06ab59986f2280da2debd1ed85642d2ad2aae5ba8952ad1f"
+  },
+  {
+    "package": "bitset",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/bitset.tar.xz",
+    "sha256": "06aee473039bccb298d08024e9c850c1110dd13f8f956a43bf4cf125bd7e5acd"
+  },
+  {
+    "package": "etexcmds",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/etexcmds.tar.xz",
+    "sha256": "9202290fffd7d4089d3a34d6324bc02d80efa92ecdb1d07c99fd453836096ae2"
+  },
+  {
+    "package": "atbegshi",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/atbegshi.tar.xz",
+    "sha256": "ac947bb1ba592750a8ff5743d74a58e0ae53ce8a226e8c57d77b8525ab61a785"
+  },
+  {
+    "package": "atveryend",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/atveryend.tar.xz",
+    "sha256": "5423bfe7c4b78445434141b6e0c1ac9fcd7d99422da544f032f3d094fc76fac7"
+  },
+  {
+    "package": "auxhook",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/auxhook.tar.xz",
+    "sha256": "cd19817b3db127424c727c9b29a9647daa22b4d8ff56a63c94cdbd2163a09690"
+  },
+  {
+    "package": "hycolor",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/hycolor.tar.xz",
+    "sha256": "00bd09ebe1cc68e8e4f3b67aa9114e1a14efaddc6eb486a0373cacb426bf6b48"
+  },
+  {
+    "package": "letltxmacro",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/letltxmacro.tar.xz",
+    "sha256": "044d6ae2c76e56c6848bb0f31771ca43b13a483e12dd4f6d31618064d5490284"
+  },
+  {
+    "package": "gettitlestring",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/gettitlestring.tar.xz",
+    "sha256": "92f7c97f62c97db84f29a8256ab5e6c646cbed904daf9c6dac1c535776f8cb78"
+  },
+  {
+    "package": "rerunfilecheck",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/rerunfilecheck.tar.xz",
+    "sha256": "3f6028f045d62710b14687e12ea26d3efb6306e2faf87a54ea38cdb8a1042489"
+  },
+  {
+    "package": "uniquecounter",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/uniquecounter.tar.xz",
+    "sha256": "235aaae79382eb1cc79a88864b1bf5998e273a52ae83008601bed741d9a852d8"
+  },
+  {
+    "package": "hopatch",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/hopatch.tar.xz",
+    "sha256": "7c878d96baa7eff19f369e086e78b4710eec3e9da8370069c85b98c5e6805b59"
+  },
+  {
+    "package": "stringenc",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/stringenc.tar.xz",
+    "sha256": "4e80ed310f4c58ad03359be3d23e478eb5e4daa51067c3e0e14b8fa0d876c134"
+  },
+  {
+    "package": "refcount",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/refcount.tar.xz",
+    "sha256": "7d0eede7744ef60b003f189d55eae42256c3e93f7773a0f6dd5d8d1c470b5449"
+  },
+  {
+    "package": "url",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/url.tar.xz",
+    "sha256": "3fc24939dd1923a05767d29adf43c786293cfd327d6660966346420438c77c5e"
+  },
+  {
+    "package": "zapfding",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/zapfding.tar.xz",
+    "sha256": "191c83e60130797c407f3ef8f77ceaac6fff383ce9b3aaa415935b06309c34ba"
+  },
+  {
+    "package": "babel",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/babel.tar.xz",
+    "sha256": "9eca2d7ebae8096a26198eddaeff053198a37bcc9e87980a5f33c0c7123614df"
+  },
+  {
+    "package": "babel-english",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/babel-english.tar.xz",
+    "sha256": "9e22f853a3e4dc389742e9351a6b685527bce559e9dd68b86c4ae5a916614bbe"
+  },
+  {
+    "package": "dehyph-exptl",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/dehyph-exptl.tar.xz",
+    "sha256": "8e6c75507a11cd160d657ce495e1dcb7e45064615dca99a82021367f72e87925"
+  },
+  {
+    "package": "hyphen-base",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/hyphen-base.tar.xz",
+    "sha256": "0e18683e9378099fa83ce6d6d864193f714924ebee9700b7a28f31636330ae96"
+  },
+  {
+    "package": "iftex",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/iftex.tar.xz",
+    "sha256": "788ebd2d0a58946b0aa80801c9034d456c6647312d7fbf5d46d6e04885ef8eca"
+  },
+  {
+    "package": "pdfescape",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/pdfescape.tar.xz",
+    "sha256": "2fb9398d868c954950fc4918199faca3f359e7b4c208163cba18846874163dd6"
+  },
+  {
+    "package": "l3backend (format-matched 2020-02-14 CTAN release)",
+    "url": "https://github.com/latex3/latex3/releases/download/2020-02-14/l3backend-ctan.zip",
+    "sha256": "d7d33259fa1b86be40c4332fd632a5fb11a2fcc313367ebca3f10b6c4399aa5c"
+  },
+  {
+    "package": "ec",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/ec.tar.xz",
+    "sha256": "bb85425c214b1056b5f0b8f3bf1478b81e89bd7d290d61c7c73289b534786897",
+    "note": "tcrm1000.pk is the 600 dpi METAFONT output for the included tcrm1000.mf source; sha256 2d6c96e23876f6fa68596b4f3124f73250514241c5ab295e714f628c445ab9b6"
+  },
+  {
+    "package": "etoolbox",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/etoolbox.tar.xz",
+    "sha256": "5aa3f411921da477e3eed5beda7eb5c684245f25cd82809dcce5fdd8529837a8"
+  },
+  {
+    "package": "amsfonts",
+    "url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/amsfonts.tar.xz",
+    "sha256": "fec4b4df7f3c49e74b5592e19b41949fa6413e5fa91e46fe255de083e6601666",
+    "source_url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/amsfonts.source.tar.xz",
+    "source_sha256": "82967e36cde7aaf02e8156b8d912dc8f05bed7cbb2702e045b7546ea1c1ec893",
+    "license_url": "https://texlive.info/historic/systems/texlive/2020/tlnet-final/archive/amsfonts.doc.tar.xz",
+    "license_sha256": "02e50390d1c84b4d847d487718446a57fc2a71aa85abbff8d85c09d7189f858b"
+  }
+]
