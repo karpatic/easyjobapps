@@ -1,4 +1,5 @@
 import '../../../shared/model_choices.js'
+import '../../../shared/application_fields.js'
 
 const PROFILE_FORMAT = 'free-job-apps-profile'
 const LEGACY_PROFILE_FORMAT = 'easy-job-apps-profile'
@@ -99,6 +100,9 @@ function portableTemplates(records = []) {
 }
 
 function portableApplication(postData = {}) {
+  // This format has no trusted local applicant mapping. Exporting any part
+  // of a linked job would turn it into an ordinary job on the next import.
+  if (globalThis.workspaceJobRequest(postData)) return {}
   return Object.fromEntries(CURRENT_APPLICATION_FIELDS
     .filter((key) => postData?.[key] !== undefined && postData[key] !== null)
     .map((key) => [key, postData[key]]))
@@ -626,6 +630,7 @@ async function writeDocumentAssets(directory, userData = {}, previousHashes = {}
 
 async function writePdfAssets(directory, postData, previousHashes = {}, date = new Date()) {
   const hashes = { ...previousHashes }
+  if (globalThis.workspaceJobRequest(postData)) return hashes
   try {
     const plans = []
     for (const type of ['resume', 'coverletter']) {

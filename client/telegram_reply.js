@@ -12,7 +12,7 @@ async function readWorkspace(storage, profileId) {
   ])
   if (!Array.isArray(profiles) || !profiles.some(profile => profile?.id === profileId)
     || userData?.profileId !== profileId) return null
-  return { userData, postData: mergePostData(job, documents) }
+  return { userData, postData: mergePostData(job, documents, profileId) }
 }
 
 export async function telegramReply({ storage, profileId, message, messages = [], signal }) {

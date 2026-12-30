@@ -292,7 +292,7 @@ function LocalFolderSync({ visible, activeProfile, userData, postData, setUserDa
         const updatedUser = await applyPortableProfile(profile, userData, {
           route: ownedRoute,
           setUserData,
-          setPostData,
+          setPostData: imported => setPostData(current => globalThis.workspaceJobRequest(current) ? current : imported),
           assertActive,
         })
         assertActive()
@@ -457,9 +457,11 @@ function LocalFolderSync({ visible, activeProfile, userData, postData, setUserDa
       </div>
       <small style={{ display: 'block', marginTop: '8px' }}>
         Import gets data from the folder; export saves data to it.
+        Linked Workspace jobs and their generated files stay on this device.
       </small>
       <small id="miniAppTransferNotice" style={{ display: 'block', margin: '16px 0 8px' }}>
-        Save changes first. The Mini App file includes your personal details, notes and current job.
+        Save changes first. The Mini App file includes your personal details, notes and current job
+        unless the job is linked to Workspace. Linked jobs and their notes stay on this device.
         It excludes saved API keys and bot tokens. Keep it private.
       </small>
       <button type="button" aria-describedby="miniAppTransferNotice" disabled={busy} onClick={downloadMiniAppProfile}>

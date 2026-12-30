@@ -13,6 +13,7 @@ import {
   ensureProfileState,
   folderSyncStorageKey,
   legacyFolderSyncStorageKeys,
+  loadProfileData,
   renameLocalProfile,
   saveProfilePostData,
   saveProfileUserData,
@@ -140,6 +141,33 @@ test('profiles isolate user data, OpenAI keys, application data, and share the a
   const afterSharedJobChange = await switchLocalProfile(storage, DEFAULT_PROFILE_ID)
   assert.equal(afterSharedJobChange.postData.companyName, 'SecondCo')
   assert.equal(afterSharedJobChange.postData.resumeText, undefined)
+})
+
+test('linked jobs retain edited notes and generated documents across switches without crossing applicants', async () => {
+  const storage = createMemoryStorage()
+  const { activeProfile: first } = await ensureProfileState(storage, { now })
+  const { activeProfile: second } = await createLocalProfile(storage, 'Second', { now })
+  const ordinary = { jobTitle: 'Ordinary', text: 'Public listing' }
+  const secondDraft = { ...ordinary, resumeText: 'Second draft' }
+  await saveProfilePostData(storage, second.id, secondDraft)
+  await switchLocalProfile(storage, first.id)
+  const linked = {
+    jobTitle: 'Linked', text: 'Edited private notes', link: 'https://example.org/jobs/123',
+    meta: JSON.stringify({ workspaceRequest: { profileId: first.id, requestId: 'one' } }),
+    resumeText: 'Private draft', coverletter64: 'Private PDF',
+  }
+  await saveProfilePostData(storage, first.id, linked)
+  assert.deepEqual((await loadProfileData(storage, second)).postData, secondDraft)
+  assert.deepEqual((await switchLocalProfile(storage, second.id)).postData, secondDraft)
+  assert.deepEqual(await storage.get('postData'), ordinary)
+  await assert.rejects(saveProfilePostData(storage, second.id, linked), /another applicant/)
+  assert.deepEqual((await loadProfileData(storage, first)).postData, linked)
+  assert.deepEqual((await switchLocalProfile(storage, first.id)).postData, linked)
+  assert.deepEqual((await ensureProfileState(storage)).postData, linked)
+  await saveProfilePostData(storage, second.id, { jobTitle: 'Another job' })
+  assert.equal((await storage.get('postData')).text, linked.text)
+  assert.equal((await switchLocalProfile(storage, second.id)).postData.jobTitle, 'Another job')
+  assert.deepEqual((await switchLocalProfile(storage, first.id)).postData, linked)
 })
 
 test('rename changes only the profile display name and leaves the storage id intact', async () => {

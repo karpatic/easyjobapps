@@ -14,6 +14,18 @@ chrome.runtime.onMessage.addListener((request, sender, respond) => {
 
 const getChromeStorage = async key => (await chrome.storage.local.get(key))[key]
 
+// Some boards use a second page for the same opening. Never accept a
+// different employer, job ID, query, origin or arbitrary path suffix.
+function linkedApplicationPage(saved) {
+  if (saved === location.href) return true
+  if (typeof saved !== 'string') return false
+  const job = saved.match(/^https:\/\/(jobs(?:\.eu)?\.lever\.co|jobs\.ashbyhq\.com)\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_-]+\/?$/)
+  if (!job) return false
+  const suffix = job[1] === 'jobs.ashbyhq.com' ? '/application' : '/apply'
+  const target = saved.replace(/\/$/, '') + suffix
+  return location.href === target || location.href === target + '/'
+}
+
 async function handlePageAction(action, data) {
   if (action === 'getPost') return getPost(data)
   if (action === 'postDataUpdated') {
@@ -43,7 +55,7 @@ async function handlePageAction(action, data) {
     if (applicationPostIdentity(postData) !== applicationPostIdentity(active.postData))
       return { stage: 'blocked', message: 'The selected job changed. Check the saved posting before applying.' }
     const request = globalThis.workspaceJobRequest(postData)
-    if (request && (!request.requestId || request.profileId !== profileId || postData.link !== location.href))
+    if (request && (!request.requestId || request.profileId !== profileId || !linkedApplicationPage(postData.link)))
       return { stage: 'blocked', message: 'Open the exact saved Workspace posting with its linked applicant selected.' }
     const hasKey = data.hasKey ?? FreeJobModels.connection(profile).ready
     // Keep the panel job fixed even when LinkedIn changes the current card and clears source.postData.

@@ -7,6 +7,9 @@ const ACTIVE_PROFILE_KEY = 'freeJobAppsActiveProfileId'
 const FOLDER_SYNC_KEY = 'freeJobAppsLocalFolderSync'
 const LEGACY_FOLDER_SYNC_KEY = ['easy', 'Job', 'AppsLocalFolderSync'].join('')
 const SHARED_POST_DATA_KEY = 'postData'
+// Content scripts read postData for the selected profile. Keep the last
+// ordinary job available to other applicants while that mirror shows a link.
+const ORDINARY_POST_DATA_KEY = 'freeJobAppsOrdinaryPost'
 const PROFILE_CHAT_STATE_KEY = 'chatState'
 const PROFILE_CHAT_RELAY_ENABLED_KEY = 'chatRelayEnabled'
 
@@ -134,6 +137,11 @@ function extractSharedPostData(postData = {}) {
 
 function extractProfilePostData(postData = {}, sharedPostData = extractSharedPostData(postData)) {
   const post = normalizePostData(postData)
+  // A linked job and its generated files form a single profile-local record.
+  // The selected job mirror can change underneath it, even with the panel closed.
+  if (globalThis.workspaceJobRequest(post)) {
+    return Object.fromEntries(Object.entries(post).filter(([key]) => !SHARED_POST_INTERNAL_KEYS.has(key)))
+  }
   const applicationData = Object.fromEntries(Object.entries(post).filter(([key]) => (
     PROFILE_APPLICATION_POST_KEYS.has(key)
     || (!SHARED_POST_INTERNAL_KEYS.has(key) && !(key in sharedPostData))
@@ -145,14 +153,15 @@ function extractProfilePostData(postData = {}, sharedPostData = extractSharedPos
   return applicationData
 }
 
-function mergePostData(sharedPostData = {}, profilePostData = {}) {
-  const shared = extractSharedPostData(sharedPostData)
+function mergePostData(sharedPostData = {}, profilePostData = {}, profileId) {
+  const shared = forApplicant(extractSharedPostData(sharedPostData), profileId)
   const profilePost = normalizePostData(profilePostData)
   const sharedIdentity = stablePostIdentity(shared)
   const profileIdentity = profilePost.__sharedPostIdentity
   const applicationData = Object.fromEntries(Object.entries(profilePost).filter(([key]) => (
     !SHARED_POST_INTERNAL_KEYS.has(key)
   )))
+  if (globalThis.workspaceJobRequest(applicationData)) return forApplicant(applicationData, profileId)
 
   if ((profileIdentity && sharedIdentity && profileIdentity !== sharedIdentity) ||
       (globalThis.workspaceJobRequest(shared) && !profileIdentity)) {
@@ -178,8 +187,8 @@ function profileUserData(profile, userData = {}) {
   }
 }
 
-// Chrome storage has no compare-and-swap. Serialize whole registry changes
-// across the panel and the separate workspace tab without locking normal edits.
+// Chrome storage has no compare-and-swap. Serialize registry changes and
+// active job mirror updates across the panel and the separate workspace tab.
 export function withProfileRegistry(operation) {
   if (globalThis.location?.protocol !== 'chrome-extension:') return operation()
   return navigator.locks.request('freejobapps.profile-list', operation)
@@ -203,20 +212,23 @@ function blankUserData(profile) {
 }
 
 async function loadSharedPostData(storage, fallbackPostData = {}, profileId) {
-  const sharedPostData = extractSharedPostData(await storage.get(SHARED_POST_DATA_KEY))
-  if (hasPostContent(sharedPostData)) return forApplicant(sharedPostData, profileId)
+  const mirror = extractSharedPostData(await storage.get(SHARED_POST_DATA_KEY))
+  if (forApplicant(mirror, profileId) !== mirror)
+    return forApplicant(extractSharedPostData(await storage.get(ORDINARY_POST_DATA_KEY)), profileId)
+  if (hasPostContent(mirror)) return mirror
   return forApplicant(extractSharedPostData(fallbackPostData), profileId)
 }
 
-async function loadProfileData(storage, profile, options = {}) {
+async function loadProfileData(storage, profile) {
   const savedUserData = await storage.get(scopedProfileStorageKey(profile.id, 'userData'))
-  const savedPostData = normalizePostData(await storage.get(scopedProfileStorageKey(profile.id, 'postData')))
-  const sharedPostData = hasPostContent(options.sharedPostData)
-    ? forApplicant(extractSharedPostData(options.sharedPostData), profile.id)
+  const saved = await storage.get(scopedProfileStorageKey(profile.id, 'postData'))
+  const savedPostData = forApplicant(normalizePostData(saved), profile.id)
+  const sharedPostData = globalThis.workspaceJobRequest(savedPostData)
+    ? extractSharedPostData(savedPostData)
     : await loadSharedPostData(storage, savedPostData, profile.id)
   const userData = profileUserData(profile, savedUserData || {})
   const profilePostData = extractProfilePostData(savedPostData, sharedPostData)
-  const postData = mergePostData(sharedPostData, profilePostData)
+  const postData = mergePostData(sharedPostData, profilePostData, profile.id)
   return { userData, postData, sharedPostData, profilePostData }
 }
 
@@ -225,12 +237,12 @@ async function mirrorActiveProfile(storage, profile, profiles, userData, postDat
   const normalizedPostData = forApplicant(normalizePostData(postData), profile.id)
   const sharedPostData = extractSharedPostData(normalizedPostData)
   const profilePostData = extractProfilePostData(normalizedPostData, sharedPostData)
-  const mergedPostData = mergePostData(sharedPostData, profilePostData)
+  const mergedPostData = mergePostData(sharedPostData, profilePostData, profile.id)
   await storage.set(ACTIVE_PROFILE_KEY, profile.id)
   await storage.set(scopedProfileStorageKey(profile.id, 'userData'), normalizedUserData)
   await storage.set(scopedProfileStorageKey(profile.id, 'postData'), profilePostData)
   await storage.set('userData', normalizedUserData)
-  await storage.set(SHARED_POST_DATA_KEY, sharedPostData)
+  await saveSharedPostData(storage, sharedPostData, profile.id)
   return {
     profiles,
     activeProfile: profile,
@@ -246,9 +258,7 @@ async function ensureProfileState(storage, options = {}) {
   if (profiles.length) {
     const activeId = await storage.get(ACTIVE_PROFILE_KEY)
     const activeProfile = findProfile(profiles, activeId) || profiles[0]
-    const legacyActivePostData = await storage.get(scopedProfileStorageKey(activeProfile.id, 'postData'))
-    const sharedPostData = await loadSharedPostData(storage, legacyActivePostData, activeProfile.id)
-    const { userData, postData } = await loadProfileData(storage, activeProfile, { sharedPostData })
+    const { userData, postData } = await loadProfileData(storage, activeProfile)
     return mirrorActiveProfile(storage, activeProfile, profiles, userData, postData)
   }
 
@@ -277,7 +287,7 @@ async function switchLocalProfile(storage, profileId) {
   const state = await ensureProfileState(storage)
   const profile = findProfile(state.profiles, profileId)
   if (!profile) throw new Error('Local profile not found.')
-  const { userData, postData } = await loadProfileData(storage, profile, { sharedPostData: state.sharedPostData })
+  const { userData, postData } = await loadProfileData(storage, profile)
   return mirrorActiveProfile(storage, profile, state.profiles, userData, postData)
 }
 
@@ -299,21 +309,32 @@ async function saveProfileUserData(storage, profileId, userData) {
   return normalizedUserData
 }
 
-async function saveProfilePostData(storage, profileId, postData) {
-  const profile = await profileForSave(storage, profileId)
-  const normalizedPostData = normalizePostData(postData)
-  if (forApplicant(normalizedPostData, profile.id) !== normalizedPostData)
-    throw new Error('This Workspace job belongs to another applicant.')
-  const sharedPostData = extractSharedPostData(normalizedPostData)
-  const profilePostData = extractProfilePostData(normalizedPostData, sharedPostData)
-  await storage.set(scopedProfileStorageKey(profile.id, 'postData'), profilePostData)
-  if ((await storage.get(ACTIVE_PROFILE_KEY)) === profile.id)
-    await storage.set(SHARED_POST_DATA_KEY, sharedPostData)
-  return mergePostData(sharedPostData, profilePostData)
+function saveProfilePostData(storage, profileId, postData) {
+  return withProfileRegistry(async () => {
+    const profile = await profileForSave(storage, profileId)
+    const normalizedPostData = normalizePostData(postData)
+    if (forApplicant(normalizedPostData, profile.id) !== normalizedPostData)
+      throw new Error('This Workspace job belongs to another applicant.')
+    const sharedPostData = extractSharedPostData(normalizedPostData)
+    const profilePostData = extractProfilePostData(normalizedPostData, sharedPostData)
+    await storage.set(scopedProfileStorageKey(profile.id, 'postData'), profilePostData)
+    await saveSharedPostData(storage, sharedPostData, profile.id)
+    return mergePostData(sharedPostData, profilePostData, profile.id)
+  })
 }
 
-async function saveSharedPostData(storage, postData) {
+async function saveSharedPostData(storage, postData, profileId) {
   const sharedPostData = extractSharedPostData(postData)
+  const mirror = extractSharedPostData(await storage.get(SHARED_POST_DATA_KEY))
+  const active = await storage.get(ACTIVE_PROFILE_KEY)
+  if (globalThis.workspaceJobRequest(sharedPostData)) {
+    if (profileId !== active || forApplicant(sharedPostData, active) !== sharedPostData) return sharedPostData
+    if (!globalThis.workspaceJobRequest(mirror)) await storage.set(ORDINARY_POST_DATA_KEY, mirror)
+  } else if (globalThis.workspaceJobRequest(mirror) && profileId !== active) {
+    // A chat edit on an inactive profile must not replace a linked panel job.
+    await storage.set(ORDINARY_POST_DATA_KEY, sharedPostData)
+    return sharedPostData
+  }
   await storage.set(SHARED_POST_DATA_KEY, sharedPostData)
   return sharedPostData
 }
@@ -344,10 +365,10 @@ async function createLocalProfile(storage, name, options = {}) {
   await storage.set(scopedProfileStorageKey(id, 'postData'), {})
   if (options.switchTo === false) {
     const activeProfile = findProfile(profiles, await storage.get(ACTIVE_PROFILE_KEY)) || state.activeProfile
-    const { userData, postData } = await loadProfileData(storage, activeProfile, { sharedPostData: state.sharedPostData })
+    const { userData, postData } = await loadProfileData(storage, activeProfile)
     return mirrorActiveProfile(storage, activeProfile, profiles, userData, postData)
   }
-  return mirrorActiveProfile(storage, profile, profiles, blankUserData(profile), state.sharedPostData || {})
+  return mirrorActiveProfile(storage, profile, profiles, blankUserData(profile), await loadSharedPostData(storage, {}, id))
 }
 
 async function renameLocalProfile(storage, profileId, name, options = {}) {
@@ -359,7 +380,7 @@ async function renameLocalProfile(storage, profileId, name, options = {}) {
   const profile = findProfile(profiles, profileId)
   if (!profile) throw new Error('Local profile not found.')
   await writeProfiles(storage, profiles)
-  const { userData, postData } = await loadProfileData(storage, profile, { sharedPostData: state.sharedPostData })
+  const { userData, postData } = await loadProfileData(storage, profile)
   await storage.set(scopedProfileStorageKey(profile.id, 'userData'), userData)
   if ((await storage.get(ACTIVE_PROFILE_KEY)) === profile.id) {
     return mirrorActiveProfile(storage, profile, profiles, userData, postData)
@@ -395,7 +416,7 @@ async function deleteLocalProfile(storage, profileId, options = {}) {
     }
     profiles = [replacement]
     await writeProfiles(storage, profiles)
-    return mirrorActiveProfile(storage, replacement, profiles, blankUserData(replacement), state.sharedPostData || {})
+    return mirrorActiveProfile(storage, replacement, profiles, blankUserData(replacement), await loadSharedPostData(storage, {}, replacement.id))
   }
 
   await writeProfiles(storage, profiles)
@@ -403,7 +424,7 @@ async function deleteLocalProfile(storage, profileId, options = {}) {
   const nextActiveProfile = currentActiveId === profile.id
     ? profiles[0]
     : findProfile(profiles, currentActiveId) || profiles[0]
-  const { userData, postData } = await loadProfileData(storage, nextActiveProfile, { sharedPostData: state.sharedPostData })
+  const { userData, postData } = await loadProfileData(storage, nextActiveProfile)
   return mirrorActiveProfile(storage, nextActiveProfile, profiles, userData, postData)
 }
 

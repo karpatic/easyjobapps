@@ -1,8 +1,6 @@
 import '../shared/model_choices.js'
 import {
   loadProfileData,
-  loadSharedPostData,
-  mergePostData,
   profileUserData,
   saveProfilePostData,
   saveProfileUserData,
@@ -100,17 +98,13 @@ async function hydrateProfileUserData({ storage, profile, route } = {}) {
 }
 
 async function loadProfileWorkspace({ storage, profile, route } = {}) {
-  const sharedPostData = await loadSharedPostData(storage, {}, profile.id)
-  const stored = await loadProfileData(storage, profile, { sharedPostData })
+  const stored = await loadProfileData(storage, profile)
   const userData = await hydrateProfileUserData({ storage, profile, route })
-  const postData = mergePostData(sharedPostData, stored.profilePostData)
   return {
+    ...stored,
     profile,
     profileId: profileIdFor(profile, userData),
     userData,
-    sharedPostData,
-    profilePostData: stored.profilePostData,
-    postData,
   }
 }
 

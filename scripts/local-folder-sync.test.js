@@ -85,6 +85,23 @@ function userData() {
   }
 }
 
+test('a linked job cannot turn into a shared job or export generated files through a profile folder', async () => {
+  const request = { workspaceRequest: { profileId: 'first', requestId: 'one' } }
+  for (const meta of [request, JSON.stringify(request)]) {
+    const directory = new MemoryDirectoryHandle()
+    const linked = {
+      meta, companyName: 'Sample', jobTitle: 'Tester', text: 'Private notes', link: 'https://example.org/jobs/1',
+      resumeText: 'Private draft', resume64: 'data:application/pdf;base64,JVBERi0xLjQgcmVzdW1l',
+    }
+    await pushPortableProfilePackage(directory, {}, userData(), linked, { now: date })
+    const profile = await directory.files.get(profileFilename()).getFile()
+    const imported = validatePortableProfile(JSON.parse(await profile.text()))
+    assert.deepEqual(imported.currentApplication, {})
+    assert.equal(imported.profile.bio, 'Bio text')
+    assert.equal([...directory.files.keys()].some(name => name.endsWith('.pdf')), false)
+  }
+})
+
 test('portable profile preserves the API key and application data without exporting session credentials or database ids', () => {
   const stored = userData()
   stored.applySettings[0].text.localAI = { base: 'http://localhost:8081/v1', key: 'device-only' }

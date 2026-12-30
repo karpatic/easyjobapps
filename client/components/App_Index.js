@@ -223,7 +223,7 @@ function App({ initialProfileState, storage }) {
     setProfileGlobals(workspace.activeProfile, baseUserData, nextPostData)
     setUserData(baseUserData)
     setPostData(nextPostData)
-    localStorage.setItem('postText', nextPostData?.text || '')
+    localStorage.setItem('postText', globalThis.workspaceJobRequest(nextPostData) ? '' : nextPostData?.text || '')
 
     await loadLocalUserData(baseUserData, session)
   }
