@@ -135,6 +135,28 @@ export function outgoing(profile, link, known = []) {
     (change) => !ids.has(change.id) && (link.host || (link.role === 'manager' && change.actor === link.id)),
   )
 }
+// Same allowlist at the local edit and remote merge boundaries. A paired
+// manager can request work and report results, never issue an owner grant.
+export function canReport(link, key) {
+  return link?.role === 'manager' && link.canSubmit && !link.mail && !link.disabled &&
+    /^apply:(request|attempt|declined):/.test(key)
+}
+// A departing manager can return its own delivery history, never new work,
+// applicant edits or permission changes. A lost acknowledgement is replayable.
+export function deliveryReport(link, c) {
+  return link.canSubmit && link.role === 'manager' && !link.mail &&
+    c?.profile === link.profile && c.actor === link.id && c.kind === 'set' &&
+    (c.collection === 'submissions' ||
+      (c.collection === 'settings' && /^apply:(attempt|declined):/.test(c.key)))
+}
+export function receiveFinal(profile, link, nonce, reports) {
+  if (!link?.host || !link.disabled || !nonce || link.revoking !== nonce ||
+      profile.id !== link.profile || !profile.links.includes(link) ||
+      !Array.isArray(reports) || !reports.every(c => deliveryReport(link,c)))
+    fail('Invalid final delivery history.')
+  profile.log = mergeChanges(profile.log, reports)
+  profile.links = profile.links.filter(l => l !== link)
+}
 export function receive(profile, link, changes) {
   active(profile, link)
   if (!Array.isArray(changes) || changes.length > 256) fail('Invalid update batch.')
@@ -144,7 +166,8 @@ export function receive(profile, link, changes) {
       link.host &&
       (link.role !== 'manager' ||
         c.actor !== link.id ||
-        (c.collection === 'settings' && !/^work:(device|request):/.test(c.key)) ||
+        (c.collection === 'settings' && !/^work:(device|request):/.test(c.key) &&
+          !(c.kind === 'set' && canReport(link,c.key))) ||
         (c.collection === 'submissions' && !link.canSubmit))
     )
       fail('Update outside the granted permissions.')

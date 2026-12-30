@@ -1,0 +1,165 @@
+// Only the extension runs these jobs. Durable decisions and attempts use
+// the applicant's existing peer log. A device's own opt-in and waits do not.
+import { materialize } from './merge.js'
+import { edit } from './sync.js'
+import { destination } from './device-recruitee.js'
+
+const grantKey = origin => 'apply:grant:' + origin
+const requestKey = job => 'apply:request:' + job
+const attemptPrefix = 'apply:attempt:'
+const clean = text => (text || '').trim().replace(/\s+/g, ' ').toLowerCase()
+const parse = text => {
+  try { return JSON.parse(text) } catch { return null }
+}
+const latest = (p, collection, key) => p.log.findLast(c => c.collection === collection && c.key === key)
+const writing = p => p.mode === 'local' && p.role === 'owner' && p.canSubmit
+const manager = l => l && !l.disabled && !l.mail && l.role === 'manager' && l.canSubmit
+const error = text => { throw Error(text) }
+
+export function delegates(p, s) {
+  if (!writing(p)) return []
+  const options = []
+  for (const key of Object.keys(s.settings).filter(k => k.startsWith('work:device:'))) {
+    const registration = latest(p, 'settings', key)
+    const link = p.links.find(l => l.host && l.id === registration?.actor && manager(l))
+    if (link && registration.kind === 'set')
+      options.push({ link: link.id, device: registration.device, key, label: link.label + ' / ' + s.settings[key] })
+  }
+  return options
+}
+
+function matches(g, a) {
+  return a && destination(a.url)?.origin === g.origin && clean(a.company) === g.company &&
+    clean(a.title).includes(g.title)
+}
+function authority(state, p, g) {
+  if (writing(p)) return g.owner === state.device
+  if (p.mode !== 'peer' || p.role !== 'manager' || !p.canSubmit) return false
+  const link = p.links[0]
+  const registration = latest(p, 'settings', g.registration)
+  return manager(link) && link.id === g.link && !link.host && g.device === state.device &&
+    registration?.kind === 'set' && registration.actor === link.id && registration.device === state.device
+}
+function pinned(p, s, g) {
+  return !!s.documents[g.pdf] && latest(p,'documents',g.pdf)?.id === g.document &&
+    ['name','email'].every(k => s.fields[k]?.trim() && latest(p,'fields',k)?.id === g[k])
+}
+
+// Only the owner may issue grants. A fresh grant never reactivates old requests.
+export function grants(state, p, s) {
+  const result = []
+  for (const [k, value] of Object.entries(s.settings)) {
+    if (!k.startsWith('apply:grant:')) continue
+    const g = parse(value), op = latest(p,'settings',k)
+    if (!g || typeof g.title !== 'string' || !g.title || typeof g.company !== 'string' || !g.company ||
+        destination(g.origin + '/o/example')?.origin !== g.origin || k !== grantKey(g.origin) ||
+        op.kind !== 'set' || op.value !== value || g.owner !== op.actor || op.actor !== op.device ||
+        !authority(state,p,g)) continue
+    result.push({ ...g, id: op.id, valid: pinned(p,s,g), enabled: p.devices?.[op.id] === true })
+  }
+  return result
+}
+
+export function approve(state, p, s, data) {
+  if (!writing(p)) error('Only the applicant can authorize Auto-apply.')
+  const a = s.applications[data.job], target = destination(a?.url)
+  const pdf = data.pdf, title = clean(data.title)
+  const delegate = delegates(p,s).find(d => d.key === data.delegate)
+  if (!target || !title || !clean(a.company) || !clean(a.title).includes(title) ||
+      !Object.hasOwn(s.documents,pdf) || !s.fields.name?.trim() || !s.fields.email?.trim() ||
+      (data.delegate && !delegate)) error('Check the posting, applicant details, résumé and paired device.')
+  const grant = {
+    origin: target.origin, owner: state.device, title, company: clean(a.company),
+    pdf, document: latest(p,'documents',pdf).id, name: latest(p,'fields','name').id,
+    email: latest(p,'fields','email').id, link: delegate?.link, device: delegate?.device,
+    registration: delegate?.key,
+  }
+  if (s.settings[grantKey(target.origin)]) error('Stop the existing permission for this employer first.')
+  edit(state,p,'settings',grantKey(target.origin),JSON.stringify(grant))
+  const op = latest(p,'settings',grantKey(target.origin))
+  p.devices ??= {}
+  p.devices[op.id] = true
+  queue(state,p,data.job,op.id)
+}
+
+export function stop(state,p,g) {
+  if (!writing(p) || latest(p,'settings',grantKey(g.origin))?.id !== g.id) error('Permission changed.')
+  edit(state,p,'settings',grantKey(g.origin),undefined)
+  if (p.devices) delete p.devices[g.id]
+}
+
+export function prior(p,s,key,url,offer) {
+  // Old manual receipts only stored the job key. Remember their historical
+  // URLs as well, even if a listing was subsequently edited or deleted.
+  const receipts = Object.values(s.submissions)
+  const jobs = new Set(receipts.map(x => x.job))
+  if (jobs.has(key) || receipts.some(x => x.url === url || (offer && x.offer === offer)) ||
+      p.log.some(c => c.collection === 'applications' && jobs.has(c.key) && c.value?.url === url))
+    return 'Submission already recorded.'
+  for (const op of p.log) {
+    if (op.collection !== 'settings' || !op.key.startsWith(attemptPrefix)) continue
+    const a = parse(op.value)
+    if (a && (a.job === key || a.url === url || (offer && a.offer === offer))) {
+      return s.settings['apply:declined:' + op.id] ? 'Employer rejected the application. No automatic retry.'
+        : 'Send started. Check the employer receipt before retrying. No automatic retry.'
+    }
+  }
+}
+
+export function matching(state,p,s,job) {
+  return grants(state,p,s).find(g => g.valid && matches(g,job))
+}
+const jobVersion = (p,key) => p.log.findLast(c => c.collection === 'applications' && c.key === key &&
+  (c.kind === 'remove' || ['url','company','title','status'].some(k => Object.hasOwn(c.value,k))))?.id
+
+export function queue(state,p,key,grantId) {
+  const s = materialize(p.log), job = s.applications[key]
+  const grant = matching(state,p,s,job)
+  if (!grant || grant.id !== grantId || !grant.enabled || prior(p,s,key,job.url))
+    error('Check the employer permission, active computer and application history.')
+  if (job.status !== 'Ready') edit(state,p,'applications',key,{status:'Ready'})
+  edit(state,p,'settings',requestKey(key),JSON.stringify({
+    grant:grant.id, job:jobVersion(p,key), url:job.url, title:job.title, company:job.company,
+  }))
+}
+
+export function pending(state,p,s,key) {
+  const job = s.applications[key]
+  if (job?.status !== 'Ready') return
+  const op = latest(p,'settings',requestKey(key)), request = parse(s.settings[requestKey(key)])
+  if (!request || op.kind !== 'set' || request.job !== jobVersion(p,key) || op.value !== s.settings[op.key] ||
+      request.url !== job.url || request.company !== job.company || request.title !== job.title) return
+  const grant = matching(state,p,s,job)
+  if (!grant || grant.id !== request.grant ||
+      !(op.actor === grant.owner && op.device === grant.owner ||
+        grant.link && op.actor === grant.link && op.device === grant.device)) return
+  if (writing(p) && op.actor !== grant.owner && !delegates(p,s).some(d =>
+    d.link === grant.link && d.device === grant.device && d.key === grant.registration)) return
+  const reason = prior(p,s,key,job.url)
+  const stamp = JSON.stringify([op.id, latest(p,'fields','phone')?.id])
+  const saved = p.deviceWaits?.[op.id]
+  const wait = saved?.stamp === stamp ? saved : null
+  return { profile: p.id, key, grant, job, id: op.id, stamp, wait, reason }
+}
+
+export function reserve(state,p,item,offer) {
+  const s = materialize(p.log)
+  const current = pending(state,p,s,item.key)
+  if (!current?.grant.enabled || current.stamp !== item.stamp ||
+      prior(p,s,item.key,item.job.url,offer)) return
+  const key = attemptPrefix + crypto.randomUUID()
+  edit(state,p,'settings',key,JSON.stringify({
+    job:item.key, request:item.id, url:item.job.url, offer, at:new Date().toISOString(),
+  }))
+  return latest(p,'settings',key).id
+}
+
+export function finish(state,p,item,offer,attempt,result) {
+  if (!p?.log.some(c => c.id === attempt && c.key.startsWith(attemptPrefix))) return
+  if (result === 'rejected') edit(state,p,'settings','apply:declined:' + attempt,'yes')
+  if (result === 'sent') edit(state,p,'submissions',undefined,{
+    job:item.key, at:new Date().toISOString(), title:item.job.title, url:item.job.url,
+    offer, attempt, device:state.device,
+  })
+  return true
+}

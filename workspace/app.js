@@ -16,7 +16,7 @@ import {
   teamFor,
   setTeam,
 } from './sync.js'
-import { pair, readTicket, endpoint, receive, encode, rpc } from './peer.js'
+import { pair, readTicket, endpoint, receive, deliveryReport, receiveFinal, encode, rpc } from './peer.js'
 import { direct } from './direct.js'
 import { isExtension, readProfiles, readProfile, writeProfile, linkProfile, transferJob } from './extension.js'
 import { renderWork, handleWork, posting } from './work.js'
@@ -67,6 +67,10 @@ if (pilot) {
 const scope = telegramSession ? 'telegram-' + crypto.randomUUID() : 'workspace'
 const channel = new BroadcastChannel('fja-' + scope)
 const ext = isExtension()
+let deviceApply
+function wakeDevice() {
+  if (deviceApply) chrome.runtime.sendMessage({ deviceApply: 'wake' }).catch(() => {})
+}
 const h = (x) =>
   String(x ?? '').replace(
     /[&<>"']/g,
@@ -437,7 +441,7 @@ function jobs(p, s, team, uid) {
   const locked = p.role === 'viewer'
   const panel = ext && p.mode === 'local' && p.role === 'owner' && p.preferences?.extension
   const submitted = firstSubmissions(s.submissions)
-  return `<section class="card"><div class="row between"><h2>Applications</h2>${locked ? '' : button('job', 'Add application', '', 'primary')}</div>
+  return `${deviceApply?.summary(state,p,s) || ''}<section class="card"><div class="row between"><h2>Applications</h2>${locked ? '' : button('job', 'Add application', '', 'primary')}</div>
  ${applicationProgress(s.applications, team, submitted, s.settings[checkinKey], p.role === 'owner')}
  ${
    Object.entries(s.applications)
@@ -455,6 +459,7 @@ function jobs(p, s, team, uid) {
  ${!record && workday ? '<p>Check Job boards for Workday Auto-apply and delivery status. If a result is uncertain, check the employer site before trying again.</p>' : ''}
  <p>${h(a.url)}</p>${a.notes?.length > 420 ? `<details><summary>Job description and notes</summary><p class="lines">${h(a.notes)}</p></details>` : `<p class="lines">${h(a.notes)}</p>`}
  ${s.duplicates.includes(id) ? '<strong class="alert">Possible duplicate submissions. Check receipts.</strong>' : ''}
+ ${!record && deviceApply ? deviceApply.jobControls(state,p,s,id) : ''}
  <div class="row">${!editable ? '' : button('job', 'Edit', id) + button('unjob', 'Remove', id, 'subtle')}
  ${panel && a.url && !record ? button('panel-job', 'Save to ' + panel.label + ' in side panel', JSON.stringify([p.id, panel.linkId, id])) : ''}
  ${p.canSubmit && editable && !record && !onHold ? (a.url ? button('handoff', board ? 'View original posting' : 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
@@ -479,8 +484,8 @@ function sharing(p) {
    .map(
      (
        l,
-     ) => `<article><h3>${h(l.label)}</h3><p>${l.role} · ${l.mail ? 'Relay at ' + h(l.mail.origin) : 'Direct only'}${l.disabled ? ' · Blocked, retrying mailbox removal' : ''}</p><p>${h(l.error)}</p>
- <div class="row">${l.disabled ? '' : button('direct', 'Connect directly', l.id)}${l.host ? button('unpair', l.disabled ? 'Retry removal' : 'Revoke device', l.id, 'danger') : ''}</div></article>`,
+     ) => `<article><h3>${h(l.label)}</h3><p>${l.role} · ${l.mail ? 'Relay at ' + h(l.mail.origin) : 'Direct only'}${l.revoking ? ' · Stop pending. The other computer can still apply until it connects.' : l.stopped ? ' · Access removed.' : l.disabled ? ' · Blocked, retrying mailbox removal' : ''}</p><p>${h(l.error)}</p>
+ <div class="row">${l.disabled && l.mail ? '' : button('direct', l.revoking ? 'Deliver stop' : l.stopped ? 'Confirm removal' : 'Connect directly', l.id)}${l.host && !l.revoking ? button('unpair', l.disabled ? 'Retry removal' : 'Revoke device', l.id, 'danger') : ''}</div></article>`,
    )
    .join('')}
  </section><section class="card"><h2>Sharing by account</h2><p>For invitations, Telegram and ownership transfers, make a separate copy on a trusted host. Local device pairings stay here.</p>${p.mode === 'local' ? button('clone', 'Copy to host') : ''}</section>`
@@ -553,7 +558,8 @@ async function members(p) {
   )
 }
 function showDirect(p, link) {
-  if (!link || link.disabled) throw Error('Select an active pairing.')
+  const usable = l => l && (!l.disabled || l.revoking || l.stopped)
+  if (!usable(link)) throw Error('Select an active pairing.')
   connection?.close()
   const { id } = p
   const status = (text) => {
@@ -566,20 +572,36 @@ function showDirect(p, link) {
     async () => {
       const s = await load(scope),
         current = profileById(s, id)
-      if (!current?.links.some((l) => l.id === link.id && !l.disabled)) throw Error('Pairing removed.')
+      if (!current?.links.some((l) => l.id === link.id && usable(l))) throw Error('Pairing removed.')
       return current
     },
-    (changes) =>
+    (parts) =>
       mutate(async () => {
         const profile = profileById(state, id)
-        receive(
-          profile,
-          profile.links.find((l) => l.id === link.id),
-          changes,
-        )
+        const current = profile.links.find(l => l.id === link.id)
+        for (const changes of parts) receive(profile, current, changes)
         profile.updated = Date.now()
       }, true),
     status,
+    (nonce, reports) => mutate(async () => {
+      const profile = profileById(state, id)
+      const target = profile?.links.find(l => l.id === link.id)
+      if (!target || target.mail || !/^[a-f0-9-]{36}$/.test(nonce)) throw Error('Invalid removal request.')
+      if (target.host) {
+        receiveFinal(profile,target,nonce,reports)
+      } else {
+        if (profile.mode !== 'peer') throw Error('Invalid device share.')
+        state.revokedLinks ??= []
+        if (!state.revokedLinks.includes(target.id)) state.revokedLinks.push(target.id)
+        if (target.stopped) return
+        // Keep only this device's delivery reports to retry a lost acknowledgement.
+        const finalReports = profile.log.filter(c => deliveryReport(target,c))
+        state.profiles[state.profiles.indexOf(profile)] = {
+          id, name:'Removed share', mode:'peer', log:[], role:'viewer', canSubmit:false,
+          links:[{ ...target, disabled:true, stopped:nonce, role:'viewer', canSubmit:false, sent:[], finalReports }],
+        }
+      }
+    }, true),
   )
   modal(
     'Direct connection',
@@ -629,6 +651,7 @@ function modalAction(action, key, p, s) {
  ${button('find-board', 'Find employer board')}
  <div role="status" data-board-found>Find other openings from this job link. Lookup runs on this device.</div>
  ${field('Stage', 'status', a.status || 'Considering', 'maxlength="120"')}${textarea('Notes', 'notes', a.notes)}
+ ${!key && deviceApply ? deviceApply.newJob(state,p,s) : ''}
  ${submit('Save application')}</form>`,
       )
     }
@@ -855,6 +878,11 @@ async function run(action, data, origin) {
     edit(state, p, collection, key, value)
   }
   const call = (action, body = {}) => api(state, action, { profile: p.id, ...body })
+  if (deviceApply && action.startsWith('device-')) {
+    deviceApply.handle(state,action,data)
+    dialog.close()
+    return
+  }
   if (action === 'tg-ai-connect' || action === 'tg-ai-remove') {
     if (!pilot || !telegramSession || !hosted(p) || state.auth?.origin !== location.origin ||
         !state.auth.deliveryEnabled || !p.telegram?.enabled || p.role === 'viewer')
@@ -1103,7 +1131,7 @@ async function run(action, data, origin) {
       change('documents', key)
       break
     case 'save-job': {
-      const { id, ...job } = data
+      const { id, automatic, ...job } = data
       if (job.url && !/^https?:\/\//i.test(job.url)) throw Error('Use a web link for the posting.')
       const existing = job.url && Object.entries(s.applications).find(([k, a]) => k !== id && a.url === job.url)
       if (existing) throw Error('This posting is already saved. Edit the existing application.')
@@ -1124,6 +1152,7 @@ async function run(action, data, origin) {
               .replaceAll('=', '')
           : crypto.randomUUID())
       change('applications', jobId, job)
+      if (!id && automatic) deviceApply?.saved(state,p,jobId,automatic)
       break
     }
     case 'checkin-interval':
@@ -1250,6 +1279,7 @@ async function run(action, data, origin) {
       if (code.startsWith('FJA1.')) {
         if (telegramSession) throw Error('Pair devices outside Telegram.')
         const peer = readTicket(code)
+        if (state.revokedLinks?.includes(peer.links[0].id)) throw Error('The owner revoked this invitation.')
         if (profileById(state, peer.id)) throw Error('This profile is already on your device.')
         const mail = peer.links[0].mail
         confirmAction(
@@ -1296,8 +1326,19 @@ async function run(action, data, origin) {
     }
     case 'unpair': {
       const link = p.links.find((l) => l.id === key)
-      confirmAction('Stop future exchange with this device? It keeps data it already received.')
+      if (!link?.host || p.role !== 'owner') throw Error('Only the owner can revoke a pairing.')
+      const notify = !link.mail && p.log.some(op => op.collection === 'settings' &&
+        op.key.startsWith('apply:grant:') && op.value?.includes(link.id))
+      confirmAction(notify ? 'Stop this device? Connect directly to deliver the stop. Until then it can still apply.'
+        : 'Stop future exchange with this device? It keeps data it already received.')
       stopDirect()
+      if (notify) {
+        deviceApply?.revoke(state,p,link)
+        link.revoking = crypto.randomUUID()
+        link.disabled = true
+        notice('Use Deliver stop and connect to the paired computer to finish revoking access.')
+        break
+      }
       if (link.mail) {
         link.disabled = true
         try {
@@ -1415,6 +1456,7 @@ async function mutate(fn, background = false) {
       state.revision++
       await save(scope, state)
       channel.postMessage({ revision: state.revision, account: state.auth?.account.id })
+      wakeDevice()
     } catch (e) {
       state = old
       throw e
@@ -1426,7 +1468,11 @@ async function mutate(fn, background = false) {
         stopDirect()
         render()
       } else {
-        stale = old.profiles.some((p) => profileById(state, p.id)?.log.length !== p.log.length) || stale
+        stale = old.profiles.some((p) => {
+          const next = profileById(state, p.id)
+          return next?.log.length !== p.log.length || next?.links?.length !== p.links?.length ||
+            next?.role !== p.role
+        }) || stale
         state = old
         syncStatus()
       }
@@ -1574,6 +1620,7 @@ async function action(name, data = {}, origin) {
       )
     }
     if (name === 'signin') await hostPermission(data.host)
+    if (deviceApply && name.startsWith('device-') && await deviceApply.before(state,name,data)) return
     if (name === 'make-pair') await hostPermission(data.origin)
     if (name === 'claim' && data.code.trim().startsWith('FJA1.'))
       await hostPermission(readTicket(data.code.trim()).links[0].mail?.origin)
@@ -1753,7 +1800,7 @@ channel.onmessage = async (e) => {
     resetView()
   }
 }
-window.addEventListener('online', schedule)
+window.addEventListener('online', () => { schedule(); wakeDevice() })
 if (telegramSession)
   window.addEventListener('beforeunload', (event) => {
     if (dirty || state?.profiles.some((p) => p.pending?.length)) {
@@ -1798,6 +1845,10 @@ async function openBrowser(browserLink) {
   alert.hidden = false
 }
 async function start() {
+  if (ext && !telegramSession) {
+    const { controls } = await import('./device-panel.js')
+    deviceApply = controls({ h, field, submit, button, modal, notice })
+  }
   await lock(async () => {
     state = await load(scope)
     if (!state || telegramSession) {
@@ -1825,6 +1876,7 @@ async function start() {
   if (!ext && !initData && 'serviceWorker' in navigator)
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => notice(webLogin ? 'App installation is unavailable in this browser.' : 'Offline loading unavailable in this browser.'))
   setInterval(background, 30000)
+  wakeDevice()
   schedule()
 }
 start().catch((e) => {

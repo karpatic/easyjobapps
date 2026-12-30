@@ -1,5 +1,5 @@
 import { makeChange, restoreChange, mergeChanges } from './merge.js'
-import { batches, rpc, mailbox } from './peer.js'
+import { batches, rpc, mailbox, canReport } from './peer.js'
 // Questions, approval replies and reusable answers never enter the offline log.
 // A server revision selects this tab's current view, scoped to a single grant.
 const teams = new Map()
@@ -49,7 +49,9 @@ export function edit(state, p, collection, key, value, restoreId) {
   if (
     !p ||
     !['owner', 'manager'].includes(p.role) ||
-    (collection === 'settings' && p.role !== 'owner' && !/^work:(device|request):/.test(key)) ||
+    (collection === 'settings' && p.role !== 'owner' && (restoreId ||
+      (!/^work:(device|request):/.test(key) && !(p.mode === 'peer' && p.canSubmit &&
+        value !== undefined && canReport(p.links[0],key))))) ||
     (collection === 'submissions' && !p.canSubmit)
   )
     throw Error('You do not have permission to change this record.')

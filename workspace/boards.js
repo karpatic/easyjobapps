@@ -539,7 +539,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       <div><strong>${h(row.name)}</strong><p>${h(site)}</p>
         <p>${row.prep.canEdit ? 'Your daily search' : 'Manager’s daily search'} · ${h(row.prep.query)} · ${h(row.prep.location || 'All locations')}</p>
         ${dailyTimes(row.prep, row.prep, true)}</div>
-      <p>Jim can submit up to one application per day to this employer without asking you to approve each job. Existing drafts count. Changing the schedule ends this permission.</p>
+      <p>Jim can submit up to one application per day to this employer. Existing drafts are eligible unless you explicitly chose to save them only. Changing the schedule ends this permission.</p>
       ${scopeFields(row.prep.query, 200, references)}
       <label>Résumé PDF<select name="document" required><option value="">Choose a saved PDF</option>
         ${pdfs.map((pdf) => `<option value="${h(pdf.id)}">${h(pdf.name)}</option>`).join('')}</select></label>

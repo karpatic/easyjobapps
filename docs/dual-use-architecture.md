@@ -4,7 +4,7 @@ Free Job Apps is a standalone Chrome extension whose production `dist/` also pow
 
 ## Build Output
 
-- Webpack builds the React app from `client/components/App_Index.js` into `dist/popup.js` and the extension-only Telegram worker code from `client/telegram_worker.js` into `dist/telegram.js`. The raw service worker loads the latter with `importScripts`.
+- Webpack builds the React app from `client/components/App_Index.js` into `dist/popup.js`. It bundles the Telegram and device application workers from `client/telegram_worker.js` into `dist/telegram.js`. The raw extension service worker loads the latter with `importScripts`.
 - `HtmlWebpackPlugin` writes `dist/index.html` with `<div id="root"></div>` and a `<script src="content_popup.js"></script>` bridge before the React bundle.
 - `CopyWebpackPlugin` copies `client/components/app/content_popup.js`, `pdf.worker.mjs`, the favicon, and the browser-local PDF runtime into `dist/`. Copyleft source archives stay out of executable `dist/pdf` and are included under packaged `SOURCE/`.
 - `npm run build` runs Webpack in production mode, then `node output.js`.
@@ -19,6 +19,8 @@ Choose **Workspace** beside the profile picker in the Chrome side panel. Chrome 
 **Import from extension** reads only the selected applicant into a new local workspace. **Copy into extension** creates a separate profile in Chrome and leaves the current profile selected. These are independent copies. Future edits and access changes do not propagate between copies. The adapter carries contact details, bio, skills, plain template text, workspace PDFs and saved jobs. It excludes AI settings, bot credentials, active drafts, custom template code, permissions, submission receipts and change history. Review personal information in free text and documents before sharing.
 
 **Link side panel profile** separately pairs a local Workspace owner with one local extension profile in this browser. A user can then append a single saved job by employer, title, description/notes and public posting URL. A link confers no submission authority. The adapter leaves the active selection, existing jobs and documents untouched. The link remains outside the sync log and does not travel with a profile copy.
+
+**Background Auto-apply** in the extension Workspace is separate from copying jobs to the panel. The applicant approves an employer, title filter, contact details, PDF and optional directly paired manager. An enabled computer reads the public opening and sends eligible Recruitee applications directly. The application log carries attempts and receipts between paired computers. Browser permissions and local pauses stay on each computer. See [setup and limits](workspace.md#apply-from-either-paired-computer-in-chrome).
 
 ## Runtime Detection
 

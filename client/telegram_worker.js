@@ -1,3 +1,5 @@
+// The classic extension worker loads this bundle even with Telegram off.
+import './device_worker.js'
 import { PROFILES_KEY } from './profile_storage.js'
 import { telegramStateKey } from './telegram_bridge.js'
 import { telegramReply } from './telegram_reply.js'

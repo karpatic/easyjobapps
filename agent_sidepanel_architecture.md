@@ -37,7 +37,11 @@ Allowed privileged fetches are narrowly scoped:
 
 The optional Telegram bot runs outside this generic fetch bridge. The raw worker imports `dist/telegram.js`, built from `client/telegram_worker.js`. Only the extension popup can issue `telegramAction` commands. The worker calls Telegram directly and never logs the bot URL. It polls for 20 seconds at a time while active. A 30-second Chrome alarm restores interrupted loops. Browser startup, extension install and profile changes also reconcile saved bots.
 
-`FreeJobAppsTelegram` in extension-origin IndexedDB stores the bot token, paired account, update offset, queue, local history and proposals per profile. The worker commits incoming work with the offset and saves generated replies before delivery. It publishes a token-free view through `chrome.storage.session`. The worker uses the linked profile's mirrored key and documents, the shared job and `shared/extension_chat.js`. Applying proposals requires a panel action.
+`FreeJobAppsTelegram` in extension-origin IndexedDB stores the bot token, paired account, update offset, queue, local history and proposals per profile. The worker commits incoming work with the offset and saves generated replies before delivery. It publishes a token-free view through `chrome.storage.session`. The worker uses the linked profile's mirrored key, documents and applicant-specific posting with `shared/extension_chat.js`. Applying proposals requires a panel action.
+
+The same worker bundle loads `client/device_worker.js` independently of Telegram. The extension Workspace and the worker serialize writes to `FreeJobAppsWorkspace` under the same Web Lock. Only a wake signal crosses the message boundary. The worker resolves the applicant, employer grant, posting and PDF from the current checkpoint and persists each attempt before sending. A worker restart may resume a public read. Never retry a recorded send automatically. See [paired application setup](docs/workspace.md#apply-from-either-paired-computer-in-chrome).
+
+The side panel keeps ordinary postings shared. A Workspace-linked active job and its documents belong to the linked applicant. The selected applicant's `postData` mirrors that record for content scripts. Portable folder exports omit that linked record.
 
 There is no app-server `/llm` fallback, JWT/credit branch, legacy production API, Stripe flow, or application-server runtime. The production `dist/` is also served as the static `easyjobapps.com` website.
 

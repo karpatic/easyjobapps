@@ -145,6 +145,19 @@ On a device-only profile, choose **Sharing → Pair a device**. Choose a permiss
 
 **Different schedules** work with an optional encrypted mailbox. Enter the relay address and mailbox creation code when creating the pairing. Both parties approve the relay. Each device uploads its own edits when the app is open and takes new messages when it comes online. They can use different hours. The relay stores encrypted packets and sees traffic timing and sizes. The two browsers hold the decryption secret. The owner forwards changes between separate pairings when online. The mailbox expires after 30 inactive days. Make a new pairing if it expires. Revoke a device to stop exchanging changes. If the relay is offline, keep the app available to finish mailbox cleanup.
 
+### Apply from either paired computer in Chrome
+
+This feature works in the extension’s **Workspace** for supported public Recruitee openings. The applicant and a directly paired manager can each run it with Chrome open and the side panel closed. The other computer can be offline. Jim and the optional mailbox have no role in sending these applications.
+
+1. The applicant saves their name, email and résumé PDF in a device profile. For a second computer, pair a **Manager** with permission to start and record submissions. Leave the relay blank.
+2. The manager uses **Work → Name this browser**. Connect directly to share that name with the applicant.
+3. The applicant saves a Recruitee posting in **Applications**, chooses **Set up Auto-apply**, checks the employer, job title filter, PDF and paired computer, then selects **Enable and apply**. This queues that job for submission. Allow Chrome access to the employer when prompted.
+4. Sync directly again. On the manager’s computer choose **Applications → Enable on this computer** and allow the same employer. Each computer can now apply to matching jobs saved with Auto-apply selected. To save only, clear the checkbox or enter **Draft** in Stage. Existing drafts stay drafts until you queue them.
+
+Check **Applications** for missing details or a changed form. These device requests stay in Chrome. They do not generate Telegram questions. When an employer response is missing, check for a receipt before trying again.
+
+**Sync before switching computers.** Each device checks the attempts and receipts it knows about. Two offline copies can still send the same application before they sync. **Pause here** affects just this computer. **Stop for everyone** takes effect on the other computer once you sync. To remove a manager, use **Revoke device → Deliver stop** and connect directly. Wait for confirmation. The other device can still send until it receives the stop. It returns its delivery history on removal.
+
 ## Day-to-day use
 
 Use **Work** to connect browsers or choose an AI provider separately for each browser and profile. Job review requests wait for approval on the other browser. Drafting shows the destination and text before sending. Keys entered in **Work** stay on the device. The optional Telegram AI connection uses a separate key on the host.
