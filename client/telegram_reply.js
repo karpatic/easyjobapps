@@ -8,7 +8,7 @@ async function readWorkspace(storage, profileId) {
     storage.get(PROFILES_KEY),
     storage.get(scopedProfileStorageKey(profileId, 'userData')),
     storage.get(scopedProfileStorageKey(profileId, 'postData')),
-    loadSharedPostData(storage),
+    loadSharedPostData(storage, {}, profileId),
   ])
   if (!Array.isArray(profiles) || !profiles.some(profile => profile?.id === profileId)
     || userData?.profileId !== profileId) return null

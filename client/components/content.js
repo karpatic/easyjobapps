@@ -27,14 +27,24 @@ async function handlePageAction(action, data) {
   if (applying) return { message: 'An application is already in progress.' }
   applying = true
   try {
-    const profile = data.userData || await getChromeStorage('userData')
+    const keys = ['freeJobAppsActiveProfileId', 'postData']
+    if (!data.userData) keys.push('userData')
+    const active = await chrome.storage.local.get(keys)
+    const profile = data.userData || active.userData
     if (!profile) return { message: 'Open your profile in Free Job Apps first.' }
     const user = FreeJobModels.pageProfile(profile)
     const profileId = data.profileId || user.profileId
-    if (profileId !== user.profileId || profileId !== await getChromeStorage('freeJobAppsActiveProfileId')) {
+    if (!profileId || profileId !== user.profileId || profileId !== active.freeJobAppsActiveProfileId) {
       return { type: 'staleProfile', message: 'Check the active profile before applying.' }
     }
-    const postData = data.postData ?? await getChromeStorage('postData')
+    if (!window.applicationForm.availableFor(profileId))
+      return { stage: 'blocked', message: 'This page already has answers for another applicant. Open a fresh form in a new tab.' }
+    const postData = data.postData ?? active.postData
+    if (applicationPostIdentity(postData) !== applicationPostIdentity(active.postData))
+      return { stage: 'blocked', message: 'The selected job changed. Check the saved posting before applying.' }
+    const request = globalThis.workspaceJobRequest(postData)
+    if (request && (!request.requestId || request.profileId !== profileId || postData.link !== location.href))
+      return { stage: 'blocked', message: 'Open the exact saved Workspace posting with its linked applicant selected.' }
     const hasKey = data.hasKey ?? FreeJobModels.connection(profile).ready
     // Keep the panel job fixed even when LinkedIn changes the current card and clears source.postData.
     const source = {
@@ -49,7 +59,8 @@ async function handlePageAction(action, data) {
     window.applySettings = typeof settings === 'string' ? JSON.parse(settings || '{}') : settings || {}
     if (jobPage.blocked()) return { stage: 'blocked', message: jobPage.missing() }
     const linkedin = jobPage.site === 'LinkedIn' && location.pathname.startsWith('/jobs/')
-    if (linkedin && hasKey && !document.querySelector(jobPage.application)) {
+    // A saved Workspace job never authorizes visiting or applying to another card.
+    if (linkedin && !request && hasKey && !document.querySelector(jobPage.application)) {
       const result = await linkedInAutoApply(source).catch(() => null)
       if (result) return { ...result, profileId, profileSession: source.profileSession }
       if (source.submitted) return { message: 'Check the application status on LinkedIn before retrying.' }

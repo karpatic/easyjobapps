@@ -24,41 +24,43 @@ async function extension() {
 
 async function registry({ storage, PROFILES_KEY }) {
   const profiles = (await storage.get(PROFILES_KEY))[PROFILES_KEY] ?? []
-  if (!Array.isArray(profiles) || profiles.some((p) => !p?.id || typeof p.name !== 'string')) {
+  if (!Array.isArray(profiles) || profiles.some((p) => typeof p?.id !== 'string' || !p.id || typeof p.name !== 'string')) {
     throw new Error('Check the profile list in the side panel first.')
   }
   return profiles
 }
 
-export async function readProfiles() {
+export async function readProfiles({ forLink = false } = {}) {
   const ext = await extension()
-  return (await registry(ext)).map(({ id, name }, index) => {
+  return (await registry(ext)).map(({ id, name, createdAt }, index) => {
+    const target = forLink ? { id, createdAt: createdAt || '' } : { id }
     try {
-      return { id, label: ext.validateTransferText(name, 100) }
+      return { ...target, label: ext.validateTransferText(name, forLink ? 256 : 100) }
     } catch {
+      if (forLink) return null
       return { id, label: 'Local profile ' + (index + 1) }
     }
-  })
+  }).filter(Boolean)
 }
 
 // Keep the existing SQL schema and one transaction for the three related tables.
-// Write only the rows belonging to a newly generated user_id.
-async function tables(ext, id, write, operation) {
+// A linked job only needs the employer and posting tables.
+async function tables(ext, id, write, operation, jobOnly = false) {
   const connection = await ext.openDatabase()
   try {
     return await new Promise((resolve, reject) => {
       const tx = connection.transaction('store', write ? 'readwrite' : 'readonly')
       const store = tx.objectStore('store')
-      const keys = ['userinfo', 'companies', 'posts']
+      const keys = jobOnly ? ['companies', 'posts'] : ['userinfo', 'companies', 'posts']
       const files = ext.workspaceDocumentsKey(id)
-      const documents = store.get(files)
+      const documents = jobOnly ? null : store.get(files)
       const requests = keys.map((key) => store.get(key))
       let result, failure
       tx.onabort = () => reject(failure || new Error('Cannot access the extension database. Check storage space.'))
       tx.oncomplete = () => resolve(result)
       requests.at(-1).onsuccess = () => {
         try {
-          const data = { documents: documents.result || {} }
+          const data = { documents: documents?.result || {} }
           for (const [i, key] of keys.entries()) {
             let table
             try {
@@ -70,10 +72,10 @@ async function tables(ext, id, write, operation) {
             data[key] = table
           }
           result = operation(data)
-          if (write) {
+          if (write && !result?.duplicate) {
             for (const key of keys) store.put(JSON.stringify(data[key]), key)
-            if (Object.keys(data.documents).length) store.put(data.documents, files)
-            else if (documents.result) store.delete(files)
+            if (documents && Object.keys(data.documents).length) store.put(data.documents, files)
+            else if (documents?.result) store.delete(files)
           }
         } catch (error) {
           failure = error
@@ -218,6 +220,61 @@ export async function readProfile(id) {
   return ext.withProfileRegistry(async () => {
     if (!(await registry(ext)).some((profile) => profile.id === id)) throw new Error('Choose an existing profile.')
     return ext.withTableLock(() => tables(ext, id, false, (data) => snapshot(ext, data, id)))
+  })
+}
+
+// A link lives in the local checkpoint, outside the shared log. Names are
+// only for confirmation. Never resolve a missing applicant by name or focus.
+async function checkTarget(ext, profiles, p, target) {
+  if (p?.mode !== 'local' || p.role !== 'owner' || !target?.id ||
+      profiles.some(other => other.id !== p.id && other.preferences?.extension?.id === target.id))
+    throw Error('Choose a local applicant and a side panel profile that is not linked elsewhere.')
+  const matches = (await registry(ext)).filter(row => row.id === target.id)
+  const row = matches[0]
+  if (matches.length !== 1 || !row.createdAt || row.createdAt !== target.createdAt || row.name !== target.label)
+    throw Error('The side panel profile changed. Check its name and link it again.')
+}
+
+export async function linkProfile(profiles, p, target) {
+  const ext = await extension()
+  if (p.preferences?.extension) throw Error('Unlink the existing side panel profile first.')
+  return ext.withProfileRegistry(async () => {
+    await checkTarget(ext, profiles, p, target)
+    const { id, label, createdAt } = target
+    return { id, label, createdAt, workspaceId: p.id, linkId: crypto.randomUUID() }
+  })
+}
+
+export async function transferJob(profiles, p, linkId, jobId, job) {
+  const ext = await extension()
+  const target = p.preferences?.extension
+  if (!linkId || target?.linkId !== linkId || target.workspaceId !== p.id)
+    throw Error('The linked applicant changed. Check the profile and try again.')
+  const url = ext.validateTransferText(ext.jobLink(job.url))
+  const { company, title, notes } = sanitized(ext, { applications: { [jobId]: job } }).applications[jobId]
+  if (!company.trim() || !title.trim()) throw Error('Save the employer and job title first.')
+  const id = target.id
+  return ext.withProfileRegistry(async () => {
+    await checkTarget(ext, profiles, p, target)
+    return ext.withTableLock(() => tables(ext, id, true, data => {
+      if (!data.posts.schema.meta) throw Error('Update the side panel before transferring jobs.')
+      for (const row of data.posts.records) {
+        const prior = globalThis.workspaceJobRequest(row)
+        if (prior?.workspaceId === p.id && prior.jobId === jobId) {
+          if (row.user_id !== id || prior.profileId !== id || row.link !== url)
+            throw Error('This job already has a different applicant or link. Check the original job in the side panel.')
+          return { duplicate: true, requestId: prior.requestId }
+        }
+        if (row.user_id === id && jobUrl(ext, row.link) === url) return { duplicate: true }
+      }
+      const db = new ext.SQLDatabase()
+      const employer = data.companies.records.find(row => row.user_id === id && row.companyName === company)
+        || db.appendRecord(data.companies, ['user_id', 'companyName'], [id, company])
+      const request = { workspaceId: p.id, profileId: id, jobId, requestId: crypto.randomUUID() }
+      db.appendRecord(data.posts, ['user_id', 'company_id', 'jobTitle', 'link', 'text', 'meta'],
+        [id, employer.id, title, url, notes, JSON.stringify({ workspaceRequest: request })])
+      return { requestId: request.requestId }
+    }, true))
   })
 }
 

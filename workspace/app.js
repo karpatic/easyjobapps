@@ -18,7 +18,7 @@ import {
 } from './sync.js'
 import { pair, readTicket, endpoint, receive, encode, rpc } from './peer.js'
 import { direct } from './direct.js'
-import { isExtension, readProfiles, readProfile, writeProfile } from './extension.js'
+import { isExtension, readProfiles, readProfile, writeProfile, linkProfile, transferJob } from './extension.js'
 import { renderWork, handleWork, posting } from './work.js'
 import { boardView, findEmployerBoard, postingLink, preparationRequest, savedPosting } from './boards.js'
 import { teamView, needsYou, paused } from './team.js'
@@ -290,6 +290,17 @@ const standard = {
   salary: 'Salary preference',
   bio: 'Experience and goals',
 }
+function panelLink(p) {
+  if (!ext || p.mode !== 'local' || p.role !== 'owner') return ''
+  const target = p.preferences?.extension
+  return `<section class="card"><h2>Side panel on this computer</h2>${
+    target
+      ? `<p>Linked to ${h(target.label)}. Use Applications to copy individual jobs to that profile. Unlinking keeps saved jobs.</p>
+         ${button('unlink-panel', 'Unlink side panel', target.linkId)}`
+      : `<p>Choose the same applicant in the side panel to save jobs there. Profile details stay separate.</p>
+         ${button('choose-panel', 'Link side panel profile', p.id)}`
+  }</section>`
+}
 function profileView(p, s) {
   const lock = p.role === 'viewer',
     attr = lock ? 'readonly' : ''
@@ -322,6 +333,7 @@ function profileView(p, s) {
    )
    .join('')}
  ${lock ? '' : `<form class="row" data-action="pdf"><input type="file" name="pdf" required accept="application/pdf" aria-label="PDF document">${submit('Save PDF')}</form>`}</section>
+ ${panelLink(p)}
  <div class="row">${ext && p.role === 'owner' ? button('export', 'Copy into extension') : ''}
  ${p.role === 'owner' && !telegramSession ? button('clone', hosted(p) ? 'Make a local copy' : 'Copy to host') : ''}${p.role === 'owner' || p.mode === 'peer' ? button('delete', p.mode === 'peer' ? 'Leave device share' : 'Delete profile', p.id, 'danger') : ''}</div>`
 }
@@ -423,6 +435,7 @@ async function reviewLink(profile) {
 
 function jobs(p, s, team, uid) {
   const locked = p.role === 'viewer'
+  const panel = ext && p.mode === 'local' && p.role === 'owner' && p.preferences?.extension
   const submitted = firstSubmissions(s.submissions)
   return `<section class="card"><div class="row between"><h2>Applications</h2>${locked ? '' : button('job', 'Add application', '', 'primary')}</div>
  ${applicationProgress(s.applications, team, submitted, s.settings[checkinKey], p.role === 'owner')}
@@ -443,6 +456,7 @@ function jobs(p, s, team, uid) {
  <p>${h(a.url)}</p>${a.notes?.length > 420 ? `<details><summary>Job description and notes</summary><p class="lines">${h(a.notes)}</p></details>` : `<p class="lines">${h(a.notes)}</p>`}
  ${s.duplicates.includes(id) ? '<strong class="alert">Possible duplicate submissions. Check receipts.</strong>' : ''}
  <div class="row">${!editable ? '' : button('job', 'Edit', id) + button('unjob', 'Remove', id, 'subtle')}
+ ${panel && a.url && !record ? button('panel-job', 'Save to ' + panel.label + ' in side panel', JSON.stringify([p.id, panel.linkId, id])) : ''}
  ${p.canSubmit && editable && !record && !onHold ? (a.url ? button('handoff', board ? 'View original posting' : 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
  ${withBoards(p) && p.role === 'owner' && p.canSubmit && !record && !onHold && /^https:\/\/[a-z0-9-]+\.recruitee\.com\/o\//i.test(a.url) ? button('delivery-select', 'Check eligibility', id) : ''}
  ${hosted(p) && state.auth.browserEnabled && editable && !onHold ? button('hostdraft', 'Create hosted draft PDF', id) : ''}</div>
@@ -1311,6 +1325,52 @@ async function run(action, data, origin) {
       state.active = state.profiles[0]?.id || null
       moved()
       break
+    case 'choose-panel': {
+      if (!ext || p?.id !== key || p.mode !== 'local' || p.role !== 'owner' || p.preferences?.extension)
+        throw Error('Check the applicant before linking.')
+      const choices = (await readProfiles({ forLink: true })).filter(row =>
+        row.createdAt && !state.profiles.some(other => other.preferences?.extension?.id === row.id))
+      return modal('Link ' + p.name + ' to the side panel', choices.length
+        ? `<form class="stack" data-action="link-panel">
+           <input type="hidden" name="applicant" value="${h(p.id)}">
+           <label>Choose the matching applicant<select name="target" required>
+             <option value="">Select a side panel profile</option>
+             ${choices.map(row => `<option value="${h(JSON.stringify(row))}">${h(row.label)} · ${h(row.id.slice(-8))}</option>`).join('')}
+           </select></label><p>This saves a link on this computer. No documents are copied and no applications are sent.</p>
+           ${submit('Link profile')}</form>`
+        : '<p>No unlinked profiles available. Create a profile in the side panel first.</p>')
+    }
+    case 'link-panel': {
+      if (!ext || p?.id !== data.applicant) throw Error('Check the applicant before linking.')
+      const target = JSON.parse(data.target)
+      confirmAction('Link ' + p.name + ' to ' + target.label + ' in the side panel on this computer?')
+      const extension = await linkProfile(state.profiles, p, target)
+      p.preferences = { ...p.preferences, extension }
+      notice('Linked. Choose a saved job in Applications to copy it.')
+      break
+    }
+    case 'unlink-panel':
+      if (!ext || p?.mode !== 'local' || p.role !== 'owner' || !key || p.preferences?.extension?.linkId !== key)
+        throw Error('Check the current side panel link.')
+      delete p.preferences.extension
+      notice('Unlinked. Both profiles and their jobs are unchanged.')
+      break
+    case 'panel-job': {
+      const [applicant, link, id] = JSON.parse(key)
+      if (!ext || p?.id !== applicant || p.mode !== 'local' || p.role !== 'owner' ||
+          !link || p.preferences?.extension?.linkId !== link || !Object.hasOwn(s.applications, id) ||
+          firstSubmissions(s.submissions).has(id))
+        throw Error('Check the applicant, linked profile and job status before copying.')
+      const job = s.applications[id]
+      const url = posting(job.url)
+      const name = p.preferences.extension.label
+      confirmAction('Copy ' + job.title + ' at ' + job.company + ' from ' + p.name + ' to ' + name +
+        ' in the side panel?\n\n' + url + '\n\nIncludes the job description and notes. No profile details or files will be copied. Nothing will be submitted.')
+      const saved = await transferJob(state.profiles, p, link, id, job)
+      notice(saved.duplicate ? 'Job already saved. Kept the side panel copy unchanged.'
+        : 'Saved for ' + name + '. Search for ' + job.company + ' in the side panel.')
+      break
+    }
     case 'import-copy': {
       const snapshot = await readProfile(data.id)
       return createProfile(data.label, 'local', snapshot)
@@ -1657,6 +1717,12 @@ document.addEventListener('submit', (e) => {
   action(e.target.dataset.action, values, e.target)
 })
 dialog.addEventListener('input', (e) => {
+  if (e.target.matches('form[data-action="import-copy"] select[name="id"]')) {
+    const label = e.target.form.elements.label
+    if (label.value === label.defaultValue) {
+      label.defaultValue = label.value = e.target.selectedOptions[0].textContent
+    }
+  }
   if (e.target.name === 'url') {
     const result = e.target.form?.querySelector('[data-board-found]')
     if (result) result.textContent = ''

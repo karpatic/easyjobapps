@@ -63,6 +63,8 @@ The panel owns:
 
 Coordinate registry changes with `withProfileRegistry` and SQL writes with `withTableLock`. Always acquire the registry lock first when both are needed. Under the SQL lock, re-read tables from IndexedDB so a stale panel cannot erase newly appended rows. Copying into Chrome appends a new profile, preserves the current selection and updates open pickers through a storage change event. Separate IndexedDB entries for PDF copies keep large binary values out of repeated SQL reads. `deleteProfileRecords` removes each profile’s attached PDF copies.
 
+The optional local owner link lives in `p.preferences.extension` in the Workspace checkpoint. `transferJob` revalidates the link and extension registry under lock, then appends the job to the selected applicant's history. `posts.meta.workspaceRequest` binds the Workspace and panel applicant IDs, job ID and request ID. Reuse the existing row on retries. Keep that metadata intact through edits. Ordinary jobs may follow the selected applicant, but a linked job and its notes stay scoped to the linked profile. The transfer records a saved job only. It creates no submission attempt, grant or receipt.
+
 The release ZIP needs the Workspace browser files and helper modules listed in `output.js`. When checking a new import, test the packaged output in a disposable extension profile with synthetic data, since a repository-root load may hide missing package files.
 
 ## Message families

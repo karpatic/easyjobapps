@@ -176,7 +176,8 @@ const clock = (time) => new Date('2000-01-01T' + time + ':00Z').toLocaleTimeStri
 const minutes = (time) => typeof time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time) ?
   60 * Number(time.slice(0, 2)) + Number(time.slice(3)) : NaN
 const sameSchedule = (first, second) => !first || !second ? !first && !second :
-  first.zone === second.zone && first.scan === second.scan && first.apply === second.apply
+  first.zone === second.zone && first.scan === second.scan && first.apply === second.apply &&
+  (first.secondScan ?? '') === (second.secondScan ?? '')
 
 function scanSettings({ scan, zone }) {
   if (!Number.isFinite(minutes(scan))) throw Error('Choose a daily scan time.')
@@ -191,13 +192,19 @@ function scanSettings({ scan, zone }) {
 
 function dailySchedule(data, canArm) {
   const { zone, scan } = scanSettings(data)
+  const secondScan = data.secondScan ?? ''
+  if (secondScan !== '') {
+    const gap = minutes(secondScan) - minutes(scan)
+    if (!Number.isFinite(gap) || gap < 120 || gap > 1320)
+      throw Error('Choose a second scan 2 to 22 hours after the first on the same day. Leave at least 2 hours before tomorrow’s first scan.')
+  }
   const apply = data.slot === 'on' ? data.apply : ''
   if (data.slot === 'on') {
     if (!canArm) throw Error('This board only supports scheduled scans.')
-    if (!Number.isFinite(minutes(apply)) || minutes(apply) < minutes(scan) + 5)
-      throw Error('Choose an Auto-apply time at least 5 minutes after the scan on the same day.')
+    if (!Number.isFinite(minutes(apply)) || minutes(apply) < minutes(secondScan || scan) + 5)
+      throw Error('Choose an Auto-apply time at least 5 minutes after the last scan on the same day.')
   }
-  return { zone, scan, apply }
+  return { zone, scan, ...(secondScan && { secondScan }), apply }
 }
 
 function workdayBoard(url) {
@@ -293,11 +300,27 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     return !!view.url
   }
 
-  function results({ jobs, query, checked, failed }, scheduled = false) {
+  function coverageNote(info) {
+    if (!info || !['board', 'query'].includes(info.scope)) return ''
+    const details = [info.scope === 'board' ? 'Public board' : 'Filtered search']
+    if (Number.isSafeInteger(info.pages) && info.pages > 0)
+      details.push(info.pages === 1 ? '1 page read' : info.pages + ' pages read')
+    if (info.reused === true) details.push('Reused recent results')
+    if (Number.isSafeInteger(info.started) && info.started > 0) details.push('Scanned ' + checkedAt(info.started))
+    if (Number.isSafeInteger(info.refreshAfter) && info.refreshAfter > Date.now() / 1000)
+      details.push('Next fresh scan available ' + checkedAt(info.refreshAfter))
+    return `<p>${h(details.join(' · '))}</p>
+      ${info.complete === false ? '<p>Partial scan. More jobs may be available on the employer’s site.</p>' : ''}
+      ${info.truncated === true ? '<p>Showing up to 30 matches. Narrow your search to see other jobs.</p>' : ''}`
+  }
+
+  function results({ jobs, query, checked, failed, coverage }, scheduled = false) {
     const status = failed ? 'Couldn’t check this board.' : jobs.length ?
-      jobs.length + (jobs.length === 1 ? ' job found' : ' jobs found') : 'No jobs found. Try a different search.'
+      jobs.length + (jobs.length === 1 ? ' job found' : ' jobs found') :
+      coverage?.complete === false ? 'No matches in the results available.' : 'No jobs found. Try a different search.'
     return `<div class="board-results">${scheduled ? '' : `<strong role="status">${status}</strong>
       <p>${query ? 'Filter · ' + h(query) : 'All jobs'} · ${h(checkedAt(checked))}</p>`}
+      ${coverageNote(coverage)}
       ${failed ? `<p>${jobs.length ? 'These matches are from a previous check.' : 'Open the board to browse jobs or try again later.'}</p>` : ''}
       ${jobs.map((job) => `<article class="row between">
         <div><h3>${link(job.url, job.title || 'View posting')}</h3>
@@ -367,13 +390,14 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       <strong>${h(row.name)}</strong>
       ${field('Filter jobs (optional)', 'query', query, 'type="search" maxlength="160" placeholder="Job title or keyword" autocomplete="off"')}
       ${timeZoneSelect(schedule)}
-      <div>${field('Scan every day at', 'scan', schedule?.scan || '09:00', 'type="time" required')}
-        <p>Scans start within 10 minutes of this time.</p></div>
+      ${field('Scan every day at', 'scan', schedule?.scan || '09:00', 'type="time" required')}
+      <div>${field('Second daily scan (optional)', 'secondScan', schedule?.secondScan || '', 'type="time"')}
+        <p>Choose a later time on the same day. Leave at least 2 hours between scans, including overnight.</p></div>
       ${row.canArm ? `<div class="board-slot">
         <label class="check"><input type="checkbox" name="slot" ${slot ? 'checked' : ''}> Set an Auto-apply time</label>
         <div class="board-slot-time" ${slot ? '' : 'hidden'}>
           ${field('Auto-apply at', 'apply', schedule?.apply || '09:15', 'type="time" required' + (slot ? '' : ' disabled'))}
-          <p>Pick a time at least 5 minutes later on the same day.</p>
+          <p>Choose one time at least 5 minutes after the last scan on the same day.</p>
         </div>
         <p>Enter job keywords to apply to search matches. After saving, enable Auto-apply on this board to allow submissions.</p>
       </div>` : '<p>We’ll scan for matches. Finish applications on the employer’s site.</p>'}
@@ -383,18 +407,20 @@ export function boardView({ h, button, submit, field, modal, notice }) {
   }
 
   function dailyTimes(schedule, watch = schedule, auto = false) {
-    const { scan, apply, draft, zone } = schedule
-    const next = (seconds) => {
+    const { scan, secondScan, apply, draft, zone } = schedule
+    const next = (seconds, includeTime = false) => {
       if (!Number.isSafeInteger(seconds)) return ''
       try {
         return '<span>Next ' + h(new Date(seconds * 1000).toLocaleDateString(undefined,
-          { timeZone: zone, month: 'short', day: 'numeric' })) + '</span>'
+          { timeZone: zone, month: 'short', day: 'numeric',
+            ...(includeTime && { hour: 'numeric', minute: '2-digit' }) })) + '</span>'
       } catch {
         // Older WebViews may not recognize a newer IANA zone. Keep its local clock times.
         return ''
       }
     }
-    return `<div class="board-times"><div><small>Scan</small><strong>${h(clock(scan))}</strong>${next(watch.nextScan)}</div>
+    return `<div class="board-times"><div><small>${secondScan ? 'Scans' : 'Scan'}</small><strong>${h(clock(scan))}</strong>
+      ${secondScan ? `<strong>${h(clock(secondScan))}</strong>` : ''}${next(watch.nextScan, !!secondScan)}</div>
       ${apply ? `<div><small>Auto-apply</small><strong>${h(clock(apply))}</strong>${next(watch.nextApply)}</div>` : ''}
       ${draft ? `<div><small>${auto ? 'Auto-apply' : 'Save draft'}</small><strong>${h(clock(draft))}</strong>${next(watch.nextDraft)}</div>` : ''}
       <span>Daily · ${h(zone.replaceAll('_', ' '))}</span></div>`
@@ -419,19 +445,19 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     const recruitee = auto && row.canArm
     const prep = row.prep === null ? `<button class="board-watch" type="submit" name="prep" value="setup">${workday ? 'Set daily schedule' : 'Schedule drafts'}</button>` : ''
     const scans = owner ? `<details class="board-watch" ${recruitee ? 'open' : ''}>
-      <summary>${workday ? 'Scan only' : recruitee ? 'Schedule a search for Auto-apply' : 'Hourly checks or daily schedule'}</summary>
+      <summary>${workday ? 'Scan only' : recruitee ? 'Schedule a search for Auto-apply' : 'Schedule one or two scans a day'}</summary>
       <p>${recruitee ? 'Use the filter above for matching jobs, then enable Auto-apply on this board.' : 'Your team sees the results. Scheduling a scan never authorizes an application.'}</p>
       <div class="row board-actions"><button type="submit" name="watch" value="daily">${workday ? 'Scan daily' : 'Set daily schedule'}</button>
-      <button type="submit" name="watch" value="on">Start hourly checks</button></div>
+      <button type="submit" name="watch" value="on">Check every 12 hours</button></div>
     </details>` : ''
     return recruitee ? scans + prep : prep + scans
   }
 
   function matchSummary({ checked, failed, jobs }, daily) {
-    return `<summary>${daily ? 'Daily' : 'Hourly'} · ${checked ?
+    return `<summary>${daily ? (daily.secondScan ? 'Twice daily' : 'Daily') : 'Every 12 hours'} · ${checked ?
       `${failed ? 'Check failed · ' : ''}${jobs.length}${jobs.length === 1 ? ' match' : ' matches'}
         <span>Last checked ${h(checkedAt(checked))}</span>` :
-      daily ? 'Waiting for first scan' : 'First check within an hour'}</summary>`
+      'Waiting for first scan'}</summary>`
   }
 
   function scheduledDrafts({ id, prep, url, workday }) {
@@ -448,7 +474,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         </div>` : ''}
       </div>
       <details class="board-watch">${matchSummary(prep, true)}
-        ${prep.jobs.length || prep.failed ? results(prep, true) : '<p>New matches will appear here.</p>'}
+        ${prep.jobs.length || prep.failed || prep.coverage ? results(prep, true) : '<p>New matches will appear here.</p>'}
       </details>`
   }
 
@@ -460,9 +486,9 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     return `${daily ? dailyTimes(daily, watch) + '<p>' + scheduleHint(row, owner) + '</p>' : ''}
       ${daily && owner ? `<div class="row board-actions">${btn('edit', 'Edit schedule', row.id)}${btn('unwatch', 'Stop daily scans', row.id)}</div>` : ''}
       <details class="board-watch">${matchSummary(watch, daily)}
-      <p>${watch.query ? 'Filter · ' + h(watch.query) : 'All jobs'}<br>${daily ? '' : 'Next check within an hour. '}Adding a match saves a draft.</p>
-      ${!daily && owner ? `<div class="row board-actions">${btn('edit', 'Switch to daily', row.id)}${btn('unwatch', 'Stop hourly checks', row.id)}</div>` : ''}
-      ${watch.jobs.length || watch.failed ? results(watch, true) : ''}
+      <p>${watch.query ? 'Filter · ' + h(watch.query) : 'All jobs'}<br>Adding a match saves a draft.</p>
+      ${!daily && owner ? `<div class="row board-actions">${btn('edit', 'Choose scan times', row.id)}${btn('unwatch', 'Stop 12-hour checks', row.id)}</div>` : ''}
+      ${watch.jobs.length || watch.failed || watch.coverage ? results(watch, true) : ''}
     </details>`
   }
 
@@ -566,8 +592,10 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       <strong role="status">${h(status)}</strong>
       <p>${row ? h(new URL(row.url).hostname) + '<br>' : ''}${rule.matchSchedule ? 'Search · ' + h(rule.query) : h(rule.title) + ' · ' + h(rule.location)}<br>${h(rule.file)}</p>
       ${rule.state === 'armed' ? `${row?.watch?.schedule ? dailyTimes(row.watch.schedule) : ''}
-        <p>${rule.continuous ? 'Eligible matches can be submitted automatically at each check.' : 'One application approved' + (rule.expires < ongoingUntil ? ' until ' + h(checkedAt(rule.expires)) : '') + '.'}
+        <p>${rule.continuous ? (row?.watch?.schedule ? 'Eligible matches can be submitted within 10 minutes of the Auto-apply time.' : 'Eligible matches can be submitted automatically at each check.') : 'One application approved' + (rule.expires < ongoingUntil ? ' until ' + h(checkedAt(rule.expires)) : '') + '.'}
           Choosing Save drafts only, stopping scans or changing this schedule ends permission.</p>
+        ${rule.continuous && rule.catchUp && row?.watch?.schedule ? '<p>If the computer misses that window, it can apply when it reconnects.</p>' : ''}
+        ${rule.direct ? '<p>The bot can also apply immediately to matching links you or an authorized manager send on Telegram.</p>' : ''}
         ${btn('disarm', rule.continuous ? 'Turn off Recruitee Auto-apply' : 'Cancel preapproval', rule.id, 'danger')}` : ''}
       ${rule.reason || (rule.state === 'armed' && progress) ? `<p>${h(rule.reason || progress)}</p>` : ''}
       ${url ? link(url, 'View posting') : ''}
@@ -609,7 +637,8 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         ${p.telegram.alerts ? '<strong>Telegram alerts on</strong><p>Watch for new matches and questions. Reply to a question alert in Telegram or open Questions to answer privately.</p>' :
           `<p>Get new matches and questions for ${h(p.name)} in Telegram.</p>${button('tg-notify', 'Turn on bot alerts')}`}
       </div>` : ''}
-      ${editor ? `<p>${view.boards.filter(scheduled).length} of ${scheduleLimit} boards scheduled for this profile.</p>` : ''}
+      ${editor ? `<p>${view.boards.filter(scheduled).length} of ${scheduleLimit} boards scheduled for this profile.</p>
+        <p>Manual and scheduled checks reuse public results for at least 2 hours across profiles. On filtered boards, similar searches share results.</p>` : ''}
       ${view.boards.some(scheduled) ? btn('load', 'Refresh results', '', 'subtle') : ''}
       ${view.boards.map((row) => board(row, owner, editor, p)).join('') || `<p>${editor ?
         'Save a company’s careers page here to find jobs again.' : 'No boards saved yet.'}</p>`}
@@ -620,14 +649,14 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     return modal('How to add a job', `<ol class="board-modal board-steps">
       <li><strong>Set up Auto-apply.</strong> Save a supported employer’s board and schedule a search. The owner picks a résumé and approves eligible matches once. Choose Save drafts only to stop automatic submissions.</li>
       ${view.boards.some((row) => row.workday) ? '<li><strong>Workday.</strong> Save your private login under Manage and choose Set daily schedule. The owner can enable up to one submission per day on this board.</li>' : ''}
-      <li><strong>Recruitee.</strong> Choose hourly checks or set a daily Auto-apply time. Enter keywords to apply to search matches, or specify an exact title and location. One Recruitee board per profile can apply automatically.</li>
+      <li><strong>Recruitee.</strong> Check every 12 hours or set one daily Auto-apply time after your last scan. Enter keywords to apply to search matches, or specify an exact title and location. One Recruitee board per profile can apply automatically.</li>
       <li><strong>Fill in missing details.</strong> Open Questions or choose Turn on bot alerts and reply in Telegram. Finish unsupported forms on the employer’s site.</li>
-      <li><strong>Send a link to the bot.</strong> With one linked profile you own, sending a supported public job link directly queues a draft. Send /drafts to check progress. For forwarded links or several profiles, tap Review job and choose the applicant.</li>
+      <li><strong>Send a link to the bot.</strong> Send a public posting and name the applicant if you manage several profiles. An approved matching rule can apply automatically. Check /drafts and /questions for missing details.</li>
       <li><strong>Find a posting.</strong> Paste a public link and tap Preview job. Check for jobs also works on saved Greenhouse, Workday, Ashby, Lever and Recruitee boards.</li>
       <li><strong>Save the job.</strong> Tap Add to Applications or Save link for review if the preview is unavailable. You can add details later.</li>
       <li><strong>Get help.</strong> Open Applications to see who handles each job. You can ask your manager to prepare a draft. If you have several managers, choose Assign manager first. Check Questions for replies and missing details.</li>
       ${view.boards.some((row) => row.prep !== undefined) ? '<li><strong>Schedule drafts.</strong> Owners and managers can save up to one new match a day in Applications without granting permission to submit.</li>' : ''}
-      <li><strong>Schedule scans.</strong> Each profile can schedule up to ${scheduleLimit} boards across hourly checks, daily scans and scheduled drafts.</li>
+      <li><strong>Schedule scans.</strong> Choose one or two times a day or check every 12 hours. Each profile can schedule up to ${scheduleLimit} boards, including scheduled drafts.</li>
       <li><strong>Reuse the readers.</strong> <a href="https://app.easyjobapps.com/workspace/board-readers.zip" download="board-readers.zip" rel="noopener noreferrer" referrerpolicy="no-referrer">Download the free Python readers and tests</a>. No account required.</li>
     </ol>`)
   }
@@ -704,9 +733,13 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     return modal('Recruitee Auto-apply', `<form class="board-modal stack" data-action="board-plan">
       ${keyField(row.id)}
       <div><strong>${h(new URL(row.url).hostname)}</strong>
-        <p>${row.watch.schedule ? 'Daily' : 'Hourly'} · ${h(row.watch.query || 'All jobs')}</p>
+        <p>${row.watch.schedule ? 'Daily schedule' : 'Every 12 hours'} · ${h(row.watch.query || 'All jobs')}</p>
         <p>One Recruitee board per profile can apply automatically.</p></div>
       ${scopeFields(row.watch.query, 240)}
+      ${row.watch.schedule ? `<label class="check"><input type="checkbox" name="catchUp" checked>
+        If the computer running this search misses the 10-minute Auto-apply window, allow it to apply when it reconnects.</label>` :
+        `<label class="check"><input type="checkbox" name="direct" checked>
+        Also apply immediately to matching Telegram links sent for my profile by me or a manager with submission access.</label>`}
       <label>Resume PDF<select name="doc" required><option value="">Choose a PDF</option>
         ${documents.map((doc) => `<option value="${h(doc.id)}">${h(doc.name)}</option>`).join('')}</select></label>
       ${submit('Continue')}</form>`)
@@ -721,8 +754,10 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       <div><strong>${h(plan.name)}</strong><p>${h(plan.email)}${plan.phone ? '<br>' + h(plan.phone) + ' if required' : ''}<br>${h(plan.file)}</p></div>
       ${button('download', 'Check PDF', view.plan.doc)}
       ${plan.schedule ? dailyTimes(plan.schedule) +
-        '<p>After a successful scan, applications can go out within 10 minutes of the Auto-apply time.</p>' : '<p>Applications can go out at each hourly check.</p>'}
-      <p>Each check can send multiple real applications with these details and PDF. Existing postings count. Changing the schedule ends permission.</p>
+        '<p>After a successful scan, applications can go out within 10 minutes of the Auto-apply time.</p>' : '<p>Applications can go out at each 12-hour check.</p>'}
+      ${plan.schedule && plan.catchUp ? '<p>You also allow missed applications to go out when the computer reconnects, even after the 10-minute window.</p>' : ''}
+      ${plan.direct ? '<p>The Telegram bot can also apply immediately with this PDF when you or a manager with submission access sends a matching link. If a phone number is missing, your reply can trigger submission.</p>' : ''}
+      <p>Multiple eligible applications can be sent with these details and PDF. Existing postings count. Changing the schedule ends permission.</p>
       <p>If the employer requires a phone number, we’ll use the one in your profile or ask you in Questions for this job. Finish manually if the form needs other answers. Check any unconfirmed delivery before applying again.</p>
       <label class="check"><input type="checkbox" name="approve" required> I allow automatic submissions to this employer for matching jobs until I turn this off.</label>
       ${submit('Enable Recruitee Auto-apply')}</form>`)
@@ -762,8 +797,9 @@ export function boardView({ h, button, submit, field, modal, notice }) {
             continuous: continuous === true, matchSchedule: matchSchedule === true }
         }
         if (canScan && watch && p.role !== 'viewer') {
-          const { query, checked, failed, jobs, schedule, nextScan, nextApply } = watch
-          row.watch = { query, checked, failed, jobs: listings(jobs), schedule, nextScan, nextApply }
+          const { query, checked, failed, jobs, schedule, nextScan, nextApply, coverage, version } = watch
+          row.watch = { query, checked, failed, jobs: listings(jobs), schedule, nextScan, nextApply, coverage,
+            version: typeof version === 'string' ? version : null }
         }
         // Older hosts omit prep entirely. Only an explicit null invites creation.
         if (canScan && !watch && prep !== undefined && p.role !== 'viewer') {
@@ -771,7 +807,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
           else {
             const { query, location, scan, draft, zone, checked, failed, jobs, nextScan, nextDraft, created, canEdit, canStop } = prep
             row.prep = { query, location, scan, draft, zone, checked, failed, jobs: listings(jobs), nextScan, nextDraft,
-              created, canEdit: canEdit === true, canStop: canStop === true }
+              created, coverage: prep.coverage, canEdit: canEdit === true, canStop: canStop === true }
             if (row.workday && typeof prep.version === 'string') row.prep.version = prep.version.trim()
           }
         }
@@ -779,6 +815,11 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       }
       view = { id: p.id, role: p.role, boards, mode: result.mode }
       if (p.role === 'owner' && result.rule) view.rule = result.rule
+      if (body.op === 'watch') {
+        const saved = boards.find(board => board.id === body.id)?.watch
+        if (!saved || !sameSchedule(body.schedule, saved.schedule) || body.query !== saved.query)
+          message = 'The host did not confirm your schedule. Check the saved times and search before enabling Auto-apply.'
+      }
       if (message) {
         dialog()?.close()
         notice(message)
@@ -816,12 +857,13 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         }
         if (p.role !== 'owner') throw Error('Only the owner can schedule scans.')
         if (data.watch === 'daily') return editSchedule(row, query)
-        return refresh({ op: 'watch', id: row.id, query }, 'Hourly checks started. First check within an hour.')
+        return refresh({ op: 'watch', id: row.id, query, expectedVersion: null }, 'Checks scheduled every 12 hours.')
       }
       const scan = { id: row.id, query, jobs: [] }
       try {
-        const { jobs } = await request({ op: 'scan', id: row.id, query })
+        const { jobs, coverage } = await request({ op: 'scan', id: row.id, query })
         scan.jobs = listings(jobs)
+        scan.coverage = coverage
       } catch (error) {
         if ([401, 403].includes(error.status)) throw error
         scan.failed = true
@@ -911,22 +953,27 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       const query = (data.query || '').trim()
       if (query.length > 160) throw Error('Use a shorter search.')
       const schedule = dailySchedule(data, row.canArm)
-      return refresh({ op: 'watch', id: row.id, query, schedule }, 'Daily schedule saved.')
+      if (row.watch?.schedule?.secondScan && !row.watch.version)
+        throw Error('Refresh your boards before editing this two-scan schedule.')
+      return refresh({ op: 'watch', id: row.id, query, schedule, expectedVersion: row.watch?.version || null }, 'Daily schedule saved.')
     }
     if (action === 'board-disarm' && view.rule?.state === 'armed' && data.key === view.rule.id)
       return refresh({ op: 'disarm', id: data.key }, 'Recruitee Auto-apply is off.')
     if (['board-preapprove', 'board-plan', 'board-arm'].includes(action)) {
-      if (!canPreapprove(row) || p.canSubmit !== true) throw Error('Check Auto-apply and choose hourly checks or a daily Auto-apply time first.')
+      if (!canPreapprove(row) || p.canSubmit !== true) throw Error('Check Auto-apply and choose 12-hour checks or a daily Auto-apply time first.')
       if (action === 'board-preapprove') return chooseMatch(row, documents)
       if (action === 'board-plan') {
-        const scope = { title: '', location: '', ...applicationScope(data, row.watch.query, 240) }
+        const scope = { title: '', location: '', ...applicationScope(data, row.watch.query, 240),
+          direct: !row.watch.schedule && data.direct === 'on',
+          ...(row.watch.schedule && { catchUp: data.catchUp === 'on' }) }
         const pdf = documents.find((doc) => doc.id === data.doc)
         if (view.setup !== row.id || !pdf) throw Error('Choose a saved resume PDF first.')
         const plan = await request({ op: 'plan', id: row.id, ...scope, doc: pdf.id })
         if (active !== view || view.setup !== row.id) return
         if (plan.id !== row.id || plan.host !== new URL(row.url).hostname || plan.file !== pdf.name ||
             !sameSchedule(row.watch.schedule, plan.schedule) || plan.query !== row.watch.query ||
-            plan.continuous !== true || plan.matchSchedule !== scope.matchSchedule ||
+            plan.continuous !== true || plan.matchSchedule !== scope.matchSchedule || (plan.direct ?? false) !== scope.direct ||
+            (plan.catchUp ?? false) !== (scope.catchUp ?? false) ||
             plan.title !== scope.title || plan.location !== scope.location ||
             !plan.proof || !Number.isSafeInteger(plan.expires) || plan.until !== ongoingUntil)
           throw Error('The board or resume changed. Review your selection again.')
@@ -943,7 +990,8 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     }
     if (action === 'board-unwatch' && row?.watch) {
       if (armed(row) && !window.confirm('Stop these scans and turn off Auto-apply for this board?')) return
-      return refresh({ op: 'unwatch', id: row.id }, row.watch.schedule ? 'Daily scans stopped.' : 'Hourly checks stopped.')
+      return refresh({ op: 'unwatch', id: row.id, expectedVersion: row.watch.version || null },
+        row.watch.schedule ? 'Daily scans stopped.' : '12-hour checks stopped.')
     }
     if (action === 'board-mode' && data.key === 'draft') return refresh({ op: 'mode', mode: 'draft' }, 'Automatic submissions are off.')
     if (action === 'board-mode' && data.key === 'auto')

@@ -258,7 +258,7 @@ function App({ initialProfileState, storage }) {
 
   useEffect(() => {
     if (postData && typeof postData === 'object') {
-      if (postData.text) localStorage.setItem('postText', postData.text)
+      if (postData.text && !globalThis.workspaceJobRequest(postData)) localStorage.setItem('postText', postData.text)
       saveProfilePostData(storage, activeProfileRef.current.id, postData)
         .catch((error) => console.error('Unable to save profile post data:', error))
       window.postData = postData

@@ -18,6 +18,8 @@ Choose **Workspace** beside the profile picker in the Chrome side panel. Chrome 
 
 **Import from extension** reads only the selected applicant into a new local workspace. **Copy into extension** creates a separate profile in Chrome and leaves the current profile selected. These are independent copies. Future edits and access changes do not propagate between copies. The adapter carries contact details, bio, skills, plain template text, workspace PDFs and saved jobs. It excludes AI settings, bot credentials, active drafts, custom template code, permissions, submission receipts and change history. Review personal information in free text and documents before sharing.
 
+**Link side panel profile** separately pairs a local Workspace owner with one local extension profile in this browser. A user can then append a single saved job by employer, title, description/notes and public posting URL. A link confers no submission authority. The adapter leaves the active selection, existing jobs and documents untouched. The link remains outside the sync log and does not travel with a profile copy.
+
 ## Runtime Detection
 
 - `client/components/App_Index.js` sets `body[data-chrome-extension="true"]` in extension mode so CSS can adapt to the narrow side panel.

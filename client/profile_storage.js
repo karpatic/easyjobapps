@@ -113,6 +113,13 @@ function stablePostIdentity(postData = {}) {
   return globalThis.applicationPostIdentity(post)
 }
 
+// Ordinary job descriptions are shared. A linked Workspace request and its
+// notes belong to one specific applicant even before a PDF is generated.
+function forApplicant(post, id) {
+  const request = globalThis.workspaceJobRequest(post)
+  return request && (!id || request.profileId !== id || !request.requestId) ? {} : post
+}
+
 function hasPostContent(postData = {}) {
   const post = normalizePostData(postData)
   return Object.keys(post).some((key) => !SHARED_POST_INTERNAL_KEYS.has(key))
@@ -147,7 +154,8 @@ function mergePostData(sharedPostData = {}, profilePostData = {}) {
     !SHARED_POST_INTERNAL_KEYS.has(key)
   )))
 
-  if (profileIdentity && sharedIdentity && profileIdentity !== sharedIdentity) {
+  if ((profileIdentity && sharedIdentity && profileIdentity !== sharedIdentity) ||
+      (globalThis.workspaceJobRequest(shared) && !profileIdentity)) {
     return shared
   }
 
@@ -194,18 +202,18 @@ function blankUserData(profile) {
   return profileUserData(profile, {})
 }
 
-async function loadSharedPostData(storage, fallbackPostData = {}) {
+async function loadSharedPostData(storage, fallbackPostData = {}, profileId) {
   const sharedPostData = extractSharedPostData(await storage.get(SHARED_POST_DATA_KEY))
-  if (hasPostContent(sharedPostData)) return sharedPostData
-  return extractSharedPostData(fallbackPostData)
+  if (hasPostContent(sharedPostData)) return forApplicant(sharedPostData, profileId)
+  return forApplicant(extractSharedPostData(fallbackPostData), profileId)
 }
 
 async function loadProfileData(storage, profile, options = {}) {
   const savedUserData = await storage.get(scopedProfileStorageKey(profile.id, 'userData'))
   const savedPostData = normalizePostData(await storage.get(scopedProfileStorageKey(profile.id, 'postData')))
   const sharedPostData = hasPostContent(options.sharedPostData)
-    ? extractSharedPostData(options.sharedPostData)
-    : await loadSharedPostData(storage, savedPostData)
+    ? forApplicant(extractSharedPostData(options.sharedPostData), profile.id)
+    : await loadSharedPostData(storage, savedPostData, profile.id)
   const userData = profileUserData(profile, savedUserData || {})
   const profilePostData = extractProfilePostData(savedPostData, sharedPostData)
   const postData = mergePostData(sharedPostData, profilePostData)
@@ -214,7 +222,7 @@ async function loadProfileData(storage, profile, options = {}) {
 
 async function mirrorActiveProfile(storage, profile, profiles, userData, postData) {
   const normalizedUserData = profileUserData(profile, userData)
-  const normalizedPostData = normalizePostData(postData)
+  const normalizedPostData = forApplicant(normalizePostData(postData), profile.id)
   const sharedPostData = extractSharedPostData(normalizedPostData)
   const profilePostData = extractProfilePostData(normalizedPostData, sharedPostData)
   const mergedPostData = mergePostData(sharedPostData, profilePostData)
@@ -239,7 +247,7 @@ async function ensureProfileState(storage, options = {}) {
     const activeId = await storage.get(ACTIVE_PROFILE_KEY)
     const activeProfile = findProfile(profiles, activeId) || profiles[0]
     const legacyActivePostData = await storage.get(scopedProfileStorageKey(activeProfile.id, 'postData'))
-    const sharedPostData = await loadSharedPostData(storage, legacyActivePostData)
+    const sharedPostData = await loadSharedPostData(storage, legacyActivePostData, activeProfile.id)
     const { userData, postData } = await loadProfileData(storage, activeProfile, { sharedPostData })
     return mirrorActiveProfile(storage, activeProfile, profiles, userData, postData)
   }
@@ -294,10 +302,13 @@ async function saveProfileUserData(storage, profileId, userData) {
 async function saveProfilePostData(storage, profileId, postData) {
   const profile = await profileForSave(storage, profileId)
   const normalizedPostData = normalizePostData(postData)
+  if (forApplicant(normalizedPostData, profile.id) !== normalizedPostData)
+    throw new Error('This Workspace job belongs to another applicant.')
   const sharedPostData = extractSharedPostData(normalizedPostData)
   const profilePostData = extractProfilePostData(normalizedPostData, sharedPostData)
   await storage.set(scopedProfileStorageKey(profile.id, 'postData'), profilePostData)
-  await storage.set(SHARED_POST_DATA_KEY, sharedPostData)
+  if ((await storage.get(ACTIVE_PROFILE_KEY)) === profile.id)
+    await storage.set(SHARED_POST_DATA_KEY, sharedPostData)
   return mergePostData(sharedPostData, profilePostData)
 }
 

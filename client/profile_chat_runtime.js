@@ -100,7 +100,7 @@ async function hydrateProfileUserData({ storage, profile, route } = {}) {
 }
 
 async function loadProfileWorkspace({ storage, profile, route } = {}) {
-  const sharedPostData = await loadSharedPostData(storage)
+  const sharedPostData = await loadSharedPostData(storage, {}, profile.id)
   const stored = await loadProfileData(storage, profile, { sharedPostData })
   const userData = await hydrateProfileUserData({ storage, profile, route })
   const postData = mergePostData(sharedPostData, stored.profilePostData)

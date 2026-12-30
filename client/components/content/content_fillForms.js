@@ -16,6 +16,10 @@ async function compilePdfInSidePanel(text, latex) {
 window.applicationForm = (() => {
   const page = window.jobPage
   let review
+  // An SPA can keep earlier answers, hidden steps and uploads after the
+  // panel switches applicants. Once we edit, keep this document with one person.
+  let editedBy
+  const availableFor = id => !!id && (!editedBy || editedBy === id)
   const empty = ({ el, kind }) => {
     if (kind === 'file') return !el.files?.length
     if (kind === 'radio' && el.name) return ![...(el.form || document).querySelectorAll('input[type="radio"]:checked')].some(r => r.name === el.name)
@@ -30,16 +34,20 @@ window.applicationForm = (() => {
     return now.label === field.label && now.kind === field.kind && now.editable === field.editable && now.upload === field.upload
   }
   const current = async (source, listing) => {
-    const [id, post] = await Promise.all([getChromeStorage('freeJobAppsActiveProfileId'), getChromeStorage('postData')])
+    const { freeJobAppsActiveProfileId: id, postData: post } =
+      await chrome.storage.local.get(['freeJobAppsActiveProfileId', 'postData'])
+    if (!availableFor(id)) return false
+    const request = globalThis.workspaceJobRequest(post)
+    if (request && (request.profileId !== source.profileId || !request.requestId)) return false
     // Saving a Greenhouse preview changes the panel job. Allow only its read-only link check.
-    const preview = listing && post?.link ===
+    const preview = !request && listing && post?.link ===
       'https://job-boards' + (listing.eu ? '.eu' : '') + '.greenhouse.io/' + listing.board + '/jobs/' + listing.id
     return id === source.profileId && (source.postIdentity === applicationPostIdentity(post) || preview) &&
       source.url === location.href && !document.hidden && !page.blocked()
   }
 
-  function write(field, value) {
-    if (!field.editable || typeof value !== 'string' || !value.trim() || !same(field)) return false
+  function write(field, value, profileId) {
+    if (!availableFor(profileId) || !field.editable || typeof value !== 'string' || !value.trim() || !same(field)) return false
     const { el, kind } = field
     if (kind === 'select') {
       const option = [...el.options].find(o => !o.disabled && o.value && o.label === value)
@@ -52,6 +60,7 @@ window.applicationForm = (() => {
     const before = el.value
     setter.call(el, value)
     if (!el.validity.valid || el.value !== value) { setter.call(el, before); return false }
+    editedBy = profileId
     el.dispatchEvent(new Event('input', { bubbles: true }))
     el.dispatchEvent(new Event('change', { bubbles: true }))
     return el.value === value
@@ -90,6 +99,7 @@ window.applicationForm = (() => {
     field.el.files = files.files
     const file = field.el.files[0]
     if (!file) return false
+    editedBy = source.profileId
     if (page.site === 'Rippling') unconfirmedUploads.add(file)
     field.el.dispatchEvent(new Event('change', { bubbles: true }))
     if (page.site === 'Rippling') {
@@ -179,7 +189,7 @@ window.applicationForm = (() => {
     }
     const filled = new Set()
     for (const field of fresh) {
-      if (write(field, unique.get(field.id))) filled.add(field.el)
+      if (write(field, unique.get(field.id), source.profileId)) filled.add(field.el)
     }
     const attempted = source.uploads || new Set()
     for (const field of todo) {
@@ -218,14 +228,14 @@ window.applicationForm = (() => {
     }
     field.el.scrollIntoView({ block: 'center' })
     if (action === 'show') return { ok: true, message: 'Field located on the page.' }
-    if (action !== 'fill' || !write(field, value)) return { ok: false, message: 'Complete this field on the page.' }
+    if (action !== 'fill' || !write(field, value, profileId)) return { ok: false, message: 'Complete this field on the page.' }
     await delay(150)
     const ok = field.el.isConnected && !empty(field) && field.el.getAttribute('aria-invalid') !== 'true' && await current(state)
     if (ok) state.fields = state.fields.filter(item => item !== field)
     return { ok, message: ok ? 'Filled. Verify the result on the page.' : 'Check this field on the page.' }
   }
 
-  return { apply, reviewField, current }
+  return { apply, reviewField, current, availableFor }
 })()
 
 const templates = new Map()
