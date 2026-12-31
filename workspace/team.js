@@ -357,7 +357,7 @@ export function teamView({ h, button, submit, textarea, field, format }) {
         `<div class="row">${auth.account.telegramOnly ? '' : !enabled && inTelegram ? '<p>Use the web app or extension to enable access again.</p>' : button(enabled ? 'tg-disable' : 'tg-enable', enabled ? 'Disconnect this profile' : 'Link my Telegram')}
         ${enabled && (auth.deliveryEnabled || alerts) && p.role !== 'viewer' ? button(alerts ? 'tg-mute' : 'tg-notify', alerts ? 'Mute bot alerts' : 'Turn on bot alerts') : ''}</div>` :
         !inTelegram ? button('telegram-code', 'Link my Telegram') : ''}
-      ${enabled && p.role !== 'viewer' ? `<p>${auth.deliveryEnabled ? (alerts ? 'Bot alerts are on. Use Reply on a question alert within 24 hours, or answer in Questions to keep your text out of Telegram.' : 'Bot alerts are off. Check Questions for updates.') : 'Bot delivery is off on this host.'}</p>` : ''}
+      ${enabled && p.role !== 'viewer' ? `<p>${auth.deliveryEnabled ? (alerts ? 'Bot alerts are on. Use Reply on a question alert while the question is open, or answer in Questions to keep your text out of Telegram.' : 'Bot alerts are off. Check Questions for updates.') : 'Bot delivery is off on this host.'}</p>` : ''}
       ${telegramAI(p, auth, inTelegram)}
       ${owner ? `<div class="share-telegram"><h3>Link another person</h3>
         <p>Send a private link to a manager who can help with applications. Inviting the applicant to take ownership still requires your approval.</p>
