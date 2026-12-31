@@ -2,7 +2,7 @@
 
 ## Product objective
 
-- Make Auto-apply the default in the hosted workspace. The owner approves a supported board, search and résumé once. Apply to eligible matches within that scope without weekly renewal or per-job review. Respect existing limits, opt-outs and **Save drafts only**. A default preference alone grants no permission.
+- Start new hosted profiles with Auto-apply on for all supported scheduled searches. The owner can enable it once in **Job boards** for eligible existing and future matches. Use current career history or the latest general résumé PDF. Do not require separate approval for each employer, search or job. Preserve existing user-selected scopes, fixed PDFs, limits, board pauses, skipped jobs and **Save drafts only**. An older Auto-apply preference alone does not enable all searches.
 - Use verified applicant details. Ask the applicant privately in Telegram for missing information, then resume when the answer and current permissions allow it. Never guess an answer, bypass verification or submit twice. Check uncertain outcomes before any retry. Remind applicants about unsent drafts that need their attention.
 - Support reliable searches across public job boards. Share reusable, validated, declarative instructions for handling each site. Keep applicant data, credentials and private session details out of shared instructions and examples.
 

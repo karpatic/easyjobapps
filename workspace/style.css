@@ -816,6 +816,19 @@ dialog form[data-action="team-event"] button {
 .board-alerts button {
   margin-top: 8px;
 }
+.board-delivery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.board-delivery > div {
+  flex: 1 1 210px;
+}
+.board-delivery p,
+.board-delivery button {
+  margin: 0;
+}
 .board-times {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

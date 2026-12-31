@@ -157,7 +157,7 @@ test('private Telegram beta explains access and sharing separately from browser 
     assert.match(privacy, /folder sync saves a copy of your profile, including any saved API key/)
     assert.match(privacy, /signed-in web app and private Telegram beta share a workspace.*host stores your profile, documents and history/)
     assert.match(privacy, /A manager can read your profile history, edit details and documents, and prepare drafts/)
-    assert.match(privacy, /New Telegram profiles start with Auto-apply selected\. .*owner approves.*Recruitee.*Workday.*Save drafts only.*Apply on LinkedIn can submit a real application after 20 seconds/)
+    assert.match(privacy, /New Telegram profiles start with Auto-apply on for all supported scheduled searches\. .*Greenhouse.*Recruitee.*Workday.*Pause a board.*Save drafts only.*Apply on LinkedIn can submit a real application after 20 seconds/)
     assert.doesNotMatch(main, /no (?:app|application) backend/i)
   }
 })

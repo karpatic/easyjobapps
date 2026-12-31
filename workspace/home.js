@@ -58,15 +58,17 @@ export function jobLabel(a,receipt,route,blocked,uid,link,delivery) {
 
 export function dashboard({ h, button }) {
   const page = (key,label) => button('page',label,key,'home-text')
+  const rulesFor = feed => feed.rules ?? (feed.rule ? [feed.rule] : [])
   function status(p,feed,device) {
     if (device) return device
     if (!feed) return p.mode === 'hosted' ? 'Your activity' : 'On this computer'
     if (feed.error) return 'Search status unavailable'
     if (!feed.boards) return 'Checking searches…'
     if (feed.mode === 'draft') return 'Save drafts only'
-    if (feed.rule?.state === 'armed' || feed.boards.some(b => b.workday?.enabled || b.greenhouse?.enabled) ||
+    if (feed.mode === 'auto' && feed.autoSearches) return 'Auto-apply on'
+    if (rulesFor(feed).some(rule => rule.state === 'armed') || feed.boards.some(b => b.workday?.enabled || b.greenhouse?.enabled) ||
         Object.values(feed.greenhouse?.jobs || {}).some(j => ['queued','running','question'].includes(j.status))) return 'Auto-apply on'
-    if (feed.rule?.state === 'pending') return 'Application in progress'
+    if (rulesFor(feed).some(rule => rule.state === 'pending')) return 'Application in progress'
     if (p.role !== 'owner') return 'Shared applications'
     if (feed.boards.some(b => b.watch || b.prep)) return 'Scheduled search'
     return 'Set up your search'
@@ -81,7 +83,7 @@ export function dashboard({ h, button }) {
       <form data-action="team-answer" class="inline-answer">
         <input type="hidden" name="id" value="${h(q.id)}">
         ${answerFields(q,owner,h)}
-        <p>The applicant and assigned manager can see your answer. An approved application can resume after your reply.</p>
+        <p>The applicant and assigned manager can see your answer. Auto-apply can resume after your reply.</p>
         <div class="answer-entry"><button type="submit" class="primary">Save answer</button></div>
       </form>
     </section>`
@@ -90,7 +92,7 @@ export function dashboard({ h, button }) {
   function linkBox(p,feed,value,request) {
     if (p.role === 'viewer' || !feed) return ''
     const enabled = feed.linkImport && feed.linkApply && feed.mode === 'auto' && p.canSubmit
-    const needsSetup = enabled && p.role === 'owner' && !(feed.rule?.state === 'armed' && feed.rule.workspaceLinks)
+    const needsSetup = enabled && !feed.autoSearches && p.role === 'owner' && !rulesFor(feed).some(rule => rule.state === 'armed' && rule.workspaceLinks)
     const ready = !!feed.boards && !feed.error
     const notice = request?.message ? `<div class="link-result" role="status">
         <strong>${h(request.label || p.name)}</strong> ${h(request.message)}
@@ -107,7 +109,8 @@ export function dashboard({ h, button }) {
       </form>
       ${notice}
       <p>${!ready ? (feed.error ? 'Can’t reach your boards. Your link stays here.' : 'Fetching permissions…') :
-        needsSetup ? 'For immediate delivery, approve matching links in a Recruitee search. Otherwise we’ll save the job and show the next step.' :
+        enabled && feed.autoSearches ? 'Apply checks this job against your searches. Eligible matches can go to the employer automatically. Save only skips this job.' :
+        needsSetup ? 'Enable Auto-apply for your searches in Job boards. Existing individual settings still apply.' :
         enabled ? 'Approved Recruitee matches can go out now. Workday uses schedules.' +
           (feed.greenhouse?.available ? ' Approve a Greenhouse job in Applications.' : '') :
         feed.mode === 'draft' ? 'Draft mode is on. No application will be sent.' :
@@ -130,7 +133,9 @@ export function dashboard({ h, button }) {
     const scan = next && (sameDay(next,now) ? shortTime(next) : when(next,now) + ' · ' + shortTime(next))
     const heading = today ? today + ' submitted today' : open ? open + (open === 1 ? ' open job' : ' open jobs') :
       first.length ? first.length + ' submitted so far' : 'Let’s get started'
-    const gaps = !s.fields.name?.trim() || !s.fields.email?.trim() || !Object.keys(s.documents).some(k => !k.startsWith('draft-'))
+    const history = feed && Object.keys(s.fields).some(k => k.startsWith('careerItem:') && s.fields[k]?.trim())
+    const resume = Object.keys(s.documents).some(k => !k.startsWith('draft-') && (!feed || !k.startsWith('tailored:')))
+    const gaps = !s.fields.name?.trim() || !s.fields.email?.trim() || (!history && !resume)
     const editable = p.role !== 'viewer'
     const setup = editable && gaps && !first.length && !q
     const recent = new Map((feed?.links || []).filter(x => x.job).reverse().map(x => [x.job,x]))
@@ -169,7 +174,7 @@ export function dashboard({ h, button }) {
         ${q ? question(q,s.applications[q.job],questions.length,p.role==='owner') : ''}
         ${approvals ? button('page','Review Telegram requests · ' + approvals,'Sharing') : ''}
         ${setup ? `<section class="home-box"><h2>Get ready to apply</h2>
-          <p>Save your full name, email and a résumé PDF for ${h(p.name)}.</p>${page('Profile','Finish profile →')}</section>` : ''}
+          <p>Save your full name, email and ${feed ? 'career history or a general résumé PDF' : 'a résumé PDF'} for ${h(p.name)}.</p>${page('Profile','Finish profile →')}</section>` : ''}
         ${linkBox(p,feed,value,request)}
         ${!feed && editable && !setup ? `<section class="home-box"><h2>Background applications</h2>
           <p>${h(device || 'Open Applications to manage jobs and check delivery history.')}</p>

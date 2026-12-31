@@ -654,7 +654,7 @@ function careerHistory(fields, lock) {
   return `<section class="card career"><div class="row between"><h2>Career history</h2>
     ${lock ? 'Read only' : button('career', 'Add entry', '', 'primary')}</div>
     ${lock ? (keys.length ? '' : '<p>No entries yet.</p>') : `<p>${keys.length ? '' : 'Add work, projects, awards, education or languages. '}
-      Auto-apply uses this history to tailor résumés for new searches and jobs unless you choose a fixed PDF. Private notes stay out.</p>`}
+      Auto-apply uses your current career history to tailor résumés. Previously selected fixed PDFs stay unchanged. Private notes stay out.</p>`}
     ${Object.entries(groups).map(([type, rows]) => rows.length ? `<details class="career-group">
       <summary>${careerGroups[type]}<span>${rows.length}</span>${icon('down')}</summary>
       ${rows.join('')}</details>` : '').join('')}</section>`
@@ -839,6 +839,8 @@ function jobs(p, s, team, uid) {
   const locked = p.role === 'viewer'
   const panel = ext && p.mode === 'local' && p.role === 'owner' && p.preferences?.extension
   const submitted = firstSubmissions(s.submissions)
+  const feed = boardUI.catalog(p)
+  const searchMode = feed?.mode === 'auto' && feed.autoSearches
   const focus = focusJob?.profile === p.id && focusJob.id
   if (focus) jobFilter = 'all'
   const list = timeline(p,s,submitted).filter(x =>
@@ -861,9 +863,9 @@ function jobs(p, s, team, uid) {
        const board = withBoards(p)
        const workday = board && /^https:\/\/[a-z0-9-]+\.wd\d+\.myworkdayjobs\.com\//i.test(a.url)
        const question = team?.questions.find(q => q.job === id && q.answer == null && q.assignee === uid && team.jobs[id]?.status !== 'skipped')
-       const outcome = catalog?.request?.job === id ? catalog.request : boardUI.catalog(p)?.links.find(r => r.job === id)
+       const outcome = catalog?.request?.job === id ? catalog.request : feed?.links.find(r => r.job === id)
        const blocked = question || team?.questions.find(q => q.job === id && q.answer == null)
-       const delivery = boardUI.catalog(p)?.greenhouse?.jobs?.[id]?.status
+       const delivery = feed?.greenhouse?.jobs?.[id]?.status
        const label = jobLabel(a,record,team?.jobs[id],blocked,uid,outcome,delivery)
        return `<details class="job-detail" data-job="${h(id)}"${opened ? ' open data-open-posting' : ''}><summary>
        <span><strong>${h(a.title || 'Saved posting')}</strong><span>${h(a.company)}</span></span>
@@ -874,7 +876,7 @@ function jobs(p, s, team, uid) {
  ${hosted(p) && state.auth.browserEnabled && editable && !record ? `<details class="resume-tools">
    <summary>Résumé copy · Optional</summary>
    <p>${tailored ? h(tailored.name) + ' is in Documents.' : 'Save a copy for your records.'}
-   Approved Auto-apply jobs use your career history at send time unless you chose a fixed PDF.</p>
+   Auto-apply uses your current career history or general PDF. Existing fixed PDF selections stay unchanged.</p>
    <div class="row">${button('tailor', tailored ? 'Refresh copy' : 'Save tailored copy', id)}
    ${tailored ? button('download', 'Download PDF', 'tailored:' + id, 'subtle') : ''}</div>
  </details>` : ''}
@@ -887,7 +889,7 @@ function jobs(p, s, team, uid) {
  <div class="row">${!editable ? '' : button('job', 'Edit', id) + button('unjob', 'Remove', id, 'subtle')}
  ${panel && a.url && !record ? button('panel-job', 'Save to ' + panel.label + ' in side panel', JSON.stringify([p.id, panel.linkId, id])) : ''}
  ${p.canSubmit && editable && !record && !onHold ? (a.url ? button('handoff', board ? 'View original posting' : 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
- ${withBoards(p) && p.role === 'owner' && p.canSubmit && !record && !onHold && /^https:\/\/[a-z0-9-]+\.recruitee\.com\/o\//i.test(a.url) ? button('delivery-select', 'Check eligibility', id) : ''}
+ ${feed && !searchMode && p.role === 'owner' && p.canSubmit && !record && !onHold && /^https:\/\/[a-z0-9-]+\.recruitee\.com\/o\//i.test(a.url) ? button('delivery-select', 'Check eligibility', id) : ''}
  ${hosted(p) && state.auth.browserEnabled && editable && !onHold ? button('hostdraft', 'Application worksheet', id) : ''}</div>
  </div></details>`
      }).join('') || '<p>No jobs in this view yet.</p>'
@@ -1269,7 +1271,8 @@ async function delivery(action, data, p, s, call) {
   if (p.pending.length) throw Error('Sync this profile before applying.')
   const hidden = (key, value) => `<input type="hidden" name="${key}" value="${h(value)}">`
   if (action === 'delivery-select') {
-    const { mode } = await call({ op: 'list' })
+    const { mode, autoSearches } = await call({ op: 'list' })
+    if (mode === 'auto' && autoSearches) return notice('Auto-apply handles eligible search matches. Check Job boards for details.')
     if (mode !== 'auto') return modal('Save drafts only', '<p>Nothing will be sent. To apply here, choose Auto-apply in Job boards, then return to this job.</p>')
     const docs = resumeFiles(s, job)
     if (!docs.length) throw Error('Add your résumé PDF under Profile first.')
@@ -1356,7 +1359,8 @@ async function run(action, data, origin) {
       if (openPosting(p, data.url)) return notice('Opened the saved application for ' + p.name + '.')
     }
     const setup = ['board-greenhouse','board-greenhouse-search','board-workday-setup','board-preapprove'].includes(action)
-    if (setup && p.role === 'owner' && p.canSubmit && p.pending.length) await syncHosted(state, p)
+    const enabling = action === 'board-mode' && data.key === 'auto'
+    if ((setup || enabling) && p.role === 'owner' && p.canSubmit && p.pending.length) await syncHosted(state, p)
     const profile = setup ? materialize(p.log) : s
     if (setup && p.role === 'owner' && p.canSubmit &&
         !resumeFiles(profile).some(([id]) => !id.startsWith('tailored:')) &&
