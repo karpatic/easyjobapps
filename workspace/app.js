@@ -111,6 +111,138 @@ let state,
 let draftUrl
 let telegramReady = !telegramSession
 let expiresAt = 0, expiryTimer, browserOpened = false
+
+// Installed windows have no visible browser Back button. Only an opaque
+// position goes into history. Never put links, applicant IDs or form data there.
+const installedNav = webLogin && window.top === window &&
+  (navigator.standalone === true || window.matchMedia?.('(display-mode: standalone), (display-mode: window-controls-overlay)').matches)
+  ? bindWorkspaceBack() : null
+
+function bindWorkspaceBack() {
+  const session = crypto.randomUUID()
+  let views = [], position = 0, account, applicant
+  let restoring = false, returningHome = false, closingOverlay = false
+  const marker = () => ({ workspace: session, position })
+  const menu = () => app.querySelector('details.switcher[open]')
+  const snapshot = () => ({ tab, jobFilter, jobLimit, historyLimit, scroll: 0 })
+  history.scrollRestoration = 'manual'
+  history.replaceState(marker(), '')
+
+  function remember(view) {
+    view.scroll = window.scrollY
+    if (view.tab === 'Applications') {
+      view.expanded = new Set([...app.querySelectorAll('details[data-job][open]')].map(el => el.dataset.job))
+    }
+  }
+  function add(view) {
+    // A menu choice replaces the menu, so Back never reopens a closed form.
+    const replace = views[position]?.overlay
+    if (!replace) position++
+    views.splice(position, views.length, view)
+    if (replace) history.replaceState(marker(), '')
+    else history.pushState(marker(), '')
+  }
+  function home() {
+    views[0].scroll = 0
+    if (!position || returningHome) return
+    returningHome = true
+    history.go(-position)
+  }
+  function record(p) {
+    if (restoring) return
+    const owner = telegramReady && !state.auth?.locked ? state.auth?.account.id : undefined
+    if (owner !== account || p?.id !== applicant || !views.length) {
+      account = owner
+      applicant = p?.id
+      views = [{ ...snapshot(), tab: 'Home', jobFilter: 'all' }]
+      home()
+      if (returningHome || !p || tab === 'Home') return
+    }
+    if (returningHome || closingOverlay || !p) return
+    const previous = views[position - (views[position]?.overlay ? 1 : 0)]
+    if (tab === 'Home' && previous.tab !== 'Home') return home()
+    if (tab !== previous.tab || (tab === 'Applications' && jobFilter !== previous.jobFilter)) {
+      remember(previous)
+      add(snapshot())
+    } else {
+      previous.jobLimit = jobLimit
+      previous.historyLimit = historyLimit
+      // A render can detach the menu before its toggle event is delivered.
+      if (views[position]?.overlay) queueMicrotask(overlay)
+    }
+  }
+  function overlay() {
+    if (returningHome || !views.length || restoring || closingOverlay) return
+    if (dialog.open || menu()) {
+      if (!views[position]?.overlay) add({ overlay: true })
+    } else if (views[position]?.overlay) {
+      closingOverlay = true
+      history.back()
+    }
+  }
+  app.addEventListener('toggle', e => {
+    if (e.target.matches('details.switcher')) overlay()
+  }, true)
+  dialog.addEventListener('close', overlay)
+
+  window.addEventListener('popstate', event => {
+    if (event.state?.workspace !== session) return
+    const target = event.state.position
+    const dismissed = closingOverlay
+    closingOverlay = false
+    if (returningHome) {
+      if (target !== 0) return
+      returningHome = false
+      position = 0
+      overlay()
+      return
+    }
+    const view = views[target]
+    if (target === position) return
+    // Never replay a modal, a submission or a former profile from Forward.
+    if (!view || view.overlay || !state?.auth || state.auth.locked ||
+        state.auth.account.id !== account || current()?.id !== applicant) {
+      history.go(position - target)
+      return
+    }
+    if (views[position]?.overlay && target === position - 1) {
+      position = target
+      if (dismissed) {
+        // A menu action can finish while its Back event is still in flight.
+        record(current())
+        return overlay()
+      }
+      if (dialog.open) dialog.close()
+      const open = menu()
+      if (open) open.open = false
+      return
+    }
+    if (!titles(current()).includes(view.tab)) {
+      history.go(target < position ? -1 : position - target)
+      return
+    }
+    if (busy || (dirty && !window.confirm('Discard the unsaved form changes?'))) {
+      history.go(position - target)
+      return
+    }
+    remember(views[position])
+    position = target
+    restoring = true
+    try {
+      dialog.close()
+      tab = view.tab
+      jobFilter = view.jobFilter
+      jobLimit = view.jobLimit
+      historyLimit = view.historyLimit
+      focusJob = null
+      render(view.expanded)
+      window.scrollTo(0, view.scroll)
+    } finally {
+      restoring = false
+    }
+  })
+  return { record, overlay }
+}
 // Hide private views when a sleeping or disconnected browser reaches its session limit.
 // Keep any pending changes only for the same identity, as on a server-side expiry.
 async function expireBrowser() {
@@ -161,6 +293,7 @@ function problem(e) {
 function modal(title, body) {
   dialog.innerHTML = `<div class="row between"><h2>${h(title)}</h2>${button('close', 'Close', '', 'subtle')}</div>${body}<div role="alert" id="problem"></div>`
   if (!dialog.open) dialog.showModal()
+  installedNav?.overlay()
 }
 function secret(title, code, description) {
   modal(
@@ -363,18 +496,19 @@ function browserOffer() {
   modal('Sign in on another device', `<p>Only use this code if you opened <b>app.easyjobapps.com</b> yourself. Anyone with the code could stay signed in for up to 30 days.</p>
     <p>Never share it or send it in a chat.</p>${button('issue-web-code', 'Show code', '', 'primary')}`)
 }
-function render() {
+function render(restoredJobs) {
   const ctx = boardContext(current())
   const previous = document.activeElement
   const editingLink = previous?.matches?.('form[data-action="quick-link"] input')
   const priorList = app.querySelector('.job-list')
-  const expanded = priorList && priorList.dataset.profile === state?.active && !focusJob ?
-    new Set([...priorList.querySelectorAll('details[data-job][open]')].map(el=>el.dataset.job)) : null
+  const expanded = restoredJobs ?? (priorList && priorList.dataset.profile === state?.active && !focusJob ?
+    new Set([...priorList.querySelectorAll('details[data-job][open]')].map(el=>el.dataset.job)) : null)
   const menuOpen = !!app.querySelector('details.switcher[open]')
   if (webLogin && (!telegramReady || !state.auth || state.auth.locked)) {
     dirty = stale = false
     telegramReady = false
     dialog.close()
+    installedNav?.record(null)
     app.innerHTML = browserSignIn()
     return
   }
@@ -415,6 +549,7 @@ function render() {
  <div class="row">${state.auth?.canCreate === false ? '' : `${button('new', 'Create a profile', '', 'primary')}`}${button('join', 'Join a profile')}${telegramSession ? button('sync', 'Sync now') : ''}</div></section>
  ${telegramSession ? '' : `<section class="grid"><div class="card"><h2>On this device</h2><p>Work offline. Pair directly with another device when you want to share updates.</p>${ext ? button('import', 'Import from extension') : ''}</div>
  <div class="card"><h2>On a trusted host</h2><p>Use one account across devices. Invite people as managers or viewers and control access.</p>${button('account', state.auth ? 'Manage account' : 'Sign in or register')}</div></section>`}`
+  installedNav?.record(p)
   app.innerHTML = header(p) + `<main class="workspace-page"><div id="sync-status" role="status"></div>${main}</main>`
   if (expanded) for (const el of app.querySelectorAll('details[data-job]')) {
     if (expanded.has(el.dataset.job)) el.open = true
