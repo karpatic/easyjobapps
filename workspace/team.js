@@ -152,8 +152,13 @@ export function answerFields(q, owner, h, index = null, paired = false) {
     : choices.length
       ? `<select aria-label="${label}" name="${name}"${grouped ? '' : ' required'}><option value="">Select an answer</option>${choices.map(c => `<option>${h(c)}</option>`).join('')}</select>`
       : `<textarea rows="1" aria-label="${label}" name="${name}" placeholder="Your answer" autocomplete="off" maxlength="4096"${grouped ? '' : ' required'}></textarea>`
-  const hints = suggestions.length && !paired ? `<div class="answer-suggestions"><span>${h(q.source || 'Suggested')}</span>${suggestions.map(c =>
-    `<button type="button" data-suggestion="${h(c)}">Use ${h(c)}</button>`).join('')}</div>` : ''
+  const roles = Array.isArray(q.roles) ? q.roles : []
+  const other = q.roleField === 'title' ? 'employer' : 'title'
+  const hints = suggestions.length && !paired ? `<div class="answer-suggestions"><span>${h(q.source || 'Suggested')}</span>${suggestions.map(c => {
+    const matches = [...new Set(roles.filter(r => r[q.roleField] === c).map(r => r[other]))]
+    const context = matches.length ? ' · ' + matches.join(' / ') : ''
+    return `<button type="button" data-suggestion="${h(c)}">Use ${h(c + context)}</button>`
+  }).join('')}</div>` : ''
   return `<div class="answer-fields" data-question="${h(q.id)}"${paired ? ' data-role-field="'+h(q.roleField)+'"' : ''}>
     ${hints && suggestions.length > 2 ? '<details><summary>Choose from '+suggestions.length+' suggestions</summary>'+hints+'</details>' : hints}
     ${controls}

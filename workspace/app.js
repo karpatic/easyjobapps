@@ -593,6 +593,8 @@ const standard = {
   email: 'Email',
   phone: 'Phone',
   location: 'Location',
+  currentEmployer: 'Current employer',
+  currentJobTitle: 'Current job title',
   salary: 'Salary preference',
   bio: 'Experience and goals',
 }
@@ -621,6 +623,7 @@ function profileView(p, s) {
    .filter((k) => k !== 'bio')
    .map((key) => field(standard[key], key, s.fields[key], attr))
    .join('')}</div>
+ <p>Applications use your current employer and title together when the form accepts your current role.</p>
  ${textarea(standard.bio, 'bio', s.fields.bio, attr)}
  ${extra.map((k) => `<div>${textarea(k, 'extra:' + k.replace(/[&<>"']/g, (c) => h(c)), s.fields[k], attr)}${lock ? '' : button('remove', 'Remove field', k, 'subtle')}</div>`).join('')}
  ${lock ? '' : submit('Save details')}</form></section>
