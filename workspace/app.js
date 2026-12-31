@@ -119,8 +119,13 @@ const installedNav = webLogin && window.top === window &&
   ? bindWorkspaceBack() : null
 
 function bindWorkspaceBack() {
-  const session = crypto.randomUUID()
-  let views = [], position = 0, account, applicant
+  // After a reload the old views are gone. Rewind their markers on the first
+  // render so Back from Home doesn't walk through a string of empty screens.
+  const saved = history.state
+  const reload = typeof saved?.workspace === 'string' && Number.isSafeInteger(saved.position) &&
+    saved.position >= 0 && saved.position < history.length
+  const session = reload ? saved.workspace : crypto.randomUUID()
+  let views = [], position = reload ? saved.position : 0, account, applicant
   let restoring = false, returningHome = false, closingOverlay = false
   const marker = () => ({ workspace: session, position })
   const menu = () => app.querySelector('details.switcher[open]')
@@ -136,9 +141,14 @@ function bindWorkspaceBack() {
   }
   function add(view) {
     // A menu choice replaces the menu, so Back never reopens a closed form.
-    const replace = views[position]?.overlay
-    if (!replace) position++
-    views.splice(position, views.length, view)
+    // Keep Home within the browser's history limit even in a long session.
+    // Markers store offsets, so we can drop the oldest inner view in place.
+    const replace = views[position]?.overlay || position >= 40
+    if (!views[position]?.overlay) {
+      if (replace) views.splice(1, 1)
+      else position++
+    }
+    views.splice(position, Infinity, view)
     if (replace) history.replaceState(marker(), '')
     else history.pushState(marker(), '')
   }
