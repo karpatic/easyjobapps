@@ -149,11 +149,15 @@ async function refine_yaml(body) {
   // Retrieve content from the params
   const resObj = editorData?.resume
   const covObj = editorData?.coverletter
-  const docObj = type === 'resume' ? resObj : covObj 
 
   // Retrieve content from the database
   const fromdb = await db.getContent(body)
   const { post, defaultBio } = fromdb 
+  const jobDescription = postData?.text || post?.text || body.jobDescription || ''
+  const career = type === 'resume' ? await getResumeCareer(user_id, {
+    title: postData?.jobTitle || post?.jobTitle || '', text: jobDescription,
+  }) : null
+  const docObj = type === 'resume' ? resObj || (career && { template: 'Expanded', text: '' }) : covObj
 
   // Retrieve the template
   const domain = static_resource_endpoint()
@@ -161,7 +165,6 @@ async function refine_yaml(body) {
   const instructions = docObj.tailorText || ''
   const applicantText = docObj.text
   const resumeText = type != 'coverletter' ? false : resObj?.text
-  const jobDescription = postData?.text || post?.text || body.jobDescription || ''
   const bio = defaultBio || ''
   
   let content = {
@@ -170,7 +173,7 @@ async function refine_yaml(body) {
     resumeText,
     jobDescription,
     bio, 
-    career: type === 'resume' ? await getResumeCareer(user_id) : null,
+    career,
     templateContent,
     instructions,
     error,

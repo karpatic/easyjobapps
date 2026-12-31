@@ -72,7 +72,7 @@ export function approve(state, p, s, data) {
     origin: target.origin, owner: state.device, title, company: clean(a.company),
     pdf, document: latest(p,'documents',pdf).id, name: latest(p,'fields','name').id,
     email: latest(p,'fields','email').id, link: delegate?.link, device: delegate?.device,
-    registration: delegate?.key,
+    registration: delegate?.key, tailor: data.resumeMode !== 'file',
   }
   if (s.settings[grantKey(target.origin)]) error('Stop the existing permission for this employer first.')
   edit(state,p,'settings',grantKey(target.origin),JSON.stringify(grant))
@@ -94,7 +94,7 @@ const indexed = new WeakMap()
 function deliveryHistory(p,s) {
   const hit = indexed.get(s)
   if (hit?.log === p.log) return hit
-  const sent = new Set(), starts = new Map(), jobs = new Set()
+  const sent = new Set(), starts = new Map(), jobs = new Set(), career = []
   for (const r of Object.values(s.submissions)) {
     jobs.add(r.job)
     sent.add('job:' + r.job)
@@ -102,6 +102,9 @@ function deliveryHistory(p,s) {
     if (r.offer) sent.add('offer:' + r.offer)
   }
   for (const c of p.log) {
+    // An offline removal can invalidate a later edit from a different
+    // device. Include the complete set of career operation IDs.
+    if (c.collection === 'fields' && c.key.startsWith('careerItem:')) career.push(c.id)
     if (c.collection === 'applications' && jobs.has(c.key) && c.value?.url)
       sent.add('url:' + c.value.url)
     if (c.collection !== 'settings' || !c.key.startsWith(attemptPrefix)) continue
@@ -111,7 +114,7 @@ function deliveryHistory(p,s) {
       if (a[field]) starts.set(field + ':' + a[field],c.id)
     }
   }
-  const value = {log:p.log,sent,starts}
+  const value = {log:p.log,sent,starts,career:JSON.stringify(career)}
   indexed.set(s,value)
   return value
 }
@@ -158,13 +161,16 @@ export function pending(state,p,s,key) {
   const stamp = JSON.stringify([op.id, latest(p,'fields','phone')?.id])
   const saved = p.deviceWaits?.[op.id]
   const wait = saved?.stamp === stamp ? saved : null
-  return { profile: p.id, key, grant, job, id: op.id, stamp, wait, reason }
+  // A new owner approval can follow career edits. Older permissions are
+  // always file-only. Keep the revision out of persistent wait records.
+  const career = grant.tailor === true ? deliveryHistory(p,s).career : null
+  return { profile: p.id, key, grant, job, id: op.id, stamp, career, wait, reason }
 }
 
 export function reserve(state,p,item,offer) {
   const s = materialize(p.log)
   const current = pending(state,p,s,item.key)
-  if (!current?.grant.enabled || current.stamp !== item.stamp ||
+  if (!current?.grant.enabled || current.stamp !== item.stamp || current.career !== item.career ||
       prior(p,s,item.key,item.job.url,offer)) return
   const key = attemptPrefix + crypto.randomUUID()
   edit(state,p,'settings',key,JSON.stringify({

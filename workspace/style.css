@@ -1241,6 +1241,8 @@ button:disabled, [aria-busy=true] { opacity: .62; cursor: wait; }
 }
 
 .resume-tools { background: var(--light); border-radius: 14px; padding: 14px; margin: 12px 0; overflow-wrap: anywhere; }
+.resume-tools > summary { padding: 0; cursor: pointer; color: var(--pine); font-weight: 600; }
+.resume-tools[open] > summary { margin-bottom: 8px; }
 .resume-tools p { margin: 4px 0 10px; font-size: 14px; }
 .resume-tools .row { gap: 8px; flex-wrap: wrap; }
 .career > .row:first-child { margin-bottom: 8px; }

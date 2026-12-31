@@ -248,7 +248,7 @@ const employer = { ...board, url: 'https://example.recruitee.com/', canArm: true
 const pdf = { id: 'resume', name: 'Sample <Resume>.pdf' }
 const choice = { key: employer.id, scope: 'exact', title: job.title, location: job.location, doc: pdf.id }
 const now = Math.floor(Date.now() / 1000)
-const plan = { id: employer.id, continuous: true, matchSchedule: false, query: '', title: job.title, location: job.location, host: 'example.recruitee.com',
+const plan = { id: employer.id, tailor: true, continuous: true, matchSchedule: false, query: '', title: job.title, location: job.location, host: 'example.recruitee.com',
   name: owner.name, email: 'person@example.org', phone: '555-0100', file: pdf.name,
   digest: 'sample-digest', proof: 'sample-proof', expires: now + 300, until: 253402300799 }
 const rule = { id: employer.id, title: job.title, location: job.location, file: pdf.name, expires: plan.until, state: 'armed', continuous: true, matchSchedule: false, query: '' }
@@ -504,7 +504,7 @@ test('Ongoing Auto-apply binds the exact title and location and PDF to a separat
   for (const invalid of [{ title: '*' }, { location: '?' }, { title: ' ' }, { doc: 'missing' }])
     await assert.rejects(run('plan', { ...choice, ...invalid }, undefined, [pdf]))
   const review = await run('plan', choice, async (body) => {
-    assert.deepEqual(body, { op: 'plan', id: board.id, continuous: true, matchSchedule: false, title: job.title, location: job.location, doc: pdf.id })
+    assert.deepEqual(body, { op: 'plan', id: board.id, direct: false, workspaceLinks: false, tailor: true, continuous: true, matchSchedule: false, title: job.title, location: job.location, doc: pdf.id })
     return plan
   }, [pdf])
   assert.match(review, /type="checkbox" name="approve" required/)
@@ -514,14 +514,14 @@ test('Ongoing Auto-apply binds the exact title and location and PDF to a separat
   await assert.rejects(run('arm', choice), /confirm/)
   await assert.rejects(run('arm', { key: 'other', approve: 'on' }), /confirm/)
   await run('arm', { ...choice, approve: 'on', doc: 'tampered', title: '*', proof: 'tampered' }, async (body) => {
-    assert.deepEqual(body, { op: 'arm', id: employer.id, continuous: true, matchSchedule: false, title: job.title, location: job.location, doc: pdf.id,
+    assert.deepEqual(body, { op: 'arm', id: employer.id, direct: false, workspaceLinks: false, tailor: true, continuous: true, matchSchedule: false, title: job.title, location: job.location, doc: pdf.id,
       expires: plan.expires, until: plan.until, proof: plan.proof, approve: true })
     return { ...auto, rule }
   })
   assert.match(show(), /Recruitee Auto-apply · On/)
   assert.match(show(), /Turn off Recruitee Auto-apply/)
   assert.doesNotMatch(show(), /Set up Recruitee Auto-apply/)
-  await assert.rejects(run('preapprove', choice), /hourly/)
+  await assert.rejects(run('preapprove', choice), /12-hour/)
   await run('disarm', choice, async (body) => {
     assert.deepEqual(body, { op: 'disarm', id: employer.id })
     return { ...auto, rule: { ...rule, state: 'stopped' } }
@@ -540,7 +540,7 @@ test('Preapproval requires an eligible watched board, owner, current profile and
     { boards: [{ ...employer, canArm: false }] }, { rule: { ...rule, state: 'pending' } }]) {
     await run('load', {}, async () => ({ ...auto, ...blocked }))
     assert.doesNotMatch(show(), /board-preapprove/)
-    await assert.rejects(run('preapprove', choice), /hourly/)
+    await assert.rejects(run('preapprove', choice), /12-hour/)
   }
   await run('load', {}, async () => auto)
   await run('preapprove', choice, undefined, [pdf])
@@ -598,7 +598,7 @@ test('Workday approval binds the exact board, manager schedule, owner names, loc
   const form = await setup()
   for (const detail of ['Manager’s daily search', 'Technical writer', 'example.wd123.myworkdayjobs.com/Careers',
     'Copy from a board match', '&lt;Editor>', plan.email, 'First name', 'Last name', 'Sample &lt;Resume>.pdf',
-    'one application per day', 'until I turn this off', 'without asking', 'save each field', 'personal attestations',
+    'one application per day', 'until I turn this off', 'submit matching applications automatically', 'save each field', 'personal attestations',
     'name="approve" required', 'Enable Workday Auto-apply']) assert.ok(form.includes(detail), detail)
   assert.doesNotMatch(form, /Another job|<Editor>|<Resume>|password|manager-schedule-1| checked/)
   for (const bad of [{ firstName: '' }, { firstName: 'x'.repeat(81) }, { lastName: 'a\nb' }, { title: 'Test*' },
@@ -611,12 +611,12 @@ test('Workday approval binds the exact board, manager schedule, owner names, loc
   assert.deepEqual(calls, [{ op: 'list' }])
   await setup()
   await run('workday-enable', { ...workdayFields, schedule: 'untrusted', password: 'ignored' }, async (body) => {
-    assert.deepEqual(body, { op: 'workday-enable', id: board.id, continuous: true, matchSchedule: false, firstName: 'Sample', lastName: 'Person',
+    assert.deepEqual(body, { op: 'workday-enable', id: board.id, tailor: true, continuous: true, matchSchedule: false, firstName: 'Sample', lastName: 'Person',
       title: 'Technical writer', location: 'Remote', document: pdf.id, approve: true, schedule: workday.prep.version })
     return workdayList({ ...workday, workday: { available: true, enabled: true, title: body.title,
       location: body.location, status: 'ready', expires: now + 86400 } })()
   }, [pdf], plan.email)
-  assert.match(show(), /Waiting for an exact match/)
+  assert.match(show(), /Waiting for an eligible match/)
   assert.match(show(), /Expires /)
   assert.doesNotMatch(show(), /No automatic submission|board-workday-setup/)
   await assert.rejects(enable(), /Turn off/)
@@ -684,7 +684,7 @@ test('Recruitee search approval is explicit, linked to the saved keywords and ne
   const { run, show, calls } = await fixture()
   const row = { ...employer, watch: { ...employer.watch, query: 'Writer <Remote>' } }
   const search = { key: row.id, scope: 'schedule', doc: pdf.id }
-  const scope = { continuous: true, matchSchedule: true, title: '', location: '' }
+  const scope = { direct: false, workspaceLinks: false, tailor: true, continuous: true, matchSchedule: true, title: '', location: '' }
   const proposal = { ...plan, ...scope, query: row.watch.query }
   await run('load', {}, async () => ({ mode: 'auto', boards: [row] }))
   assert.match(show(), /aria-current="true">Auto-apply/)
@@ -693,6 +693,8 @@ test('Recruitee search approval is explicit, linked to the saved keywords and ne
   assert.match(form, /name="scope" required>\s*<option value="schedule">/)
   assert.match(form, /option value="exact"/)
   assert.match(form, /data-exact hidden/)
+  assert.match(form, /Career history/)
+  assert.doesNotMatch(form, /name="fixedPdf" checked/)
   assert.deepEqual(calls, [{ op: 'list' }])
   for (const changed of [{ query: 'Writer' }, { continuous: false }, { matchSchedule: false },
     { title: job.title }, { until: now + 604800 }, { file: 'Another PDF' }])
@@ -702,7 +704,7 @@ test('Recruitee search approval is explicit, linked to the saved keywords and ne
     return proposal
   }, [pdf])
   assert.match(confirmation, /Writer &lt;Remote>/)
-  assert.match(confirmation, /multiple real applications/)
+  assert.match(confirmation, /Multiple eligible applications/)
   assert.match(confirmation, /until I turn this off/)
   assert.doesNotMatch(confirmation, /seven days|9999|253402300799| checked/)
   await assert.rejects(run('arm', search), /confirm/)
@@ -745,11 +747,13 @@ test('Workday approval follows the selected saved search and schedule without a 
   const form = await run('workday-setup', workdayFields, undefined, [pdf], plan.email)
   assert.match(form, /name="scope" required>\s*<option value="schedule">/)
   assert.match(form, /data-exact hidden/)
+  assert.match(form, /Career history/)
+  assert.doesNotMatch(form, /name="fixedPdf" checked/)
   assert.doesNotMatch(form, /7 days|seven days| checked/)
   const search = { key: board.id, firstName: 'Sample', lastName: 'Person', scope: 'schedule', document: pdf.id }
   await assert.rejects(run('workday-enable', search, undefined, [pdf], plan.email), /check the box/)
   await run('workday-enable', { ...search, approve: 'on' }, async (body) => {
-    assert.deepEqual(body, { op: 'workday-enable', id: board.id, continuous: true, matchSchedule: true,
+    assert.deepEqual(body, { op: 'workday-enable', id: board.id, tailor: true, continuous: true, matchSchedule: true,
       firstName: 'Sample', lastName: 'Person', document: pdf.id, schedule: workday.prep.version, approve: true })
     return workdayList({ ...workday, workday: { enabled: true, available: true, status: 'ready',
       title: '', location: '', expires: null, matchSchedule: true, continuous: true } })()

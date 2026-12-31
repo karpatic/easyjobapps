@@ -285,11 +285,11 @@ function App({ initialProfileState, storage }) {
     window.setPostData = setPostData
     window.reloadApp = reloadApp
     window.catalogApplicantInfoForActiveProfile = catalogApplicantInfoForActiveProfile
-    window.resumeCareerForActiveProfile = async ({ profileId, profileSession }) => {
+    window.resumeCareerForActiveProfile = async ({ profileId, profileSession, posting }) => {
       const current = () => profileId === activeProfileRef.current?.id &&
         (profileSession == null || profileSession === profileSessionRef.current)
       if (!current()) return null
-      const career = await getResumeCareer(profileId)
+      const career = await getResumeCareer(profileId, posting)
       return current() ? career : null
     }
     const profileChatRuntime = createProfileChatRuntime({

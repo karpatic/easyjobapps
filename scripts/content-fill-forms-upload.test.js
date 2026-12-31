@@ -4,6 +4,42 @@ import { Control, page } from './application-fixture.js'
 
 const pdf = text => 'data:application/pdf;base64,' + btoa(text)
 
+test('Apply uses the active copied career without an editable template, and skips an empty profile', async () => {
+  for (const hasFacts of [true,false]) {
+    const field = new Control('Resume/CV', '', 'file')
+    const { apply, storage, context } = page([field])
+    storage.postData.jobTitle = 'Tutor'
+    const facts = [{ type:'work', title:'Tutor', achievements:['Taught math'] }]
+    const requests = []
+    context.chrome.runtime.sendMessage = async message => {
+      requests.push(message)
+      if (message.toAppAction === 'resumeCareer') return { career:hasFacts ? { facts, instruction:'Keep facts together.' } : null }
+      if (message.url?.endsWith('/expanded.txt')) return { ok:true, content:'Default layout' }
+      if (message.toAppAction === 'compileLocalPdf') return { ok:true, dataUrl:pdf('from career') }
+      if (message.toSwAction === 'fetchData') return { ok:true, content:{ choices:[{ message:{ content:'---\nname: Jana\n---' } }] } }
+    }
+    context.FileReader = class {
+      readAsDataURL() { this.result = pdf('from career'); this.onload() }
+    }
+    const result = await apply()
+    assert.equal(requests[0].data.profileId, 'sample')
+    assert.equal(requests[0].data.profileSession, 10)
+    assert.equal(requests[0].data.posting.title, 'Tutor')
+    if (hasFacts) {
+      assert.equal(result.stage, 'complete')
+      assert.match(requests[1].url, /expanded\.txt$/)
+      const input = JSON.parse(JSON.parse(requests[2].options.body).messages[1].content)
+      assert.deepEqual(input.careerHistory, facts)
+      assert.equal(input.template, 'Default layout')
+      assert.equal(await field.files[0].text(), 'from career')
+    } else {
+      assert.equal(requests.length, 1)
+      assert.equal(result.stage, 'review')
+      assert.equal(field.files, undefined)
+    }
+  }
+})
+
 test('Apply attaches a newly compiled resume and a saved cover letter with lowercase names and bubbling change events', async () => {
   const resume = new Control('Resume/CV', '', 'file')
   const letter = new Control('Cover letter', '', 'file')
@@ -39,10 +75,10 @@ test('Apply attaches a newly compiled resume and a saved cover letter with lower
     assert.equal(file.type, 'application/pdf')
     assert.equal(await file.text(), text)
   }
-  assert.deepEqual(sent.map(m => m.toSwAction || m.toAppAction), ['fetchData', 'compileLocalPdf', 'handleAutoApply'])
-  assert.equal(sent[1].data.text, yaml)
-  assert.equal(sent[2].data.type, 'resume')
-  assert.equal(sent[2].data.base64EncodedData, pdf('compiled resume'))
+  assert.deepEqual(sent.map(m => m.toSwAction || m.toAppAction), ['resumeCareer', 'fetchData', 'compileLocalPdf', 'handleAutoApply'])
+  assert.equal(sent[2].data.text, yaml)
+  assert.equal(sent[3].data.type, 'resume')
+  assert.equal(sent[3].data.base64EncodedData, pdf('compiled resume'))
   assert.equal(storage.postData.coverletter64, pdf('provided letter'))
 })
 

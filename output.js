@@ -95,7 +95,8 @@ function copyWorkspace() {
         copyFileWithStructure(src, path.join(outputDir, src));
         copyFileWithStructure(src, path.join(outputDir, "SOURCE", src));
     }
-    for (const file of ['client/table.js', 'client/profile_storage.js', 'shared/job_transfer.js', 'miniapp/portable.js']) {
+    for (const file of ['client/table.js', 'client/profile_storage.js', 'shared/job_transfer.js', 'miniapp/portable.js',
+        'client/career_pdf.js', 'shared/career.js']) {
         copyFileWithStructure(file, path.join(outputDir, file));
     }
 }

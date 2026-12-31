@@ -654,7 +654,7 @@ function careerHistory(fields, lock) {
   return `<section class="card career"><div class="row between"><h2>Career history</h2>
     ${lock ? 'Read only' : button('career', 'Add entry', '', 'primary')}</div>
     ${lock ? (keys.length ? '' : '<p>No entries yet.</p>') : `<p>${keys.length ? '' : 'Add work, projects, awards, education or languages. '}
-      Open a job in <b>Applications</b> and choose <b>Tailor résumé</b> to use this history.</p>`}
+      Auto-apply uses this history to tailor résumés for new searches and jobs unless you choose a fixed PDF. Private notes stay out.</p>`}
     ${Object.entries(groups).map(([type, rows]) => rows.length ? `<details class="career-group">
       <summary>${careerGroups[type]}<span>${rows.length}</span>${icon('down')}</summary>
       ${rows.join('')}</details>` : '').join('')}</section>`
@@ -731,9 +731,9 @@ function profileView(p, s) {
 // Rebuild updates from the durable receipts. A job can be removed or have
 // duplicate receipts after an offline sync, but only its first receipt counts.
 function firstSubmissions(submissions) {
-  const records = Object.values(submissions).map(({ job, title, at }) => {
+  const records = Object.values(submissions).map(({ job, title, at, resume, resumeMode }) => {
     const time = Date.parse(at)
-    return { job, title, at, time: Number.isFinite(time) ? time : Infinity }
+    return { job, title, at, resume, resumeMode, time: Number.isFinite(time) ? time : Infinity }
   })
   const first = new Map()
   for (const record of records.sort((a, b) => a.time - b.time)) {
@@ -869,14 +869,15 @@ function jobs(p, s, team, uid) {
        <span><strong>${h(a.title || 'Saved posting')}</strong><span>${h(a.company)}</span></span>
        <span class="activity-state ${record ? 'success' : question || outcome?.state === 'unknown' ? 'attention' : ''}">${h(label)}</span>${icon('down')}</summary>
        <div class="job-content"><p>${record ? 'Submission recorded · ' + h(Number.isFinite(record.time) ? format(record.time) : record.at) : h(outcome?.message || 'No submission recorded')}</p>
- ${hosted(p) && state.auth.browserEnabled && editable && !record ? `<div class="resume-tools">
-   <strong>${tailored ? h(tailored.name) : 'Résumé for this job'}</strong>
-   <p>${tailored ? 'Saved in Documents. Refresh it after editing your career history.' :
-    'Choose relevant experience from your career history and save a separate PDF for this job.'}</p>
-   <div class="row">${button('tailor', tailored ? 'Refresh résumé' : 'Tailor résumé', id)}
-   ${tailored ? button('download', 'Download PDF', 'tailored:' + id, 'subtle') : ''}</div>
- </div>` : ''}
+ ${record?.resume ? `<p>${record.resumeMode === 'tailored' ? 'Tailored résumé' : 'Saved résumé'} · ${h(record.resume)}</p>` : ''}
  ${!record ? jobApproval(p,id,a,team) : ''}
+ ${hosted(p) && state.auth.browserEnabled && editable && !record ? `<details class="resume-tools">
+   <summary>Résumé copy · Optional</summary>
+   <p>${tailored ? h(tailored.name) + ' is in Documents.' : 'Save a copy for your records.'}
+   Approved Auto-apply jobs use your career history at send time unless you chose a fixed PDF.</p>
+   <div class="row">${button('tailor', tailored ? 'Refresh copy' : 'Save tailored copy', id)}
+   ${tailored ? button('download', 'Download PDF', 'tailored:' + id, 'subtle') : ''}</div>
+ </details>` : ''}
  ${!record && board && team ? boardUI.nextStep(team, id, uid) : ''}
  ${team ? teamUI.jobLine(team, id, uid, !!record, state.auth.postingsEnabled && a.url, delivery) : ''}
  ${!record && workday ? '<p>Check Job boards for Workday Auto-apply and delivery status. If a result is uncertain, check the employer site before trying again.</p>' : ''}
@@ -1354,7 +1355,21 @@ async function run(action, data, origin) {
       await syncHosted(state, p)
       if (openPosting(p, data.url)) return notice('Opened the saved application for ' + p.name + '.')
     }
-    const savedPdfs = resumeFiles(s, action === 'board-greenhouse' ? data.key : null)
+    const setup = ['board-greenhouse','board-greenhouse-search','board-workday-setup','board-preapprove'].includes(action)
+    if (setup && p.role === 'owner' && p.canSubmit && p.pending.length) await syncHosted(state, p)
+    const profile = setup ? materialize(p.log) : s
+    if (setup && p.role === 'owner' && p.canSubmit &&
+        !resumeFiles(profile).some(([id]) => !id.startsWith('tailored:')) &&
+        Object.keys(profile.fields).some(k => k.startsWith(careerPrefix) && careerItem(profile.fields[k]))) {
+      // Career history alone is enough. Supply the ordinary fallback automatically.
+      const { resume } = await call('boards', { op: 'career-resume' })
+      if (resume && current()?.id === p.id) {
+        change('documents', 'career:' + crypto.randomUUID(), resume)
+        await syncHosted(state, p)
+      }
+    }
+    const ready = setup ? materialize(p.log) : s
+    const savedPdfs = resumeFiles(ready, action === 'board-greenhouse' ? data.key : null)
       .map(([id, pdf]) => ({ id, name: pdf.name }))
     const boardCall = async (body) => {
       if (body.op === 'workday-enable' || body.op === 'greenhouse-enable') {
@@ -1394,7 +1409,7 @@ async function run(action, data, origin) {
       openPosting(p, job.url)
       if (catalog) catalog.value = ''
       notice('Draft added for ' + p.name + '. Keep this window open until it syncs.')
-    }, savedPdfs, s.fields.email, teamFor(p), s.applications, s.fields.name)
+    }, savedPdfs, ready.fields.email, teamFor(p), ready.applications, ready.fields.name)
   }
   if (action.startsWith('team-')) return teamAction(action, data, p, call)
   if (action.startsWith('tg-') && action !== 'tg-register') return telegramAction(action, data, p, call)

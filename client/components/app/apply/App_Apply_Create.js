@@ -6,7 +6,7 @@ let isChromeExt = window.origin.startsWith('chrome-extension')
 pdfjsLib.GlobalWorkerOptions.workerSrc = `${isChromeExt ? '/dist' : ''}/pdf.worker.mjs`
 
 let capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1)
-function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenerateDocument, generating, onDocumentRemoved  }) {
+function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenerateDocument, generating, onDocumentRemoved, hasCareer }) {
 
   let defaultResumeText = `Use the job applicants ResumeText as a reference, customizing it for the JobDescription without lying. Ensure to:
     - Do not confuse the job description as a part of the resume.
@@ -517,7 +517,8 @@ function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenera
     </div>
   );
 
-  const createPdfButton = ( 
+  const fromCareer = activeTab === 'resume' && hasCareer && !formData.text?.trim()
+  const createPdfButton = (
   <>
     {isEdited && <p style={{ margin: '0px', display: 'inline' }}><small>Unsaved changes will be used</small></p> || <span></span>}
     <button
@@ -531,8 +532,7 @@ function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenera
         color: 'white',
         border: 'none',
         borderRadius: '4px',
-        cursor: formData.id && formData.title ? 'pointer' : 'not-allowed',
-        opacity: formData.id && formData.title ? 1 : 0.6,
+        cursor: generating ? 'wait' : 'pointer',
       }}
     >
       {generating ? 'Creating PDF…' : 'Create PDF'}
@@ -549,7 +549,8 @@ function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenera
       </div>   
       <p style={{ background : '#f8f9fa', padding: '10px', borderRadius: '5px'}}>
         { 
-          formData.id =='new' ? 
+          fromCareer ? 'Create a PDF from your career history and bio. Your AI provider uses relevant entries for this job. Profile notes stay private.' :
+          formData.id =='new' ?
             'Upload an original resume to get started.' : 
             <>
               Have AI create a new PDF using your {activeTab}, instructions, and if given, {activeTab!='resume' && ', resume,'} bio and a loaded job description.
@@ -581,8 +582,8 @@ function ApplyEditor({ userData, setUserData, activeTab, showToast, handleGenera
       </div>
       { /* Create resume/ submit */}
       <div style={{ display: 'flex', justifyContent: 'space-between' }}> 
-        { formData.id != 'new' && createPdfButton}
-        { formData.id =='new' && saveButton}
+        { (formData.id != 'new' || fromCareer) && createPdfButton}
+        { formData.id =='new' && !fromCareer && saveButton}
       </div> 
 
       <hr />

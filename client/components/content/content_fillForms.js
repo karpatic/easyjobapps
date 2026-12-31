@@ -92,7 +92,7 @@ window.applicationForm = (() => {
     const type = field.upload
     const cached = source.postData?.[type + '64']
     let pdf = typeof cached === 'string' && cached.startsWith('data:application/pdf;base64,') ? base64ToBlob(cached, 'application/pdf') : null
-    if (!pdf && type === 'resume' && window.jobPost?.text && window.editorData?.resume?.text) pdf = await generateResume(source)
+    if (!pdf && type === 'resume' && window.jobPost?.text) pdf = await generateResume(source)
     if (!pdf?.size || !(await current(source)) || !same(field)) return false
     const files = new DataTransfer()
     files.items.add(new File([pdf], type + '.pdf', { type: 'application/pdf' }))
@@ -251,7 +251,7 @@ async function getTemplate(editor) {
 }
 
 async function resumeYaml(template, career, error, invalidYAML) {
-  const resume = window.editorData.resume
+  const resume = window.editorData.resume || {}
   const post = [
     { role: 'system', content: [
       'Return only Pandoc YAML metadata for the supplied resume, between two --- lines.',
@@ -261,7 +261,7 @@ async function resumeYaml(template, career, error, invalidYAML) {
       ...(career ? [career.instruction] : []),
     ].join(' ') },
     { role: 'user', content: JSON.stringify({
-      template, resume: resume.text, bio: window.userData.bio?.[0]?.text || '',
+      template, resume: resume.text || '', bio: window.userData.bio?.[0]?.text || '',
       job: window.jobPost.text, instructions: resume.tailorText, error, invalidYAML,
       careerHistory: career?.facts,
     }) },
@@ -273,12 +273,15 @@ async function resumeYaml(template, career, error, invalidYAML) {
 }
 
 async function generateResume(source) {
-  const template = await getTemplate(window.editorData.resume)
-  if (!template) return false
   const { profileId, profileSession } = source
+  const posting = { title: window.jobPost.jobTitle || source.postData?.jobTitle || '', text: window.jobPost.text }
   const { career } = await chrome.runtime.sendMessage({
-    toAppAction: 'resumeCareer', data: { profileId, profileSession },
+    toAppAction: 'resumeCareer', data: { profileId, profileSession, posting },
   }) || {}
+  const editor = window.editorData.resume
+  if (!editor?.text?.trim() && !career?.facts?.length) return false
+  const template = await getTemplate(editor || { template: 'Expanded' })
+  if (!template || !await applicationForm.current(source)) return false
   let yamlHeader = await resumeYaml(template, career)
   if (!yamlHeader || !await applicationForm.current(source)) return false
   let blob

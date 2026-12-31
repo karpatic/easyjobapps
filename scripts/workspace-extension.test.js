@@ -233,6 +233,29 @@ test('career entries survive a bio edit and only resume prompts get selected fie
   assert.doesNotMatch(JSON.stringify(prompts), /memo|Unknown property|Unreadable entry|careerItem/)
 })
 
+test('a copied career alone can create a PDF draft with the default layout and relevant facts', async t => {
+  setup(t)
+  const { id } = await writeProfile('Synthetic applicant', { fields: {
+    name:'Example Tutor', email:'sample@example.invalid',
+    'careerItem:1': JSON.stringify({ type:'work', title:'Tutor', organization:'Sample School',
+      dates:'2020', details:'Taught algebra\nRan choir', notes:'Confidential memo' }),
+    'careerItem:2': JSON.stringify({ type:'work', title:'Sales clerk', details:'Sold supplies' }),
+  } })
+  const { default: refine } = await import('../shared/gpt_refine_yaml.js')
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/expanded.txt')) return { ok:true, text:async () => 'Default layout' }
+    requests.push(JSON.parse(options.body).messages)
+    return { json:async () => ({ choices:[{ message:{ content:'---\nname: Example\n---' } }] }) }
+  })
+  const result = await refine({ type:'resume', user_id:id, postData:{ jobTitle:'Tutor',text:'Algebra' }, oaikey:'synthetic' })
+  assert.equal(result.status, 'success')
+  assert.equal(requests.length, 1)
+  const prompt = JSON.stringify(requests)
+  for (const field of ['Default layout','Taught algebra','Sample School','Example Tutor','2020']) assert.ok(prompt.includes(field))
+  assert.doesNotMatch(prompt, /choir|Confidential|clerk|supplies|careerItem/)
+})
+
 test('reject credential-bearing free text and roll back either IndexedDB or Chrome storage failure', async (t) => {
   const { data, store, local } = setup(t)
   const before = structuredClone({ data, store })

@@ -3,6 +3,10 @@ import { materialize } from './merge.js'
 import { edit } from './sync.js'
 import { grants, delegates, matching, pending, prior, approve, queue, stop } from './device-apply.js'
 import { destination } from './device-recruitee.js'
+import { careerFile } from '../client/career_pdf.js'
+import { careerFacts } from '../shared/career.js'
+
+const defaultResume = s => careerFile(s.fields, careerFacts(s.fields))
 
 const eligible = p => p?.canSubmit && (p.mode === 'local' && p.role === 'owner' ||
   p.mode === 'peer' && p.role === 'manager' && !p.links[0]?.mail && !p.links[0]?.disabled)
@@ -20,7 +24,8 @@ export function controls({ h, field, submit, button, modal, notice }) {
       const delegate = p.links.find(l => l.id === g.link)
       const key = token(p,'',g.id)
       return '<article><strong>' + h(g.company) + ' · ' + h(g.title) + '</strong><p>' +
-        h(g.origin) + ' · ' + h(s.documents[g.pdf]?.name) + (delegate ? ' · ' + h(delegate.label) : '') +
+        h(g.origin) + ' · ' + (g.tailor === true ? 'Tailor from career history or use ' : 'Always use ') +
+        h(s.documents[g.pdf]?.name) + (delegate ? ' · ' + h(delegate.label) : '') +
         '</p><p>' + label + '</p><div class="row">' +
         (g.valid ? button(g.enabled ? 'device-off' : 'device-on',g.enabled ? 'Pause here' : 'Enable on this computer',key) : '') +
         (p.role === 'owner' ? button('device-stop','Stop for everyone',key,'danger') : '') + '</div></article>'
@@ -88,8 +93,12 @@ export function controls({ h, field, submit, button, modal, notice }) {
     const {p,s,g,job,target} = read(state,data.key)
     if (action === 'device-form') {
       const a = s.applications[job]
-      const docs = Object.entries(s.documents).map(([id,pdf]) =>
-        '<option value="' + h(id) + '">' + h(pdf.name) + '</option>').join('')
+      const files = Object.entries(s.documents).filter(([id]) => !id.startsWith('draft-'))
+        .sort(([a],[b]) => Number(a.startsWith('tailored:')) - Number(b.startsWith('tailored:')))
+      const general = files.some(([id]) => !id.startsWith('tailored:'))
+      const automatic = !general && defaultResume(s)
+      const docs = (automatic ? '<option value="">Create from Career history</option>' : '') +
+        files.map(([id,pdf]) => '<option value="' + h(id) + '">' + h(pdf.name) + '</option>').join('')
       if (!docs || !s.fields.name || !s.fields.email)
         throw Error('Save the full name, email and résumé PDF in Profile first.')
       const devices = delegates(p,s).map(d => '<option value="' + h(d.key) + '">' + h(d.label) + '</option>').join('')
@@ -97,7 +106,11 @@ export function controls({ h, field, submit, button, modal, notice }) {
         '<form class="stack" data-action="device-approve"><input type="hidden" name="key" value="' + h(data.key) + '">' +
         '<p>Send this application for ' + h(a.title) + ' at ' + h(a.company) + ' and future matching jobs saved for Auto-apply on ' + h(target.origin) + '.</p>' +
         field('Job title must contain','title',a.title,'required maxlength="240"') +
-        '<label>Résumé<select name="pdf" required>' + docs + '</select></label>' +
+        '<label>Résumé PDF<select name="pdf">' + docs + '</select></label>' +
+        '<label>For each opening<select name="resumeMode"><option value="auto">Tailor from career history</option>' +
+        '<option value="file">Always send the selected PDF</option></select></label>' +
+        '<p>Chrome can build a résumé locally using relevant entries from your current career history, including synced edits. ' +
+        'Profile notes stay out. If there’s no match or the résumé can’t be created, Chrome sends the selected PDF unchanged.</p>' +
         '<p>Use ' + h(s.fields.name) + ' · ' + h(s.fields.email) + ' and the saved phone number if required.</p>' +
         '<label>Who may apply?<select name="delegate"><option value="">This computer</option>' + devices +
         '</select></label><p>Choosing a paired manager also lets their computer apply independently. Both may send before receipts sync. Stops take effect when received.</p>' +
@@ -115,9 +128,17 @@ export function controls({ h, field, submit, button, modal, notice }) {
   function handle(state,action,data) {
     const {p,s,g,job} = read(state,data.key)
     switch (action) {
-      case 'device-approve':
-        approve(state,p,s,{...data,job})
+      case 'device-approve': {
+        let pdf = data.pdf
+        if (!pdf) {
+          const doc = defaultResume(s)
+          if (!doc) changed()
+          pdf = 'career:' + crypto.randomUUID()
+          edit(state,p,'documents',pdf,doc)
+        }
+        approve(state,p,materialize(p.log),{...data,job,pdf})
         return notice('Auto-apply enabled for ' + p.name + '.')
+      }
       case 'device-stop':
         stop(state,p,g)
         return notice('Stopped here. Sync to send the stop to paired computers.')

@@ -110,7 +110,7 @@ function resume(pdf) {
 
 // Only the owner of a durable, applicant-specific send reservation may call
 // send(). The closure captures the validated values, never the active profile.
-export async function prepare(job, contact, pdf) {
+export async function prepare(job, contact, pdf, tailor) {
   const target = destination(job?.url)
   if (!target || Date.now() >= cutoff) return blocked('Background applications are unavailable for this link.')
   const title = label(job.title), company = label(job.company)
@@ -138,7 +138,15 @@ export async function prepare(job, contact, pdf) {
       return waiting('phone', 'The employer requires a phone number.')
     body.append('candidate%5Bphone%5D', phone.trim())
   }
-  body.append('candidate%5Bcv%5D', cv, 'resume.pdf')
+  // Only the verified public posting affects selection. The original
+  // approved PDF remains available if tailoring cannot produce a match.
+  let tailored
+  if (tailor) {
+    try {
+      tailored = tailor({ title, text: [offer.description, offer.requirements].join(' ') })
+    } catch { /* Use the approved file. */ }
+  }
+  body.append('candidate%5Bcv%5D', tailored || cv, 'resume.pdf')
   let used = false
   async function send() {
     if (used || Date.now() >= until) return 'unknown'

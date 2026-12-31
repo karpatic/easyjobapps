@@ -4,6 +4,8 @@ import { load, save } from '../workspace/store.js'
 import { materialize } from '../workspace/merge.js'
 import { pending, reserve, finish, prior } from '../workspace/device-apply.js'
 import { prepare } from '../workspace/device-recruitee.js'
+import { careerFacts } from '../shared/career.js'
+import { careerPdf } from './career_pdf.js'
 
 const alarm = 'free-job-apps-local-applications'
 const scope = 'workspace'
@@ -32,14 +34,15 @@ function next(state) {
         continue
       }
       const { name,email,phone } = s.fields
-      return { item, contact:{name,email,phone}, pdf:s.documents[item.grant.pdf] }
+      const facts = item.grant.tailor === true ? careerFacts(s.fields) : []
+      return { item, contact:{name,email,phone}, pdf:s.documents[item.grant.pdf], facts }
     }
   }
   return { retry }
 }
 
 async function runOne() {
-  const { item, contact, pdf } = await lock(async () => {
+  const { item, contact, pdf, facts } = await lock(async () => {
     const candidate = next(await load(scope))
     if (!candidate.item && !candidate.retry) await chrome.alarms.clear(alarm)
     return candidate
@@ -48,7 +51,7 @@ async function runOne() {
   if (!item || navigator.onLine === false) return false
   const started = Date.now()
   const result = await allowed(item.grant.origin)
-    ? await prepare(item.job,contact,pdf)
+    ? await prepare(item.job,contact,pdf, facts.length ? posting => careerPdf(contact, facts, posting) : null)
     : {status:'blocked',reason:'Allow this employer in Chrome to resume.'}
 
   // Re-read the checkpoint *after* network I/O. The owner may have revoked
@@ -61,7 +64,9 @@ async function runOne() {
     if (!p) return
     const s = materialize(p.log)
     const current = pending(state,p,s,item.key)
-    if (!current?.grant.enabled || current.stamp !== item.stamp || current.reason) return
+    if (!current?.grant.enabled || current.stamp !== item.stamp || current.career !== item.career || current.reason) return
+    if (s.documents[current.grant.pdf]?.data !== pdf?.data ||
+        ['name','email','phone'].some(field => s.fields[field] !== contact[field])) return
     const waits = p.deviceWaits ??= {}
     const duplicate = result.status === 'ready' && prior(p,s,item.key,item.job.url,offer)
     if (result.status !== 'ready' || duplicate) {

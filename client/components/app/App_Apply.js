@@ -8,6 +8,7 @@ import LocalFolderSync from './apply/App_Apply_Local_Folder_Sync.js'
 import { static_resource_endpoint } from '../../../shared/endpoints.js'
 import { documentLayout } from '../../../shared/document_layout.js'
 import { callChatGPT } from '../../../shared/gpt_call.js'
+import { getResumeCareer } from '../../../shared/gpt_db.js'
 import { compileLocalPdf } from '../../local_pdf.js'
 import ApplyEditor from './apply/App_Apply_Create.js'
 import {
@@ -104,6 +105,17 @@ function Apply({ showToast, postData, setPostData, userData, setUserData, active
   }
 
   const profile = activeProfile?.id || userData?.profileId || userData?.username || 'local'
+  // A copied career can generate a résumé without creating a template.
+  // Keep only availability in the panel, never mirror the entries into userData.
+  const [careerProfile, setCareerProfile] = useState(null)
+  useEffect(() => {
+    let active = true
+    getResumeCareer(profile).then(career => {
+      if (active) setCareerProfile(career ? profile : null)
+    }).catch(() => { if (active) setCareerProfile(null) })
+    return () => { active = false }
+  }, [profile])
+  const hasCareer = careerProfile === profile
   const context = { post: postData, profile, session: getProfileSession?.() ?? window.profileSession ?? null, user: userData }
   const latest = useRef(null)
   const operation = useRef(null)
@@ -118,7 +130,8 @@ function Apply({ showToast, postData, setPostData, userData, setUserData, active
 
   function layout(type) {
     const domain = static_resource_endpoint()
-    return documentLayout(type, userData?.editorData?.[type], domain)
+    const fallback = type === 'resume' && hasCareer ? { template: 'Expanded' } : undefined
+    return documentLayout(type, userData?.editorData?.[type] || fallback, domain)
   }
 
   const compile = async (text, type, override) => {
@@ -150,13 +163,13 @@ function Apply({ showToast, postData, setPostData, userData, setUserData, active
     }
     if (operation.current) return fail('A PDF is already being created.')
     const editor = userData?.editorData?.[type]
-    if (!editor?.text?.trim()) return fail('Select a saved document with text first.')
+    if (!editor?.text?.trim() && !(type === 'resume' && hasCareer)) return fail('Select a saved document with text first.')
     operation.current = type
     setGenerating(type)
     try {
       const response = await route({
         __quiet: true, __profileId: profile, __profileSession: context.session,
-        type, resumeid: userData.editorData.resume?.id, coverletterid: userData.editorData.coverletter?.id,
+        type, resumeid: userData.editorData?.resume?.id, coverletterid: userData.editorData?.coverletter?.id,
         companyid: postData.company_id, postid: postData.id, editorData: userData.editorData, postData,
       }, '/refine_yaml')
       if (!current(type) || response?.type === 'staleProfile') {
@@ -193,7 +206,8 @@ function Apply({ showToast, postData, setPostData, userData, setUserData, active
 
   let isRes = activeTab === 'resume'
   let isCover = activeTab === 'coverletter'
-  let canShowResumePdf = canRenderGeneratedResumePdf(userData)
+  let canShowResumePdf = canRenderGeneratedResumePdf(userData) ||
+    (hasCareer && !userData?.editorData?.resume?.text?.trim())
 
   let postIsValid = postData && (typeof postData === 'object' ? Object.keys(postData) : postData).length > 0
   let isChat = activeTab === 'chat'
@@ -237,7 +251,7 @@ function Apply({ showToast, postData, setPostData, userData, setUserData, active
 
       {!isChat && !isSettings && <ApplyEditor
         userData={userData} setUserData={setUserData}
-        activeTab={activeTab} showToast={showToast}
+        activeTab={activeTab} showToast={showToast} hasCareer={hasCareer}
         handleGenerateDocument={handleGenerateDocument} generating={generating}
         onDocumentRemoved={handleDocumentRemoved} />
       }

@@ -187,7 +187,9 @@ test('A missing résumé uses the chosen document model and the local panel comp
   const result = await apply()
   assert.equal(result.stage, 'complete')
   assert.equal(await field.files[0].text(), 'generated sample')
-  const [inference, compile, update] = messages
+  const [history, inference, compile, update] = messages
+  assert.equal(history.toAppAction, 'resumeCareer')
+  assert.equal(history.data.profileId, 'sample')
   assert.equal(inference.url, base + '/chat/completions')
   assert.equal(JSON.parse(inference.options.body).model, 'documents')
   assert.equal(compile.toAppAction, 'compileLocalPdf')

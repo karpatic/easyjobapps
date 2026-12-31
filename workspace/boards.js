@@ -367,7 +367,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     return modal(auto ? 'Daily schedule' : 'Scheduled drafts', `<form class="board-modal board-schedule stack" data-action="board-prepare">
       ${keyField(row.id)}
       <div><strong>${h(row.name)}</strong>
-        <p>${auto ? 'Save this search, then choose a résumé and enable Auto-apply for up to one eligible match each day.' :
+        <p>${auto ? 'Save the search and enable Auto-apply once. Jim can submit one eligible match each day.' :
           'Each day, save up to one new matching job to Applications. A schedule alone never submits an application.'}</p></div>
       <div>${field('Job keywords', 'query', prep?.query ?? query, 'type="search" required maxlength="100" placeholder="Technical writer" autocomplete="off"')}
         <p>Every word must match. Use job keywords only.</p></div>
@@ -524,12 +524,23 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     </div>`
   }
 
-  function workdaySetup(row, p, documents, email) {
+  function resumeChoice(documents, name, job) {
+    const general = documents.filter(d => !d.id.startsWith('tailored:'))
+    const selected = general[0] || documents.find(d => job && d.id === 'tailored:' + job)
+    return `<label>Résumé<select name="${name}" required>
+      ${selected ? '' : '<option value="">Choose a saved PDF</option>'}
+      ${documents.map(d => `<option value="${h(d.id)}"${selected === d ? ' selected' : ''}>${h(d.name)}</option>`).join('')}</select></label>
+      <p>Auto-apply picks relevant experience from Career history for each job. It uses the selected PDF if it can’t tailor one.</p>
+      <label class="check"><input type="checkbox" name="fixedPdf"> Always send this PDF unchanged</label>`
+  }
+
+  function workdaySetup(row, p, documents, email, fullName) {
     delete view.workdaySetup
     if (!email) throw Error('Save your Workday account email in Profile and sync it first.')
     const pdfs = documents.filter(({ id }) => id && !id.startsWith('draft-')).map(({ id, name }) => ({ id, name }))
-    if (!pdfs.length) return modal('Add a résumé first', '<p class="board-modal">Save a résumé PDF in Profile, sync it and return to this board.</p>')
+    if (!pdfs.length) return modal('Add a résumé first', '<p class="board-modal">Add work history or a résumé PDF in Profile.</p>')
     const site = workdayBoard(row.url)
+    const names = (fullName || '').trim().split(/\s+/)
     const jobs = [...row.prep.jobs, ...(view.scan?.id === row.id ? view.scan.jobs : [])]
     const references = jobs.filter((job) => exactJob(job) && postingLink(job.url).startsWith(site + '/job/'))
       .filter((job, i, list) => i === list.findIndex((item) => item.title === job.title && item.location === job.location))
@@ -541,11 +552,10 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         ${dailyTimes(row.prep, row.prep, true)}</div>
       <p>Jim can submit up to one application per day to this employer. Existing drafts are eligible unless you explicitly chose to save them only. Changing the schedule ends this permission.</p>
       ${scopeFields(row.prep.query, 200, references)}
-      <label>Résumé PDF<select name="document" required><option value="">Choose a saved PDF</option>
-        ${pdfs.map((pdf) => `<option value="${h(pdf.id)}">${h(pdf.name)}</option>`).join('')}</select></label>
+      ${resumeChoice(pdfs, 'document')}
       <p>${h(p.name)} · ${h(email)}<br>This profile email and the names below must match your Workday account. Names are saved for this rule only.</p>
-      ${field('First name', 'firstName', '', 'required maxlength="80"')}
-      ${field('Last name', 'lastName', '', 'required maxlength="80"')}
+      ${field('First name', 'firstName', names[0] || '', 'required maxlength="80"')}
+      ${field('Last name', 'lastName', names.slice(1).join(' '), 'required maxlength="80"')}
       <p>The employer receives your contact details, answers and PDF. Workday may save each field as soon as it arrives, even if the application stops before submission.</p>
       <p>Provide missing details in Questions so Jim can continue. Verification, personal attestations or unsupported forms may need your help on Workday. Check unconfirmed submissions before applying again.</p>
       <label class="check"><input type="checkbox" name="approve" required> I allow Jim to sign in, fill out and submit matching applications automatically until I turn this off.</label>
@@ -599,7 +609,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     if (view.mode !== 'auto' || !view.greenhouse?.available ||
         (job ? !url || !application.title : !row?.greenhouse || !row.prep?.version))
       throw Error('Refresh this application or schedule first.')
-    if (!documents.length || !email) throw Error('Save your contact email and a résumé PDF in Profile first.')
+    if (!documents.length || !email) throw Error('Save a contact email and either work history or a résumé PDF in Profile.')
     const scope = job ? { job, url, title:application.title.trim() } : { board:row.id, schedule:row.prep.version }
     view.greenSetup = { scope, email }
     const names = (fullName || '').trim().split(/\s+/)
@@ -608,9 +618,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       ${job ? `<strong>${h(application.title)}</strong>${link(url, application.company || url)}<p>Only this posting. I’ll continue automatically when the required answers are ready.</p>` :
         `<strong>${h(row.name)}</strong>${link(row.url, row.url)}<p>${h(row.prep.query)} · ${h(row.prep.location || 'All locations')}</p>
           ${dailyTimes(row.prep,row.prep,true)}<p>One new matching job per day until you stop or change the schedule. Existing drafts stay unchanged.</p>`}
-      <label>Résumé PDF<select name="document" required>
-      ${documents.length > 1 ? '<option value="">Choose a résumé</option>' : ''}
-      ${documents.map(d => `<option value="${h(d.id)}"${job && d.id === 'tailored:' + job ? ' selected' : ''}>${h(d.name)}</option>`).join('')}</select></label>
+      ${resumeChoice(documents, 'document', job)}
       ${field('First name','firstName',names[0] || '', 'required maxlength="80"')}
       ${field('Last name','lastName',names.slice(1).join(' '), 'required maxlength="80"')}
       <p>${h(email)} · Greenhouse receives your contact details, PDF and relevant answers while filling the form. Verification or unsupported fields can require your help.</p>
@@ -618,13 +626,19 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       ${submit('Enable Auto-apply')}</form>`)
   }
 
+  const deliveryRule = row => (armed(row) && view.rule) || (row.workday?.enabled && row.workday) ||
+    (row.greenhouse?.enabled && row.greenhouse)
+
   function board(row, owner, editor, p) {
     const scan = view.scan?.id === row.id ? view.scan : null
     const host = new URL(row.url).hostname
+    const delivery = deliveryRule(row)
     return `<article class="board-item">
       <div class="board-meta"><h3>${link(row.url, row.name)}</h3>
         ${owner ? btn('manage', 'Manage', row.id) : ''}
-        <p>${h(host)}${owner && row.connected ? ' · Login saved' : ''}</p></div>
+        <p>${h(host)}${owner && row.connected ? ' · Login saved' : ''}</p>
+        ${owner && scheduled(row) ? `<strong>${delivery ? 'Auto-apply · ' + (delivery.tailor ? 'Tailored résumé' : 'Fixed PDF') :
+          'Search only' + (row.canArm || row.workday || row.greenhouse ? '' : ' · Auto-apply unavailable on this site')}</strong>` : ''}</div>
       ${!editor ? '' : !row.canScan ? '<p>Open this site to browse jobs. You can paste a posting link above.</p>' : `
         <form class="board-form" data-action="board-scan">${keyField(row.id)}
           ${field('Filter jobs (optional)', 'query', scan?.query ?? scheduled(row)?.query, 'type="search" maxlength="160" placeholder="Job title or keyword" autocomplete="off"')}
@@ -670,13 +684,16 @@ export function boardView({ h, button, submit, field, modal, notice }) {
 
   function modePanel(owner) {
     const auto = view.mode === 'auto'
+    const active = view.boards.filter(deliveryRule).length
     return `<section class="card boards">
       <div class="row between"><h2>Application mode</h2>
       ${owner ? `<div role="group" aria-label="Application mode" class="board-mode">
         ${auto ? '<span aria-current="true">Auto-apply</span>' : btn('mode', 'Auto-apply', 'auto')}
         ${auto ? btn('mode', 'Save drafts only', 'draft') : '<span aria-current="true">Save drafts only</span>'}
       </div>` : `<span class="tag">${auto ? 'Auto-apply' : 'Save drafts only'}</span>`}</div>
-      <p>${auto ? 'The owner approves a search and résumé once on a supported Workday or Recruitee board. Eligible matches then go to the employer automatically. Check Questions for missing details.' :
+      ${auto && owner ? `<p><strong>${active ? active + (active === 1 ? ' search has' : ' searches have') + ' permission to apply.' :
+        'No search has permission to submit yet.'}</strong></p>` : ''}
+      <p>${auto ? 'Enable Auto-apply once per supported Greenhouse, Workday or Recruitee search. Eligible matches go to the employer automatically. Answer missing details in Telegram or Questions.' :
         'Automatic submissions are off. Saved jobs stay in Applications.'}</p>
       ${auto ? '<p>Save only skips automatic delivery for that job. Other sites require manual submission.</p>' : ''}
       ${owner && view.rule ? ruleStatus(view.rule) : ''}
@@ -794,7 +811,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
   }
 
   function chooseMatch(row, documents) {
-    if (!documents.length) return modal('Add a resume first', '<p class="board-modal">Save a resume PDF in Profile, then return to this board.</p>')
+    if (!documents.length) return modal('Add a resume first', '<p class="board-modal">Add work history or a résumé PDF in Profile.</p>')
     view.setup = row.id
     delete view.plan
     return modal('Recruitee Auto-apply', `<form class="board-modal stack" data-action="board-plan">
@@ -807,8 +824,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         If the computer running this search misses the 10-minute Auto-apply window, allow it to apply when it reconnects.</label>` :
         `<label class="check"><input type="checkbox" name="direct" checked>
         Also apply immediately to matching links I send in Telegram or Free Job Apps. Include links from my managers with submission access.</label>`}
-      <label>Resume PDF<select name="doc" required><option value="">Choose a PDF</option>
-        ${documents.map((doc) => `<option value="${h(doc.id)}">${h(doc.name)}</option>`).join('')}</select></label>
+      ${resumeChoice(documents, 'doc')}
       ${submit('Continue')}</form>`)
   }
 
@@ -819,12 +835,13 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         ${plan.query ? `<p>Search · ${h(plan.query)}</p>` : ''}
         ${plan.matchSchedule ? '<p>Eligible matches from this search</p>' : `<p>Exact match · ${h(plan.title)} · ${h(plan.location)}</p>`}</div>
       <div><strong>${h(plan.name)}</strong><p>${h(plan.email)}${plan.phone ? '<br>' + h(plan.phone) + ' if required' : ''}<br>${h(plan.file)}</p></div>
-      ${button('download', 'Check PDF', view.plan.doc)}
+      ${plan.tailor ? '<p>Tailor each résumé from Career history. Use the selected PDF as a fallback.</p>' : ''}
+      ${button('download', plan.tailor ? 'View fallback PDF' : 'Check PDF', view.plan.doc)}
       ${plan.schedule ? dailyTimes(plan.schedule) +
         '<p>After a successful scan, applications can go out within 10 minutes of the Auto-apply time.</p>' : '<p>Applications can go out at each 12-hour check.</p>'}
       ${plan.schedule && plan.catchUp ? '<p>You also allow missed applications to go out when the computer reconnects, even after the 10-minute window.</p>' : ''}
-      ${plan.direct ? '<p>Matching links you or an authorized manager send in Telegram or Free Job Apps can submit immediately with this PDF. If your phone number is missing, answering can trigger submission.</p>' : ''}
-      <p>Multiple eligible applications can be sent with these details and PDF. Existing postings count. Changing the schedule ends permission.</p>
+      ${plan.direct ? '<p>Matching links you or an authorized manager send in Telegram or Free Job Apps can submit immediately. If your phone number is missing, answering can trigger submission.</p>' : ''}
+      <p>Multiple eligible applications can be sent with these details. Existing postings count. Changing the schedule ends permission.</p>
       <p>If the employer requires a phone number, we’ll use the one in your profile or ask you in Questions for this job. Finish manually if the form needs other answers. Check any unconfirmed delivery before applying again.</p>
       <label class="check"><input type="checkbox" name="approve" required> I allow automatic submissions to this employer for matching jobs until I turn this off.</label>
       ${submit('Enable Recruitee Auto-apply')}</form>`)
@@ -860,7 +877,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         const row = { id, name, url: safe, connected: p.role === 'owner' && connected, canScan, canArm: canArm === true && p.canSubmit === true }
         if (p.role === 'owner' && p.telegram?.enabled === true && workday && typeof workday.enabled === 'boolean' && workdayBoard(safe)) {
           const { available, enabled, title, location, expires, status, continuous, matchSchedule } = workday
-          row.workday = { available: available === true, enabled, title, location, expires, status,
+          row.workday = { available: available === true, enabled, title, location, expires, status, tailor:workday.tailor === true,
             continuous: continuous === true, matchSchedule: matchSchedule === true }
         }
         if (canScan && watch && p.role !== 'viewer') {
@@ -869,7 +886,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
             version: typeof version === 'string' ? version : null }
         }
         // Older hosts omit prep entirely. Only an explicit null invites creation.
-        if (p.role === 'owner' && greenhouse) row.greenhouse = { available:greenhouse.available === true, enabled:greenhouse.enabled === true }
+        if (p.role === 'owner' && greenhouse) row.greenhouse = { available:greenhouse.available === true, enabled:greenhouse.enabled === true, tailor:greenhouse.tailor === true }
         if (canScan && !watch && prep !== undefined && p.role !== 'viewer') {
           if (prep === null) row.prep = null
           else {
@@ -1004,7 +1021,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
           setup.email !== email || data.approve !== 'on' || !documents.some(d => d.id === data.document))
         throw Error('Reopen Auto-apply to check your job and résumé.')
       if (!exactValue(data.firstName,80) || !exactValue(data.lastName,80)) throw Error('Enter your first and last names.')
-      return refresh({op:'greenhouse-enable',...setup.scope,document:data.document,firstName:data.firstName.trim(),
+      return refresh({op:'greenhouse-enable',...setup.scope,document:data.document,tailor:data.fixedPdf !== 'on',firstName:data.firstName.trim(),
         lastName:data.lastName.trim(),approve:true},setup.scope.job ? 'Auto-apply on for this job.' : 'Auto-apply on for new matches.')
     }
     if (action === 'board-workday-disable') {
@@ -1014,7 +1031,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     if (action === 'board-workday-setup' || action === 'board-workday-enable') {
       const hint = workdayHint(row, p)
       if (hint) throw Error(hint)
-      if (action === 'board-workday-setup') return workdaySetup(row, p, documents, email.trim())
+      if (action === 'board-workday-setup') return workdaySetup(row, p, documents, email.trim(), fullName)
       const setup = view.workdaySetup
       if (!setup || setup.id !== row.id || setup.version !== row.prep.version || setup.email !== email.trim())
         throw Error('Reopen Workday Auto-apply and review the schedule and contact details.')
@@ -1027,7 +1044,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       if (data.approve !== 'on') throw Error('Review the Workday permission and check the box to approve.')
       delete view.workdaySetup
       return refresh({ op: 'workday-enable', id: row.id, ...scope,
-        document: pdf.id, firstName: data.firstName.trim(), lastName: data.lastName.trim(),
+        document: pdf.id, tailor: data.fixedPdf !== 'on', firstName: data.firstName.trim(), lastName: data.lastName.trim(),
         schedule: setup.version, approve: true }, 'Workday Auto-apply approved. Check this board for status.')
     }
     if (action === 'board-edit' && row?.watch) return editSchedule(row, row.watch.query)
@@ -1048,7 +1065,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       if (!canPreapprove(row) || p.canSubmit !== true) throw Error('Check Auto-apply and choose 12-hour checks or a daily Auto-apply time first.')
       if (action === 'board-preapprove') return chooseMatch(row, documents)
       if (action === 'board-plan') {
-        const scope = { title: '', location: '', ...applicationScope(data, row.watch.query, 240),
+        const scope = { title: '', location: '', tailor: data.fixedPdf !== 'on', ...applicationScope(data, row.watch.query, 240),
           direct: !row.watch.schedule && data.direct === 'on',
           workspaceLinks: !row.watch.schedule && data.direct === 'on',
           ...(row.watch.schedule && { catchUp: data.catchUp === 'on' }) }
@@ -1058,6 +1075,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         if (active !== view || view.setup !== row.id) return
         if (plan.id !== row.id || plan.host !== new URL(row.url).hostname || plan.file !== pdf.name ||
             !sameSchedule(row.watch.schedule, plan.schedule) || plan.query !== row.watch.query ||
+            plan.tailor !== scope.tailor ||
             plan.continuous !== true || plan.matchSchedule !== scope.matchSchedule || (plan.direct ?? false) !== scope.direct ||
             (plan.workspaceLinks ?? false) !== scope.workspaceLinks ||
             (plan.catchUp ?? false) !== (scope.catchUp ?? false) ||

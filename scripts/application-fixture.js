@@ -69,7 +69,7 @@ export function page(fields, { answers = [], status = 200, url = 'https://jobs.e
   const messages = []
   let listener
   const chrome = {
-    storage: { local: { get: async key => ({ [key]: storage[key] }) } },
+    storage: { local: { get: async key => Object.fromEntries([].concat(key).map(k => [k, storage[k]])) } },
     runtime: {
       id: 'fixture',
       onMessage: { addListener(fn) { listener = fn } },
