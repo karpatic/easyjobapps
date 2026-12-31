@@ -2174,7 +2174,7 @@ async function action(name, data = {}, origin) {
     }
     if (name === 'team-answer' || name === 'team-answers') {
       const answers = name === 'team-answers' ? data.answers : [data]
-      if (!answers.length || answers.length > 10) throw Error('Save 1 to 10 answers at a time.')
+      if (!answers.length) throw Error('Enter at least one answer.')
       const team = teamFor(p)
       for (const answer of answers) {
         if (!answer.answer?.trim()) throw Error('Enter your answer first.')
@@ -2327,9 +2327,8 @@ app.addEventListener('input', e => {
   const clear = row?.querySelector('[data-clear-answer]')
   if (clear) clear.hidden = !row.querySelector('input[type=radio]:checked')
   const count = batchAnswers(form).length
-  form.querySelector('.save-answers button').disabled = count < 1 || count > 10
-  form.querySelector('.save-answers span').textContent = count > 10 ? 'Select up to 10' :
-    count ? count + ' ready to save' : 'Choose or enter an answer'
+  form.querySelector('.save-answers button').disabled = count < 1
+  form.querySelector('.save-answers span').textContent = count ? count + ' ready to save' : 'Choose or enter an answer'
 })
 document.addEventListener('click', (e) => {
   const suggestion = e.target.closest('button[data-suggestion], button[data-clear-answer]')

@@ -226,7 +226,7 @@ export function teamView({ h, button, submit, textarea, field, format }) {
     return `<div class="row between">
       <h2>${mine ? 'Needs you · ' + mine : 'Questions'}</h2>${button('page','Applications','Applications','small')}</div>
       ${mine ? `<form data-action="team-answers" class="inline-answer answer-batch stack" autocomplete="off">
-        <p>Answer ${mine > 10 ? 'up to 10 at a time' : 'what you can'}. Leave the rest blank. The applicant and assigned manager can see replies. Auto-apply can resume when the missing answers are in.</p>
+        <p>Answer what you can. Leave the rest blank. The applicant and assigned manager can see replies. Auto-apply can resume when the missing answers are in.</p>
         ${cards}
         <div class="save-answers"><span role="status">Choose or enter an answer</span><button type="submit" class="primary" disabled>Save answers</button></div>
       </form>` : cards || '<p>You’re caught up.</p>'}
@@ -323,7 +323,7 @@ export function teamView({ h, button, submit, textarea, field, format }) {
       </div>
       <input id="manager-link" aria-label="One-time manager link" readonly autocomplete="off" spellcheck="false" value="${h(url)}">
       <figure>${invitationQR(url)}<figcaption>Scan to accept in Telegram</figcaption></figure>
-      <p><strong>One use · 10 minutes</strong><br>Expires ${h(format(expires * 1000))}. Cancel in Sharing.</p>
+      <p><strong>This link works once, for 10 minutes.</strong><br>Only the link expires. Once accepted, manager access continues until you revoke it.<br>Link expires ${h(format(expires * 1000))}. Cancel in Sharing.</p>
     </section>`
   }
 
@@ -367,7 +367,7 @@ export function teamView({ h, button, submit, textarea, field, format }) {
           ${invite.proof ? `<h3>${h(invite.name)}</h3><p>Compare this code with the person you invited in a separate conversation.</p>
           <strong class="proof">${h(invite.proof)}</strong>
           <p>${invite.role === 'owner' ? 'They become the owner. You stay as a manager without submission permission.' : 'They can edit and prepare applications. You stay the owner.'}</p>` : ''}
-          <p>Expires ${format(invite.expires * 1000)}</p>
+          <p>This invitation expires ${format(invite.expires * 1000)}. Accepted access continues until revoked.</p>
           <div class="row">${invite.proof ? button('tg-approve','Approve link',invite.id,'primary') : ''}${button('tg-cancel',invite.proof ? 'Decline request' : 'Cancel invitation',invite.id)}</div>
         </article>`).join('')}` : ''}
       </section>`
