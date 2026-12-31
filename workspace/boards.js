@@ -441,7 +441,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     if (scheduled(row) || (!owner && row.prep === undefined)) return ''
     if (watchLimit()) return `<p class="board-watch">All ${scheduleLimit} schedule slots are in use. Stop a schedule to add another.</p>`
     const auto = owner && view.mode === 'auto'
-    const workday = auto && row.workday?.available && row.prep === null
+    const workday = auto && (row.workday?.available || row.greenhouse?.available) && row.prep === null
     const recruitee = auto && row.canArm
     const prep = row.prep === null ? `<button class="board-watch" type="submit" name="prep" value="setup">${workday ? 'Set daily schedule' : 'Schedule drafts'}</button>` : ''
     const scans = owner ? `<details class="board-watch" ${recruitee ? 'open' : ''}>
@@ -460,14 +460,14 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       'Waiting for first scan'}</summary>`
   }
 
-  function scheduledDrafts({ id, prep, url, workday }) {
+  function scheduledDrafts({ id, prep, url, workday, greenhouse }) {
     const { query, location, created, canEdit, canStop } = prep
-    const auto = view.mode === 'auto' && (workday?.available || workday?.enabled)
+    const auto = view.mode === 'auto' && (workday?.available || workday?.enabled || greenhouse?.available)
     return `<div class="board-alerts">
         <strong>${auto ? 'Daily schedule' : 'Scheduled drafts'}</strong>
         <p>${h(query)} · ${h(location || 'All locations')}</p>
-        ${dailyTimes(prep, prep, workday?.enabled)}
-        <p>${h(created)} ${created === 1 ? 'draft' : 'drafts'} saved in total. ${workday?.enabled ? '' : workdayBoard(url) ? 'Auto-apply requires owner approval.' : 'Up to one new draft a day. No automatic submission.'}</p>
+        ${dailyTimes(prep, prep, workday?.enabled || greenhouse?.enabled)}
+        <p>${h(created)} ${created === 1 ? 'draft' : 'drafts'} saved in total. ${workday?.enabled || greenhouse?.enabled ? '' : greenhouse?.available || workdayBoard(url) ? 'Auto-apply requires owner approval.' : 'Up to one new draft a day. No automatic submission.'}</p>
         ${canEdit || canStop ? `<div class="row board-actions">
           ${canEdit ? btn('edit-prep', auto ? 'Edit schedule' : 'Edit draft schedule', id) : ''}
           ${canStop ? btn('unprepare', auto ? 'Stop daily schedule' : 'Stop scheduled drafts', id) : ''}
@@ -552,6 +552,72 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       ${submit('Enable Workday Auto-apply')}</form>`)
   }
 
+  const ghLink = (raw) => {
+    const match = postingLink(raw || '').match(/^https:\/\/(?:job-)?boards\.greenhouse\.io\/([\w-]+)\/jobs\/(\d+)\/?(?:\?|$)/)
+    return match && 'https://job-boards.greenhouse.io/' + match[1] + '/jobs/' + match[2]
+  }
+  function jobApproval(p, id, application, team) {
+    if (!matches(p) || p.role !== 'owner' || !p.canSubmit || !ghLink(application?.url) ||
+        application.status !== 'Draft' || team.jobs?.[id]?.status === 'skipped') return ''
+    const gh = view.greenhouse
+    if (!gh?.available) return '<p>Greenhouse submission is unavailable. You can still save answers.</p>'
+    const status = gh.jobs?.[id]?.status
+    const open = team.questions.some(q => q.job === id && q.answer == null)
+    const messages = {
+      unknown: 'Submission unconfirmed. Check the employer’s records before trying again.',
+      sent: 'Greenhouse confirmed submission.',
+      running: 'Completing the employer’s form…',
+      verification: 'Verification required. Continue on the employer’s website.',
+      existing: 'An application already exists. Check with the employer.',
+      changed: 'The job or your profile changed. Review the details before enabling again.',
+      form: 'This form needs a step the browser cannot complete. Open the original posting.',
+      unavailable: 'The job could not be reached. Check that it is still open.',
+      interrupted: 'The browser stopped before submission. You can start again.',
+      paused: 'Automatic submission is off for this job.'
+    }
+    if (['unknown','sent','running','existing','verification','form'].includes(status))
+      return '<p role="status">' + h(messages[status]) + '</p>'
+    if (['queued','question'].includes(status)) return `<div class="board-alerts"><strong>Auto-apply on</strong>
+      <p>${open ? 'I’ll continue once the missing answers are saved.' : 'Queued for automatic submission.'}</p>
+      ${btn('greenhouse-disable','Stop Auto-apply for this job',id,'subtle')}</div>`
+    if (view.mode !== 'auto') return '<p>Save drafts only is on. Change it in Job boards to enable Auto-apply.</p>'
+    return `<div class="board-alerts">${status && messages[status] ? '<p>'+h(messages[status])+'</p>' : ''}
+      ${btn('greenhouse',open ? 'Set up Auto-apply for this job' : 'Auto-apply to this job',id,open ? 'subtle' : 'primary')}</div>`
+  }
+
+  function greenPanel(row, owner) {
+    if (!owner || !row.greenhouse?.available || !row.prep || view.mode !== 'auto') return ''
+    return `<div class="board-alerts"><strong>Greenhouse Auto-apply · ${row.greenhouse.enabled ? 'On' : 'Off'}</strong>
+      <p>${row.greenhouse.enabled ? 'I’ll apply to one eligible new match a day. Missing answers go to Questions.' :
+        'Approve this daily search once to apply to future matches. Existing drafts stay as they are.'}</p>
+      ${row.greenhouse.enabled ? btn('greenhouse-stop','Stop automatic submissions',row.id,'danger') :
+        btn('greenhouse-search','Set up Greenhouse Auto-apply',row.id,'primary')}</div>`
+  }
+
+  function greenSetup(row, job, application, documents, email, fullName) {
+    const url = job && ghLink(application?.url)
+    if (view.mode !== 'auto' || !view.greenhouse?.available ||
+        (job ? !url || !application.title : !row?.greenhouse || !row.prep?.version))
+      throw Error('Refresh this application or schedule first.')
+    if (!documents.length || !email) throw Error('Save your contact email and a résumé PDF in Profile first.')
+    const scope = job ? { job, url, title:application.title.trim() } : { board:row.id, schedule:row.prep.version }
+    view.greenSetup = { scope, email }
+    const names = (fullName || '').trim().split(/\s+/)
+    return modal(job ? 'Auto-apply to this job' : 'Approve this search', `<form class="board-modal stack" autocomplete="off" data-action="board-greenhouse-enable">
+      ${keyField(job || row.id)}
+      ${job ? `<strong>${h(application.title)}</strong>${link(url, application.company || url)}<p>Only this posting. I’ll continue automatically when the required answers are ready.</p>` :
+        `<strong>${h(row.name)}</strong>${link(row.url, row.url)}<p>${h(row.prep.query)} · ${h(row.prep.location || 'All locations')}</p>
+          ${dailyTimes(row.prep,row.prep,true)}<p>One new matching job per day until you stop or change the schedule. Existing drafts stay unchanged.</p>`}
+      <label>Résumé PDF<select name="document" required>
+      ${documents.length > 1 ? '<option value="">Choose a résumé</option>' : ''}
+      ${documents.map(d => `<option value="${h(d.id)}">${h(d.name)}</option>`).join('')}</select></label>
+      ${field('First name','firstName',names[0] || '', 'required maxlength="80"')}
+      ${field('Last name','lastName',names.slice(1).join(' '), 'required maxlength="80"')}
+      <p>${h(email)} · Greenhouse receives your contact details, PDF and relevant answers while filling the form. Verification or unsupported fields can require your help.</p>
+      <label class="check"><input type="checkbox" name="approve" required> Allow automatic submission for ${job ? 'this job only' : 'new matches from this search'}.</label>
+      ${submit('Enable Auto-apply')}</form>`)
+  }
+
   function board(row, owner, editor, p) {
     const scan = view.scan?.id === row.id ? view.scan : null
     const host = new URL(row.url).hostname
@@ -569,7 +635,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         ${checks(row, owner)}
         ${canPreapprove(row) ? btn('preapprove', 'Set up Recruitee Auto-apply', row.id, 'primary') : ''}
         ${scan ? results(scan) : ''}`}
-      ${workdayPanel(row, p)}
+      ${workdayPanel(row, p)}${greenPanel(row, owner)}
     </article>`
   }
 
@@ -649,6 +715,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     return modal('How to add a job', `<ol class="board-modal board-steps">
       <li><strong>Set up Auto-apply.</strong> Save a supported employer’s board and schedule a search. The owner picks a résumé and approves eligible matches once. Choose Save drafts only to stop automatic submissions.</li>
       ${view.boards.some((row) => row.workday) ? '<li><strong>Workday.</strong> Save your private login under Manage and choose Set daily schedule. The owner can enable up to one submission per day on this board.</li>' : ''}
+      ${view.greenhouse?.available ? '<li><strong>Greenhouse.</strong> Approve a single posting in Applications or enable new matches on a daily search. Answer once in Questions to continue. Verification may require your help.</li>' : ''}
       <li><strong>Recruitee.</strong> Check every 12 hours or set one daily Auto-apply time after your last scan. Enter keywords to apply to search matches, or specify an exact title and location. One Recruitee board per profile can apply automatically.</li>
       <li><strong>Fill in missing details.</strong> Open Questions or choose Turn on bot alerts and reply in Telegram. Finish unsupported forms on the employer’s site.</li>
       <li><strong>Send a link to the bot.</strong> Send a public posting and name the applicant if you manage several profiles. An approved matching rule can apply automatically. Check /drafts and /questions for missing details.</li>
@@ -763,7 +830,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       ${submit('Enable Recruitee Auto-apply')}</form>`)
   }
 
-  async function run(action, data, p, call, addJob, documents = [], email = '') {
+  async function run(action, data, p, call, addJob, documents = [], email = '', team, applications = {}, fullName = '') {
     if (!p?.id || !['owner', 'manager', 'viewer'].includes(p.role)) throw Error('Choose a profile first.')
     if (action === 'board-load') {
       clear()
@@ -787,7 +854,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       const result = await request(body)
       if (active !== view) return
       const boards = []
-      for (const { id, name, url, connected, canScan, canArm, watch, prep, workday } of result.boards) {
+      for (const { id, name, url, connected, canScan, canArm, watch, prep, workday, greenhouse } of result.boards) {
         const safe = publicLink(url)
         if (!safe) continue
         const row = { id, name, url: safe, connected: p.role === 'owner' && connected, canScan, canArm: canArm === true && p.canSubmit === true }
@@ -802,18 +869,19 @@ export function boardView({ h, button, submit, field, modal, notice }) {
             version: typeof version === 'string' ? version : null }
         }
         // Older hosts omit prep entirely. Only an explicit null invites creation.
+        if (p.role === 'owner' && greenhouse) row.greenhouse = { available:greenhouse.available === true, enabled:greenhouse.enabled === true }
         if (canScan && !watch && prep !== undefined && p.role !== 'viewer') {
           if (prep === null) row.prep = null
           else {
             const { query, location, scan, draft, zone, checked, failed, jobs, nextScan, nextDraft, created, canEdit, canStop } = prep
             row.prep = { query, location, scan, draft, zone, checked, failed, jobs: listings(jobs), nextScan, nextDraft,
               created, coverage: prep.coverage, canEdit: canEdit === true, canStop: canStop === true }
-            if (row.workday && typeof prep.version === 'string') row.prep.version = prep.version.trim()
+            if ((row.workday || row.greenhouse) && typeof prep.version === 'string') row.prep.version = prep.version.trim()
           }
         }
         boards.push(row)
       }
-      view = { id: p.id, role: p.role, boards, mode: result.mode,
+      view = { id: p.id, role: p.role, boards, mode: result.mode, greenhouse:result.greenhouse,
         links: Array.isArray(result.links) ? result.links : [],
         linkImport: result.linkImport === true, linkApply: result.linkApply === true }
       if (p.role === 'owner' && result.rule) view.rule = result.rule
@@ -924,6 +992,21 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       return refresh({ op: 'save', name: data.name.trim(), url: requireLink(data.url) }, 'Board saved.')
     }
     if (p.role !== 'owner') throw Error('Only the profile owner can change board settings.')
+    if (action.startsWith('board-greenhouse')) {
+      if (action === 'board-greenhouse-disable' || action === 'board-greenhouse-stop')
+        return refresh({op:'greenhouse-disable', ...(action.endsWith('-stop') ? {board:data.key} : {job:data.key})},
+          'Automatic submission stopped. Previously sent information stays with the employer.')
+      if (!p.canSubmit || !p.telegram?.enabled) throw Error('Connect the applicant to Telegram first.')
+      if (action === 'board-greenhouse-search') return greenSetup(row,null,null,documents,email,fullName)
+      if (action === 'board-greenhouse') return greenSetup(null,data.key,applications[data.key],documents,email,fullName)
+      const setup = view.greenSetup
+      if (action !== 'board-greenhouse-enable' || !setup || data.key !== (setup.scope.job || setup.scope.board) ||
+          setup.email !== email || data.approve !== 'on' || !documents.some(d => d.id === data.document))
+        throw Error('Reopen Auto-apply to check your job and résumé.')
+      if (!exactValue(data.firstName,80) || !exactValue(data.lastName,80)) throw Error('Enter your first and last names.')
+      return refresh({op:'greenhouse-enable',...setup.scope,document:data.document,firstName:data.firstName.trim(),
+        lastName:data.lastName.trim(),approve:true},setup.scope.job ? 'Auto-apply on for this job.' : 'Auto-apply on for new matches.')
+    }
     if (action === 'board-workday-disable') {
       if (p.telegram?.enabled !== true || !row?.workday?.enabled) throw Error('Refresh this board to check the current approval.')
       return refresh({ op: 'workday-disable', id: row.id }, 'Workday Auto-apply is off. Workday may retain details already sent.')
@@ -1029,5 +1112,5 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     throw Error('Check the board settings and try again.')
   }
   const catalog = p => matches(p) && view.boards ? view : null
-  return { show, run, clear, prefill, nextStep, catalog }
+  return { show, run, clear, prefill, nextStep, catalog, jobApproval }
 }

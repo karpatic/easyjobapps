@@ -1197,3 +1197,45 @@ button:disabled, [aria-busy=true] { opacity: .62; cursor: wait; }
   .activity .fja-icon { display: none; }
   .job-filters button { padding-inline: 10px; }
 }
+
+/* Answer several questions in one pass. The save bar clears the mobile nav. */
+.answer-job > .row h3 { flex: 1 1 230px; font-size: 18px; line-height: 1.3; letter-spacing: -.025em; }
+.answer-job fieldset { margin: 0; padding: 0 0 14px; min-width: 0; border: 0; }
+.answer-job fieldset:last-child { padding-bottom: 0; }
+.answer-job legend { width: 100%; padding: 16px 0 0; border-top: 1px solid var(--line); font-weight: 680; }
+.answer-job fieldset p { margin-top: 5px; font-size: 14px; }
+.answer-fields { margin-top: 10px; }
+.answer-fields :is(textarea,select) { min-height: 46px; font-size: 16px; border-radius: 11px; }
+.answer-fields textarea { field-sizing: content; max-height: 13em; }
+.answer-choices, .answer-scope, .answer-suggestions, .save-answers {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.answer-choices { align-items: stretch; }
+.answer-choices label { flex: 1 1 100px; margin: 0; font-size: 15px; position: relative; cursor: pointer; }
+.answer-choices input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.answer-choices span { flex: 1; display: grid; align-items: center; min-height: 44px; padding: 8px 12px;
+  text-align: center; background: white; border-radius: 11px; border: 1px solid #b8cdc4; }
+.answer-choices input:focus-visible + span { outline: 3px solid #79bba7; outline-offset: 2px; }
+.answer-choices input:checked + span { background: var(--green); color: white; border-color: var(--green); }
+.answer-scope, .answer-suggestions { font-size: 13px; color: var(--muted); }
+.answer-scope { justify-content: space-between; min-height: 34px; margin-top: 4px; }
+.answer-scope label.check { margin: 0; min-height: 40px; flex: 1 1 150px; cursor: pointer; gap: 8px; font-weight: 500; }
+.answer-scope label.check input { flex: none; accent-color: var(--green); width: 18px; height: 18px; margin: 0; }
+.answer-suggestions { margin-block: 8px; }
+.answer-suggestions button { background: #e9f6ef; border-color: #bfded1; color: var(--green); text-align: left; }
+.save-answers { position: sticky; bottom: 10px; z-index: 4; justify-content: space-between;
+  padding: 10px 12px; font-size: 13px; font-weight: 600; border: 1px solid #ccded5;
+  border-radius: 16px; background: #f2fcf6; box-shadow: 0 4px 16px #1239291a; }
+.save-answers span { flex: 1 1 92px; }
+.save-answers button { flex: 0 1 auto; }
+.reusable article > strong { display: block; margin-top: 4px; font-size: 17px; }
+.reusable article h3, .reusable summary { font-size: 14px; color: var(--muted); }
+.reusable article p { margin-block: 4px; }
+.reusable article details { padding-block: 5px; }
+.reusable article .row { margin-top: 5px; gap: 16px; }
+.reusable article:last-child { padding-bottom: 0; }
+@media (max-width: 760px) {
+  .save-answers { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .answer-job, .reusable { padding: 16px; }
+  .answer-fields :is(input,select,textarea,button) { scroll-margin-block: 95px 170px; }
+}

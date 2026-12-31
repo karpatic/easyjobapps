@@ -1,5 +1,7 @@
 // Render only the selected applicant's snapshot. Never infer a submission from
 // a stage name, an application preference, or a pending request.
+import { answerFields } from './team.js'
+
 const paths = {
   Home: 'M3 10 12 3l9 7v10h-6v-7H9v7H3Z',
   Applications: 'M4 6h16a1 1 0 0 1 1 1v12H3V7a1 1 0 0 1 1-1ZM9 6V3h6v3M3 11q9 4 18 0M12 12v3',
@@ -39,11 +41,16 @@ export function timeline(p,s,receipts) {
   }).sort((a,b) => b.time-a.time)
 }
 
-export function jobLabel(a,receipt,route,blocked,uid,link) {
+export function jobLabel(a,receipt,route,blocked,uid,link,delivery) {
   if (receipt) return 'Submitted'
   if (route?.status === 'skipped') return 'Paused'
-  if (link?.state === 'unknown') return 'Check receipt'
+  if (link?.state === 'unknown' || delivery === 'unknown') return 'Check receipt'
   if (blocked) return blocked.assignee === uid ? 'Needs you' : 'Waiting'
+  if (delivery === 'queued' || delivery === 'question') return 'Queued'
+  if (delivery === 'running') return 'Applying'
+  if (delivery === 'sent') return 'Submitted'
+  if (delivery === 'paused') return 'Paused'
+  if (delivery) return 'Check job'
   const state = {checking:'Checking',queued:'Queued',rejected:'Declined',waiting:'Waiting',
     failed:'Check job',paused:'Paused',saved:'Saved',sent:'Submitted'}
   return state[link?.state] || a.status || 'Saved'
@@ -57,32 +64,25 @@ export function dashboard({ h, button }) {
     if (feed.error) return 'Search status unavailable'
     if (!feed.boards) return 'Checking searches…'
     if (feed.mode === 'draft') return 'Save drafts only'
-    if (feed.rule?.state === 'armed' || feed.boards.some(b => b.workday?.enabled)) return 'Auto-apply on'
+    if (feed.rule?.state === 'armed' || feed.boards.some(b => b.workday?.enabled || b.greenhouse?.enabled) ||
+        Object.values(feed.greenhouse?.jobs || {}).some(j => ['queued','running','question'].includes(j.status))) return 'Auto-apply on'
     if (feed.rule?.state === 'pending') return 'Application in progress'
     if (p.role !== 'owner') return 'Shared applications'
     if (feed.boards.some(b => b.watch || b.prep)) return 'Scheduled search'
     return 'Set up your search'
   }
 
-  function answerOptions(q) {
-    // Only show choices supplied by the employer question schema.
-    const choices = Array.isArray(q.choices) && q.choices.length >= 2 && q.choices.length <= 4 &&
-      q.choices.every(x => typeof x === 'string' && x.trim() && x.length <= 60) ? q.choices : null
-    return choices?.map(c => `<button type="submit" name="answer" value="${h(c)}">${h(c)}</button>`).join('')
-  }
-
   function question(q, job, total, owner) {
     return `<section class="decision">
-      <div class="between row"><strong class="eyebrow">Needs you · ${total}</strong>${page('Questions','All questions')}</div>
+      <div class="between row"><strong class="eyebrow">Needs you · ${total}</strong>${page('Questions', total > 1 ? 'Answer together' : 'All questions')}</div>
       <p class="job-sub">${h([job?.company,job?.title].filter(Boolean).join(' · ') || 'Application')}</p>
-      <h2>${h(q.prompt)}</h2>
+      <h2>${h(q.label || q.prompt)}</h2>
+      ${q.label && q.label !== q.prompt ? `<p class="lines">${h(q.prompt)}</p>` : ''}
       <form data-action="team-answer" class="inline-answer">
         <input type="hidden" name="id" value="${h(q.id)}">
-        <p>Shared with the applicant and assigned manager. An approved application can resume after your reply.</p>
-        ${owner && ['history','eligibility','salary','personal'].includes(q.kind) ?
-          '<label class="check"><input type="checkbox" name="remember">Reuse for matching questions on this profile</label>' : ''}
-        <div class="answer-entry">${answerOptions(q) ||
-          '<input name="answer" aria-label="Your answer" placeholder="Your answer" required autocomplete="off" maxlength="4096"><button type="submit" class="primary">Answer</button>'}</div>
+        ${answerFields(q,owner,h)}
+        <p>The applicant and assigned manager can see your answer. An approved application can resume after your reply.</p>
+        <div class="answer-entry"><button type="submit" class="primary">Save answer</button></div>
       </form>
     </section>`
   }
@@ -108,7 +108,8 @@ export function dashboard({ h, button }) {
       ${notice}
       <p>${!ready ? (feed.error ? 'Can’t reach your boards. Your link stays here.' : 'Fetching permissions…') :
         needsSetup ? 'For immediate delivery, approve matching links in a Recruitee search. Otherwise we’ll save the job and show the next step.' :
-        enabled ? 'Approved Recruitee matches can go out now. Workday uses scheduled searches.' :
+        enabled ? 'Approved Recruitee matches can go out now. Workday uses schedules.' +
+          (feed.greenhouse?.available ? ' Approve a Greenhouse job in Applications.' : '') :
         feed.mode === 'draft' ? 'Draft mode is on. No application will be sent.' :
         !p.canSubmit ? 'You can save jobs for this applicant.' :
         'Preview a posting or set up Auto-apply in Job boards.'}</p>
@@ -138,7 +139,7 @@ export function dashboard({ h, button }) {
       const route = team?.jobs[id]
       const blocked = questions.find(x => x.job === id) || team?.questions.find(x => x.job === id && x.answer == null && route?.status !== 'skipped')
       const link = recent.get(id)
-      const label = jobLabel(a,receipt,route,blocked,uid,link)
+      const label = jobLabel(a,receipt,route,blocked,uid,link,feed?.greenhouse?.jobs?.[id]?.status)
       const title = a.title || 'Saved posting'
       return `<button type="button" class="activity" data-action="open-job" data-key="${h(id)}">
         <span class="company-mark" aria-hidden="true">${h((a.company || title).slice(0,1).toUpperCase())}</span>
@@ -180,5 +181,5 @@ export function dashboard({ h, button }) {
       </section>
     </div>`
   }
-  return {home,linkBox,answerOptions}
+  return {home,linkBox}
 }

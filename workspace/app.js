@@ -86,7 +86,7 @@ const textarea = (label, name, value = '', attrs = '') =>
 const submit = (text) => `<button class="primary" type="submit">${h(text)}</button>`
 const format = (t) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 const overview = dashboard({h,button})
-const teamUI = teamView({ h, button, submit, field, textarea, format, answerOptions:overview.answerOptions })
+const teamUI = teamView({ h, button, submit, field, textarea, format })
 const boardUI = boardView({ h, button, submit, field, modal, notice })
 const withBoards = (p) => pilot && telegramSession && p && hosted(p) && state.auth?.boardsEnabled && state.auth.origin === location.origin
 const withTeam = (p) => p && hosted(p) && state.auth?.teamEnabled && p.role !== 'viewer'
@@ -376,7 +376,7 @@ function updateView(ctx) {
     stale = true
     return
   }
-  if (['Home','Job boards','Applications'].includes(tab)) render()
+  if (['Home','Job boards','Applications','Questions'].includes(tab)) render()
 }
 async function updateCatalog(ctx, force = false) {
   if (!live(ctx) || ctx.loading || ctx.posting || dialog.open || dirty || busy) return
@@ -386,7 +386,7 @@ async function updateCatalog(ctx, force = false) {
   try {
     const result = await api(state,'boards',{profile:ctx.id,op:'list'})
     if (!live(ctx) || prior !== boardUI.catalog(current()) || ctx.posting) return
-    if (prior && (dirty || busy || dialog.open)) return
+    if (dirty || busy || dialog.open) return
     // Use the same board URL and permission filtering as the management page.
     if (tab === 'Job boards' && prior && !force) return
     await boardUI.run('board-load',{},current(),async () => result)
@@ -551,7 +551,8 @@ function render(restoredJobs) {
       tab === 'Job boards' ? (feed?.boards ? boardUI.show(p,state.auth?.deliveryEnabled,composer) :
         (composer || (feed?.error ? button('retry-boards','Retry') : '<p role="status">Loading boards…</p>'))) :
       tab === 'Applications' ? jobs(p,snapshot,team,uid) :
-      tab === 'Questions' ? teamUI.inbox(team,uid,snapshot) :
+      tab === 'Questions' ? teamUI.inbox(team,uid,snapshot,id =>
+        !Object.values(snapshot.submissions).some(s => s.job === id) ? jobApproval(p,id,snapshot.applications[id],team) : '') :
       tab === 'Sync history' ? historyView(p) : tab === 'Work' ? renderWork(p,workSnapshot(p,snapshot)) : sharing(p)}</div>
     <footer class="sync-line">${h(offlineLabel(p))} ${button('sync','Sync now','','home-text')}</footer>`
     : `<section class="welcome"><small>Workspace</small><h1>${state.auth?.approvalPending ? 'Waiting for approval' : 'Who are you helping?'}</h1>
@@ -572,7 +573,7 @@ function render(restoredJobs) {
     input.focus({preventScroll:true})
     input.setSelectionRange(previous.selectionStart,previous.selectionEnd)
   }
-  if (ctx && ['Home','Job boards'].includes(tab) && (!feed.boards || tab === 'Home'))
+  if (ctx && ['Home','Job boards','Applications','Questions'].includes(tab) && (!feed.boards || tab === 'Home'))
     setTimeout(() => updateCatalog(ctx), 0)
   if (focusJob) {
     const card = app.querySelector('[data-open-posting]')
@@ -639,6 +640,7 @@ function profileView(p, s) {
    )
    .join('')}
  ${lock ? '' : `<form class="row" data-action="pdf"><input type="file" name="pdf" required accept="application/pdf" aria-label="PDF document">${submit('Save PDF')}</form>`}</section>
+ ${withTeam(p) && p.role === 'owner' ? teamUI.savedAnswers(teamFor(p), state.auth.account.id) : ''}
  ${panelLink(p)}
  <div class="row">${ext && p.role === 'owner' ? button('export', 'Copy into extension') : ''}
  ${p.role === 'owner' && !telegramSession ? button('clone', hosted(p) ? 'Make a local copy' : 'Copy to host') : ''}${p.role === 'owner' || p.mode === 'peer' ? button('delete', p.mode === 'peer' ? 'Leave device share' : 'Delete profile', p.id, 'danger') : ''}</div>`
@@ -740,6 +742,10 @@ async function reviewLink(profile) {
   pendingJob = ''
 }
 
+function jobApproval(p, id, application, team) {
+  return withBoards(p) && p.role === 'owner' && p.canSubmit && team
+    ? boardUI.jobApproval?.(p, id, application, team) || '' : ''
+}
 function jobs(p, s, team, uid) {
   const locked = p.role === 'viewer'
   const panel = ext && p.mode === 'local' && p.role === 'owner' && p.preferences?.extension
@@ -767,13 +773,15 @@ function jobs(p, s, team, uid) {
        const question = team?.questions.find(q => q.job === id && q.answer == null && q.assignee === uid && team.jobs[id]?.status !== 'skipped')
        const outcome = catalog?.request?.job === id ? catalog.request : boardUI.catalog(p)?.links.find(r => r.job === id)
        const blocked = question || team?.questions.find(q => q.job === id && q.answer == null)
-       const label = jobLabel(a,record,team?.jobs[id],blocked,uid,outcome)
+       const delivery = boardUI.catalog(p)?.greenhouse?.jobs?.[id]?.status
+       const label = jobLabel(a,record,team?.jobs[id],blocked,uid,outcome,delivery)
        return `<details class="job-detail" data-job="${h(id)}"${opened ? ' open data-open-posting' : ''}><summary>
        <span><strong>${h(a.title || 'Saved posting')}</strong><span>${h(a.company)}</span></span>
        <span class="activity-state ${record ? 'success' : question || outcome?.state === 'unknown' ? 'attention' : ''}">${h(label)}</span>${icon('down')}</summary>
        <div class="job-content"><p>${record ? 'Submission recorded · ' + h(Number.isFinite(record.time) ? format(record.time) : record.at) : h(outcome?.message || 'No submission recorded')}</p>
+ ${!record ? jobApproval(p,id,a,team) : ''}
  ${!record && board && team ? boardUI.nextStep(team, id, uid) : ''}
- ${team ? teamUI.jobLine(team, id, uid, !!record, state.auth.postingsEnabled && a.url) : ''}
+ ${team ? teamUI.jobLine(team, id, uid, !!record, state.auth.postingsEnabled && a.url, delivery) : ''}
  ${!record && workday ? '<p>Check Job boards for Workday Auto-apply and delivery status. If a result is uncertain, check the employer site before trying again.</p>' : ''}
  <p>${h(a.url)}</p>${a.notes?.length > 420 ? `<details><summary>Job description and notes</summary><p class="lines">${h(a.notes)}</p></details>` : `<p class="lines">${h(a.notes)}</p>`}
  ${s.duplicates.includes(id) ? '<strong class="alert">Possible duplicate submissions. Check receipts.</strong>' : ''}
@@ -1066,28 +1074,33 @@ async function teamAction(action, data, p, call) {
   }
   if (p.pending?.length) await syncHosted(state, p)
   if (name === 'redirect') confirmAction('Pass this question to the other person?')
-  if (name === 'forget') confirmAction('Stop using this answer for future questions? Past replies will remain.')
+  if (name === 'forget') confirmAction('Remove this saved answer? Past replies will remain.')
   if (name === 'event' && data.kind === 'skip') confirmAction('Skip this job and pause its questions?')
   const request = name === 'redirect' || name === 'forget' ? { id: data.key }
     : name === 'answer' ? { id: data.id, answer: data.answer.trim(), remember: !!data.remember }
     : data
-  const team = await call(name, request)
+  const team = name === 'answers' || name === 'edit-answer'
+    ? await call('answer', { ...request, op:name }) : await call(name, request)
   setTeam(p, team)
   dialog.close()
   if (name === 'ask') tab = 'Questions'
-  if (name === 'answer') {
-    const q = team.questions.find((q) => q.id === data.id)
-    const title = q && materialize(p.log).applications[q.job]?.company
-    const waiting = q && team.questions.some(x => x.job === q.job && x.answer == null)
-    notice((title ? title + ' · ' : '') + (waiting ? 'Saved. More answers needed.' :
-      q && team.jobs[q.job]?.status === 'review' ? 'Answer saved. Ready for review.' :
-      'Answer saved. Eligible applications can resume.'))
-    if (q && catalog?.request?.job === q.job && !waiting) {
+  if (name === 'answer' || name === 'answers') {
+    const answers = name === 'answers' ? data.answers : [data]
+    const remaining = needsYou(team, state.auth.account.id)
+    const jobs = new Set(team.questions.filter(q => answers.some(a => a.id === q.id)).map(q => q.job))
+    const waiting = team.questions.some(q => jobs.has(q.job) && q.answer == null)
+    const scheduled = [...jobs].some(id => ['queued','running','question'].includes(
+      boardUI.catalog(p)?.greenhouse?.jobs?.[id]?.status))
+    const saved = answers.length === 1 ? 'Answer saved.' : answers.length + ' answers saved.'
+    notice(saved + (remaining ? ' ' + remaining + ' left for you.' : waiting ? ' Waiting for other replies.' :
+      scheduled ? ' Auto-apply will continue.' : ' Check Applications for submission status.'))
+    const q = team.questions.find(q => jobs.has(q.job) && q.job === catalog?.request?.job)
+    if (q && !team.questions.some(row => row.job === q.job && row.answer == null)) {
       catalog.request = {...catalog.request,state:'checking',message:'Answer saved. Checking status…'}
       followLink(catalog)
     }
   } else notice(({ ask: 'Question saved.', redirect: 'Question reassigned.', assign: 'Assignment saved.',
-    event: 'Team updated.', forget: 'Answer removed from reuse.' })[name])
+    event: 'Team updated.', 'edit-answer': 'Saved answer updated.', forget: 'Answer removed from reuse.' })[name])
 }
 async function telegramAction(action, data, p, call) {
   if (action === 'tg-claim') {
@@ -1241,7 +1254,7 @@ async function run(action, data, origin) {
     const savedPdfs = Object.entries(s.documents).filter(([id]) => !id.startsWith('draft-'))
       .map(([id, pdf]) => ({ id, name: pdf.name }))
     const boardCall = async (body) => {
-      if (body.op === 'workday-enable') {
+      if (body.op === 'workday-enable' || body.op === 'greenhouse-enable') {
         if (p.role !== 'owner' || !p.canSubmit || p.pending.length || !Object.hasOwn(s.documents, body.document))
           throw Error('Sync your profile and résumé first.')
         const bytes = Uint8Array.from(atob(s.documents[body.document].data), c => c.charCodeAt(0))
@@ -1278,7 +1291,7 @@ async function run(action, data, origin) {
       openPosting(p, job.url)
       if (catalog) catalog.value = ''
       notice('Draft added for ' + p.name + '. Keep this window open until it syncs.')
-    }, savedPdfs, s.fields.email)
+    }, savedPdfs, s.fields.email, teamFor(p), s.applications, s.fields.name)
   }
   if (action.startsWith('team-')) return teamAction(action, data, p, call)
   if (action.startsWith('tg-') && action !== 'tg-register') return telegramAction(action, data, p, call)
@@ -1935,6 +1948,8 @@ async function action(name, data = {}, origin) {
       return
     }
     if (dirty && !dialog.open && !origin && name !== 'more') {
+      if (name === 'board-greenhouse' && app.querySelector('form[data-action="team-answers"]'))
+        return notice('Save your answers first, then enable Auto-apply in Applications.')
       confirmAction('Discard the unsaved form changes?')
       render()
     }
@@ -1971,7 +1986,7 @@ async function action(name, data = {}, origin) {
     }
     if (['new', 'join', 'account', 'job', 'field', 'pair', 'invite', 'direct'].includes(name))
       return modalAction(name, data.key, p, p && materialize(p.log))
-    if (['team-compose','team-reply','team-choose','team-events'].includes(name))
+    if (['team-compose','team-reply','team-choose','team-events','team-edit-saved'].includes(name))
       return teamUI.show(name, data.key, {
         team: teamFor(p), uid: state.auth.account.id, snapshot: materialize(p.log), modal,
       })
@@ -1997,11 +2012,20 @@ async function action(name, data = {}, origin) {
         if (input.value === input.defaultValue) delete data[input.name]
       }
     }
-    if (name === 'team-answer' && !data.answer?.trim()) throw Error('Enter your answer first.')
-    if (name === 'team-answer' && origin?.isConnected) {
-      const question = teamFor(p)?.questions.find(q => q.id === data.id)
-      if (!question || question.answer != null || question.assignee !== state.auth.account.id ||
-          teamFor(p).jobs[question.job]?.status === 'skipped') throw Error('This question has changed. Refresh to see the latest request.')
+    if (name === 'team-edit-answer') {
+      data.answer = data.answer.trim()
+      if (!data.answer) throw Error('Enter your answer first.')
+    }
+    if (name === 'team-answer' || name === 'team-answers') {
+      const answers = name === 'team-answers' ? data.answers : [data]
+      if (!answers.length || answers.length > 10) throw Error('Save 1 to 10 answers at a time.')
+      const team = teamFor(p)
+      for (const answer of answers) {
+        if (!answer.answer?.trim()) throw Error('Enter your answer first.')
+        const question = team?.questions.find(q => q.id === answer.id)
+        if (!origin?.isConnected || !question || question.answer != null || question.assignee !== state.auth.account.id ||
+            team.jobs[question.job]?.status === 'skipped') throw Error('A question has changed. Sync to see current questions.')
+      }
     }
     await mutate(() => run(name, data, origin))
     if (name !== 'sync' && !name.startsWith('work-draft')) schedule()
@@ -2118,7 +2142,55 @@ dialog.addEventListener('close', () => {
   dialog.replaceChildren()
   resetView()
 })
+function batchAnswers(form) {
+  const answers = []
+  for (const row of form.querySelectorAll('[data-question]')) {
+    const answer = row.querySelector('textarea, select, input[type=radio]:checked')?.value.trim()
+    if (answer) answers.push({ id: row.dataset.question, answer, remember: !!row.querySelector('input[type=checkbox]:checked') })
+  }
+  return answers
+}
+app.addEventListener('change', e => {
+  if (!e.target.matches('[data-choose-role]') || !e.target.value) return
+  const job = e.target.closest('.answer-job')
+  const selected = e.target.selectedOptions[0].dataset
+  const inputs = ['employer','title'].map(key => [job.querySelector('[data-role-field="'+key+'"] textarea'),selected[key]])
+  e.target.value = ''
+  if (inputs.some(([input,value]) => !input || !value)) return
+  if (inputs.some(([input,value]) => input.value.trim() && input.value.trim() !== value)
+       && !window.confirm('Replace the employer and title you entered for this application?')) return
+  for (const [input,value] of inputs) {
+    input.value = value
+    input.dispatchEvent(new Event('input', {bubbles:true}))
+  }
+})
+app.addEventListener('input', e => {
+  const form = e.target.closest('form[data-action="team-answers"]')
+  if (!form) return
+  const row = e.target.closest('[data-question]')
+  const clear = row?.querySelector('[data-clear-answer]')
+  if (clear) clear.hidden = !row.querySelector('input[type=radio]:checked')
+  const count = batchAnswers(form).length
+  form.querySelector('.save-answers button').disabled = count < 1 || count > 10
+  form.querySelector('.save-answers span').textContent = count > 10 ? 'Select up to 10' :
+    count ? count + ' ready to save' : 'Choose or enter an answer'
+})
 document.addEventListener('click', (e) => {
+  const suggestion = e.target.closest('button[data-suggestion], button[data-clear-answer]')
+  if (suggestion) {
+    const row = suggestion.closest('[data-question]')
+    const value = suggestion.dataset.suggestion ?? ''
+    let target = row.querySelector('textarea, select')
+    if (target) target.value = value
+    else {
+      for (const radio of row.querySelectorAll('input[type=radio]')) {
+        radio.checked = radio.value === value
+        if (radio.checked || !value) target = radio
+      }
+    }
+    target?.dispatchEvent(new Event('input', {bubbles:true}))
+    return
+  }
   const menu = app.querySelector('.switcher[open]')
   if (menu && (!menu.contains(e.target) || e.target.closest('button'))) menu.open = false
   const target = e.target.closest('button[data-action]')
@@ -2135,7 +2207,9 @@ document.addEventListener('keydown', e => {
 })
 document.addEventListener('submit', (e) => {
   e.preventDefault()
-  const values = Object.fromEntries(new FormData(e.target, e.submitter))
+  const batch = e.target.dataset.action === 'team-answers'
+  const answering = batch || e.target.dataset.action === 'team-answer'
+  const values = batch ? { answers: batchAnswers(e.target) } : Object.fromEntries(new FormData(e.target, e.submitter))
   if (e.target.dataset.action === 'web-signin') {
     if (busy) return notice('Sign-in is in progress.')
     $('#web-error').textContent = ''
@@ -2147,13 +2221,15 @@ document.addEventListener('submit', (e) => {
   if (trigger && !busy) {
     trigger.disabled = true
     trigger.setAttribute('aria-busy','true')
-    if (e.target.dataset.action === 'team-answer') trigger.textContent = 'Saving…'
+    if (answering) trigger.textContent = 'Saving…'
+    if (batch) for (const fields of e.target.querySelectorAll('fieldset')) fields.disabled = true
   }
   action(e.target.dataset.action, values, e.target).finally(() => {
     if (trigger?.isConnected && trigger.getAttribute('aria-busy')) {
       trigger.removeAttribute('aria-busy')
       trigger.disabled = false
-      if (e.target.dataset.action === 'team-answer') trigger.textContent = text
+      if (answering) trigger.textContent = text
+      if (batch) for (const fields of e.target.querySelectorAll('fieldset')) fields.disabled = false
     }
   })
 })

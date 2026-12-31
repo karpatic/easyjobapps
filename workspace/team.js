@@ -9,7 +9,7 @@ const categories = {
   decision: 'Application decision',
   stuck: 'Browser problem',
   review: 'Review',
-  other: 'Auto-detect topic',
+  other: 'Application detail',
 }
 const applicant = new Set(['history', 'eligibility', 'salary', 'personal'])
 const states = { waiting: 'Waiting', active: 'In progress', skipped: 'Skipped', review: 'Ready for review' }
@@ -135,47 +135,108 @@ function invitationQR(url, login = false) {
     <rect x="-4" y="-4" width="45" height="45" fill="white"/><path d="${path}" fill="black"/></svg>`
 }
 
-export function teamView({ h, button, submit, textarea, field, format, answerOptions }) {
+// A suggestion becomes an answer only after an explicit choice. The server
+// decides which answers can be reused and which employer choices are valid.
+export function answerFields(q, owner, h, index = null, paired = false) {
+  const grouped = index !== null
+  const suffix = grouped ? '-' + index : ''
+  const choices = Array.isArray(q.choices) ? q.choices.filter(c => typeof c === 'string' && c.trim()) : []
+  const suggestions = [...new Set([q.suggestion, ...(Array.isArray(q.suggestions) ? q.suggestions : [])])]
+    .filter(c => typeof c === 'string' && c.trim() && (!choices.length || choices.includes(c)))
+  const name = 'answer' + suffix
+  const label = h(q.label || q.prompt)
+  const scope = q.scope ?? (applicant.has(q.kind) ? 'Matching wording only' : '')
+  const compact = choices.length >= 2 && choices.length <= 4 && choices.every(c => c.length <= 60)
+  const controls = compact
+    ? `<div class="answer-choices">${choices.map(c => `<label><input type="radio" name="${name}" value="${h(c)}"${grouped ? '' : ' required'}><span>${h(c)}</span></label>`).join('')}</div>`
+    : choices.length
+      ? `<select aria-label="${label}" name="${name}"${grouped ? '' : ' required'}><option value="">Select an answer</option>${choices.map(c => `<option>${h(c)}</option>`).join('')}</select>`
+      : `<textarea rows="1" aria-label="${label}" name="${name}" placeholder="Your answer" autocomplete="off" maxlength="4096"${grouped ? '' : ' required'}></textarea>`
+  const hints = suggestions.length && !paired ? `<div class="answer-suggestions"><span>${h(q.source || 'Suggested')}</span>${suggestions.map(c =>
+    `<button type="button" data-suggestion="${h(c)}">Use ${h(c)}</button>`).join('')}</div>` : ''
+  return `<div class="answer-fields" data-question="${h(q.id)}"${paired ? ' data-role-field="'+h(q.roleField)+'"' : ''}>
+    ${hints && suggestions.length > 2 ? '<details><summary>Choose from '+suggestions.length+' suggestions</summary>'+hints+'</details>' : hints}
+    ${controls}
+    <div class="answer-scope">
+      ${owner && scope ? `<label class="check"><input type="checkbox" name="remember${suffix}">Reuse · ${h(scope)}</label>` : '<span>This application only</span>'}
+      ${grouped && compact ? '<button class="subtle" type="button" data-clear-answer hidden>Clear</button>' : ''}
+    </div>
+  </div>`
+}
+
+export function teamView({ h, button, submit, textarea, field, format }) {
   const btn = (action, label, key, type) => button('team-' + action, label, key, type)
   const hidden = (name, value) => '<input type="hidden" name="' + name + '" value="' + h(value) + '">'
   const title = (job) => h([job?.title, job?.company].filter(Boolean).join(' · ') || 'Application')
-  function question(q, team, uid, job) {
-    const { owner, manager, status } = details(team, q.job, uid)
-    const mine = q.assignee === uid
-    const other = q.assignee === owner.id ? manager : owner
-    const who = team.members.find((m) => m.id === q.assignee)
-    const answered = q.answer != null
-    const tag = answered ? 'Answered' : status === 'skipped' ? 'On hold' : mine ? 'Needs you' : 'Waiting for ' + (who?.name || 'a reply')
-    return `<article class="question">
-     <div class="row between"><small>${h(categories[q.kind])}</small><span class="tag ${!answered && mine && status !== 'skipped' ? 'attention' : ''}">${h(tag)}</span></div>
-     <h3>${title(job)}</h3>${mine && !answered ? `<small>Question ${h(q.id.slice(0, 8).toUpperCase())}</small>` : ''}<p class="lines">${h(q.prompt)}</p>
-     ${answered ? '<p class="answer lines">' + h(q.answer) + '</p>' : mine && status !== 'skipped' ?
-       `<div class="row">${btn('reply', 'Answer', q.id, 'primary')}${q.canRedirect ? btn('redirect', 'Ask ' + other.name, q.id) : ''}</div>` : ''}
-    </article>`
+  function savedAnswers(team, uid) {
+    if (!team?.saved?.length || !team.members.some(m => m.id === uid && m.role === 'owner')) return ''
+    return `<section class="card reusable"><h2>Saved answers</h2>
+      <p>Only for this profile. Changes apply to future questions.</p>
+      ${team.saved.map(q => `<article>
+        <h3>${h(q.label || q.prompt)}</h3>
+        <strong class="lines">${h(q.answer)}</strong>
+        <p>${h(q.scope === '' ? 'Unavailable for reuse' : q.scope ?? 'Matching wording only')}</p>
+        ${q.label && q.label !== q.prompt ? `<details><summary>Original question</summary><p class="lines">${h(q.prompt)}</p></details>` : ''}
+        <div class="row">${q.scope === '' ? btn('forget', 'Remove', q.id, 'subtle') : btn('edit-saved', 'Edit', q.id) + btn('forget', 'Stop reusing', q.id, 'subtle')}</div>
+      </article>`).join('')}</section>`
   }
 
-  function inbox(team, uid, snapshot) {
+  function inbox(team, uid, snapshot, approval = () => '') {
     if (!team) return '<section class="card"><h2>Questions</h2><p>Connect and sync to see this profile’s questions.</p></section>'
     const mine = needsYou(team, uid)
-    const sorted = team.questions.filter((q) => q.answer == null && team.jobs[q.job]?.status !== 'skipped')
-      .sort((a, b) => Number(b.assignee === uid) - Number(a.assignee === uid))
-    const previous = team.questions.filter((q) => q.answer != null || team.jobs[q.job]?.status === 'skipped')
-    const view = (q) => question(q, team, uid, snapshot.applications[q.job])
-    return `<section class="card"><div class="row between">
+    const jobs = new Map(), past = []
+    for (const q of team.questions) {
+      if (q.answer != null || team.jobs[q.job]?.status === 'skipped') past.push(q)
+      else {
+        if (!jobs.has(q.job)) jobs.set(q.job, [])
+        jobs.get(q.job).push(q)
+      }
+    }
+    let index = 0
+    const groups = [...jobs].sort(([,a], [,b]) => Number(b.some(q => q.assignee === uid)) - Number(a.some(q => q.assignee === uid)))
+    const cards = groups.map(([id, list]) => {
+      const job = snapshot.applications[id]
+      const { owner, manager } = details(team, id, uid)
+      const other = uid === owner.id ? manager : owner
+      const assigned = list.filter(q => q.assignee === uid)
+      const employer = assigned.filter(q => q.roleField === 'employer')
+      const roles = employer.length === 1 && assigned.filter(q => q.roleField === 'title').length === 1
+        && Array.isArray(employer[0].roles) ? employer[0].roles : []
+      return `<section class="card answer-job">
+        <div class="row between"><h3>${title(job)}</h3>${job ? approval(id) : ''}</div>
+        ${assigned.map(q => `<fieldset>
+          <legend>${h(q.label || q.prompt)}</legend>
+          ${q.label && q.label !== q.prompt ? `<p class="lines">${h(q.prompt)}</p>` : ''}
+          ${roles.length && q === employer[0] ? `<label>Fill employer and job title together
+            <select data-choose-role><option value="">Choose a role or type below</option>
+            ${roles.map((role,i) => `<option value="${i+1}" data-employer="${h(role.employer)}" data-title="${h(role.title)}">${h(role.title)} · ${h(role.employer)} (${h(role.source)})</option>`).join('')}
+            </select></label>` : ''}
+          ${answerFields(q, uid === owner.id, h, index++, roles.length && ['title','employer'].includes(q.roleField))}
+          ${q.canRedirect ? btn('redirect', 'Ask ' + other.name, q.id, 'subtle') : ''}
+        </fieldset>`).join('')}
+        ${list.filter(q => q.assignee !== uid).map(q =>
+          `<article><strong>Waiting for ${h(team.members.find(m => m.id === q.assignee)?.name || 'a reply')}</strong><p class="lines">${h(q.prompt)}</p></article>`).join('')}
+      </section>`
+    }).join('')
+    return `<div class="row between">
       <h2>${mine ? 'Needs you · ' + mine : 'Questions'}</h2>${button('page','Applications','Applications','small')}</div>
-      ${sorted.map(view).join('') || '<p>You’re caught up. Ask a question from an application.</p>'}
-    </section>
-    ${team.saved?.length && team.members.some((m) => m.id === uid && m.role === 'owner') ?
-      `<section class="card"><h2>Saved answers</h2><p>Only matching questions for this profile can reuse these answers. Removing one leaves past answers in place.</p>
-      ${team.saved.map((q) => `<article><small>${h(categories[q.kind])}</small><h3 class="lines">${h(q.prompt)}</h3><p class="lines">${h(q.answer)}</p>${btn('forget', 'Stop reusing', q.id, 'danger')}</article>`).join('')}</section>` : ''}
-    ${previous.length ? `<section class="card"><details><summary>Answered or on hold · ${previous.length}</summary>${previous.map(view).join('')}</details></section>` : ''}`
+      ${mine ? `<form data-action="team-answers" class="inline-answer answer-batch stack" autocomplete="off">
+        <p>Answer ${mine > 10 ? 'up to 10 at a time' : 'what you can'}. Leave the rest blank. The applicant and assigned manager can see replies. Approved applications can resume when ready.</p>
+        ${cards}
+        <div class="save-answers"><span role="status">Choose or enter an answer</span><button type="submit" class="primary" disabled>Save answers</button></div>
+      </form>` : cards || '<p>You’re caught up.</p>'}
+      ${savedAnswers(team, uid)}
+      ${past.length ? `<section class="card"><details><summary>Answered or on hold · ${past.length}</summary>
+        ${past.map(q => `<article><h3>${title(snapshot.applications[q.job])}</h3><p class="lines">${h(q.prompt)}</p>
+          ${q.answer == null ? '<span class="tag">On hold</span>' : `<p class="answer lines">${h(q.answer)}</p>`}</article>`).join('')}
+      </details></section>` : ''}`
   }
 
-  function jobLine(team, job, uid, recorded, posting) {
+  function jobLine(team, job, uid, recorded, posting, delivery) {
     if (!team) return ''
     const { owner, manager, status, involved, open } = details(team, job, uid)
     const names = new Set(open.map((q) => team.members.find((m) => m.id === q.assignee)?.name).filter(Boolean))
-    const state = recorded ? '' : names.size && status === 'waiting' ? 'Waiting for ' + [...names].join(' and ') :
+    const state = recorded || (delivery && !open.length && status === 'review') ? '' : names.size && status === 'waiting' ? 'Waiting for ' + [...names].join(' and ') :
       status === 'waiting' && involved ? 'Waiting for help' : states[status]
     return `<div class="routing">
      <div class="row">${state ? '<span class="tag ' + (status === 'waiting' ? 'attention' : '') + '">' + h(state) + '</span>' : ''}
@@ -193,17 +254,26 @@ export function teamView({ h, button, submit, textarea, field, format, answerOpt
 
   function show(action, key, { team, uid, snapshot, modal }) {
     if (!team) throw Error('Sync to load the latest questions.')
+    if (action === 'team-edit-saved') {
+      const q = team.saved?.find(entry => entry.id === key)
+      if (!q || q.scope === '' || !team.members.some(m => m.id === uid && m.role === 'owner')) throw Error('Sync to see current saved answers.')
+      const choices = Array.isArray(q.choices) && q.choices.length
+        ? `<label>Your answer<select name="answer" required><option value="">Select an answer</option>${q.choices.map(c =>
+            `<option value="${h(c)}"${q.answer === c ? ' selected' : ''}>${h(c)}</option>`).join('')}</select></label>` : ''
+      return modal('Edit saved answer', `<form class="stack" data-action="team-edit-answer">
+        ${hidden('id', q.id)}<h3>${h(q.label || q.prompt)}</h3>
+        <p>${h(q.scope ?? 'Matching wording only')} · Future questions only</p>
+        ${choices || textarea('Your answer', 'answer', q.answer, 'required maxlength="4096"')}${submit('Save changes')}</form>`)
+    }
     if (action === 'team-reply') {
-      const q = team.questions.find((entry) => entry.id === key)
-      if (!q || q.assignee !== uid || q.answer != null) throw Error('This question changed. Sync and reopen it.')
+      const q = team.questions.find(entry => entry.id === key)
+      if (!q || q.assignee !== uid || q.answer != null || team.jobs[q.job]?.status === 'skipped') throw Error('This question changed. Sync and reopen it.')
       const { owner } = details(team, q.job, uid)
-      const options = answerOptions?.(q)
       return modal('Answer question', `<form class="stack" data-action="team-answer">
         ${hidden('id', key)}<h3>${title(snapshot.applications[q.job])}</h3><p class="lines">${h(q.prompt)}</p>
-        ${options ? '' : textarea('Your answer','answer','','required autocomplete="off" maxlength="4096"')}
-        ${uid === owner.id && applicant.has(q.kind) ? '<label class="check"><input type="checkbox" name="remember"> Reuse my answer for matching questions on this profile</label>' : ''}
-        <p>The owner and assigned manager can see the answer. An approved Auto-apply search can continue once the required answers are in.</p>
-        ${options ? `<div class="answer-entry">${options}</div>` : submit('Save answer')}</form>`)
+        ${answerFields(q, uid === owner.id, h)}
+        <p>The applicant and assigned manager can see your answer. An approved application can resume once all required answers are in.</p>
+        ${submit('Save answer')}</form>`)
     }
     const job = snapshot.applications[key]
     if (!job) throw Error('Check that the application is still on this profile.')
@@ -329,5 +399,5 @@ export function teamView({ h, button, submit, textarea, field, format, answerOpt
       'Personal questions go to ' + owner.name + '. Other questions go to ' + manager.name + '.' :
       'Goes to ' + (applicant.has(select.value) ? owner : manager).name
   }
-  return { invitationQR, inbox, jobLine, show, managerLink, telegram, telegramLogin, updateRecipient }
+  return { invitationQR, inbox, savedAnswers, jobLine, show, managerLink, telegram, telegramLogin, updateRecipient }
 }
