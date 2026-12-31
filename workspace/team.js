@@ -160,6 +160,7 @@ export function answerFields(q, owner, h, index = null, paired = false) {
     return `<button type="button" data-suggestion="${h(c)}">Use ${h(c + context)}</button>`
   }).join('')}</div>` : ''
   return `<div class="answer-fields" data-question="${h(q.id)}"${paired ? ' data-role-field="'+h(q.roleField)+'"' : ''}>
+    ${q.retry ? '<p>The form couldn’t use the previous answer. Check the format or choices and try again.</p>' : ''}
     ${hints && suggestions.length > 2 ? '<details><summary>Choose from '+suggestions.length+' suggestions</summary>'+hints+'</details>' : hints}
     ${controls}
     <div class="answer-scope">

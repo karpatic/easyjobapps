@@ -1250,6 +1250,8 @@ async function telegramAction(action, data, p, call) {
     }
     if (action === 'tg-notify') confirmAction('Send bot alerts for ' + p.name + ' to your Telegram chat?')
     await call('telegram-settings', { enabled: action !== 'tg-disable', alerts: action === 'tg-notify' })
+    const feed = boardUI.catalog(p)
+    if (feed) feed.alertsEnabled = action === 'tg-notify'
   }
   issue = (await syncAll(state)).join(' ')
   if (state.active !== p.id) moved()
@@ -1359,7 +1361,7 @@ async function run(action, data, origin) {
       if (openPosting(p, data.url)) return notice('Opened the saved application for ' + p.name + '.')
     }
     const setup = action === 'board-greenhouse'
-    const enabling = action === 'board-mode' && data.key === 'auto'
+    const enabling = action === 'board-mode' && ['auto','auto-alerts'].includes(data.key)
     if ((setup || enabling) && p.role === 'owner' && p.canSubmit && p.pending.length) await syncHosted(state, p)
     const profile = setup ? materialize(p.log) : s
     if (setup && p.role === 'owner' && p.canSubmit &&
@@ -1384,7 +1386,9 @@ async function run(action, data, origin) {
         const digest = Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, '0')).join('')
         return call('boards', { ...body, digest, email: (s.fields.email || '').trim() })
       }
-      return call('boards', body)
+      const result = await call('boards', body)
+      if (p.telegram && typeof result?.alertsEnabled === 'boolean') p.telegram.alerts = result.alertsEnabled
+      return result
     }
     return boardUI.run(action, data, p, boardCall, async (job) => {
       if (p.role === 'viewer') throw Error('This profile is read only.')

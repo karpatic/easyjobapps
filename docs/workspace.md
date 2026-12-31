@@ -47,7 +47,7 @@ Launches are single use. After a failed attempt, sign-out or expired session, re
 2. Send the link privately or let your manager scan the QR code. Both contain the same invitation. The first person to accept within ten minutes gets manager access. Anyone who receives a forwarded copy could use it first. Use **Cancel invitation** in Sharing if it goes to the wrong person.
 3. Open **Sharing → Manage access** to revoke access later. The ten minutes apply only to accepting the invitation. Revoking access cannot remove downloaded copies.
 
-A manager can read the profile and earlier versions, download documents, edit information, prepare drafts and answer questions. They cannot submit or record a submission through this invitation.
+A manager can read the profile and earlier versions, download documents, edit information, schedule drafts and answer assigned questions. This invitation gives them no permission to submit or record a submission. The applicant can [include those schedules in Auto-apply](#job-boards-in-telegram) without changing the manager’s permissions.
 
 **Ownership changes still require approval.** Choose **Invite the applicant** only to transfer ownership and stay on as a manager. For this and older two-step invitations, the recipient enters the code in **Join a profile** or **Use an invitation or link an existing account**. Compare the confirmation code through a separate trusted conversation before choosing **Approve link**. Complete both steps within ten minutes.
 
@@ -82,9 +82,9 @@ Choose **Ask a question** and check the topic. Auto-detection uses the wording, 
 
 Open **Questions** to answer or choose **Ask** followed by the other person’s name to pass it over. Only the current recipient can reply. Only the owner and assigned manager can read the conversation. Keep private answers out of shared job notes and **Documents**.
 
-An open question pauses that job’s draft and submission handoff. Other jobs continue. The last reply marks the job ready for review. Use **Update team** to flag a problem, request review, report an interview or skip a job. **Resume application** reopens any unanswered questions. The team still reviews the draft manually.
+An open question holds that job while other jobs continue. Fill in the answers you know and choose **Save answers**. After the last required reply, Auto-apply can resume an eligible application without a separate review. If a form asks again, check the requested format or choices and reply to the new question. Use **Update team** to flag a problem, request help, report an interview or skip a job. **Resume application** reopens unanswered questions.
 
-Only the owner can opt into **Reuse my answer** for a personal question. A later question with matching text and topic on that profile can then receive the saved answer automatically. The assigned manager can read the resulting answer. **Questions → Saved answers → Stop reusing** prevents future reuse and keeps past replies. Ownership changes clear the reusable answers.
+Only the owner can choose **Reuse** for a personal answer. Check the scope beside it. Equivalent wording can match across employers for recognized topics. Work authorization and sponsorship also depend on the country. Other answers may require the same wording or apply only to that job. The assigned manager can read the resulting answer. **Questions → Saved answers → Stop reusing** prevents future reuse and keeps past replies. Ownership changes clear the reusable answers.
 
 ### Update your profile in Telegram
 
@@ -104,13 +104,15 @@ For each text change, check the bot’s reply and tap its save command within 10
 
 ### Telegram alerts and AI chat
 
-Send a new message directly to [@EasyJobAppsBot](https://t.me/EasyJobAppsBot). Say “hi” to check whether AI is connected, “show my drafts” to check recent job links or “do you have any questions for me?” to see outstanding questions. Use `/open` when you want the Mini App.
+Send a new message directly to [@EasyJobAppsBot](https://t.me/EasyJobAppsBot). Use `/status` for your searches and alerts, `/questions` for outstanding questions, or `/open` for the Mini App. These commands work without an AI provider. Use `/chat` to check the AI setting. A greeting alone doesn’t show whether the provider is responding.
 
 To check your submission summary interval, send `/checkins`. For example, send “check in with me every five applications” and use the save command to confirm. Choose 5, 10 or 20. The interval changes your in-app progress summary. Alerts and automatic submissions have separate settings.
 
-**Alerts are optional.** Start a private chat with [@EasyJobAppsBot](https://t.me/EasyJobAppsBot). Owners and managers can use **Sharing → Turn on bot alerts** for each profile. Job match alerts tell you there are new listings. Open **Job boards** to see them. The bot leaves applicant names, employers, answers and documents out of alerts. Telegram receives the recipient ID, alert type and delivery time. To stop future alerts for one profile, choose **Mute bot alerts**. Messages already in flight may arrive.
+**Each person controls their own alerts.** New Telegram beta profiles start with the owner’s alerts on. In **Sharing**, choose **Turn on bot alerts** or **Mute bot alerts** for the selected profile. Turning alerts on also queues notices for open questions assigned to you. If a notification is delayed, you can still open **Questions** or send `/questions`. Muting alerts leaves Auto-apply unchanged. Messages already in flight may arrive.
 
-**Answer the right question.** Send `/questions` in Telegram. Check the applicant and job, then use **Reply** on the message. For a single question, reply with your answer. For a numbered list, reply with one number and answer, like `2. Monday`. You can also send `/answer CODE your answer` with the code from the alert. Your answer stays out of AI chat. Auto-apply can resume after the last required answer. For an expired message, open **Questions** in the app.
+Telegram can see the alert and your reply. Some alerts include a short employer question or answer buttons. Use the workspace for sensitive answers. Match alerts point to **Job boards**, and submission updates point to **Applications**.
+
+**Answer the right question.** Check the applicant and job in `/questions`, then use **Reply** while the question is open and assigned to you. For a single question, reply with your answer. For a numbered list, reply with a number and answer, like `2. Monday`. You can also send `/answer CODE your answer` with the reference from the alert. If the list changes, send `/questions` again. Answers to these requests stay out of AI chat.
 
 **Talk to the bot.** Ask “What’s good?” or “Show my matches” to check your latest saved searches. Try “Find me remote developer jobs” to filter those results. Pay may be unavailable. “What do you know about me?” reads your linked profile. “Remember that I mentor students” previews a bio addition before saving. Managers can read saved bios. The bot keeps account lookups separate from AI history.
 
@@ -128,11 +130,11 @@ Send an ordinary message to ask your provider a question. The provider receives 
 | `/personalize` | Review a career summary for optional use with your provider. |
 | `/personalize_off` | Stop including the summary and clear the personalized AI conversation on the host. |
 | `/alerts` | Check alert settings. |
-| `/alerts_on` | Turn on alerts. |
-| `/alerts_off` | Mute alerts. |
-| `/questions` | See up to five open questions assigned to you. |
-| `/autoapply` | See open draft counts, remaining setup and eligible submission times. |
-| `/enable_auto` | Turn on alerts and Auto-apply for your linked profile. Eligible matches from supported scheduled searches can go to employers automatically. |
+| `/alerts_on` | Turn on your alerts across linked profiles. |
+| `/alerts_off` | Mute your alerts across linked profiles. |
+| `/questions` | See open questions assigned to you. Long lists appear in batches. |
+| `/status` or `/autoapply` | Check active searches, your alerts, open questions and setup needs. |
+| `/enable_auto` | Turn on your alerts and Auto-apply for the one linked profile you own. Include current supported manager schedules and see how many searches can apply. |
 | `/auto_off` | Return to Draft mode. Your alerts stay as they are. |
 | `/clear` | Clear recent AI chat context. |
 | `/chat_off` | Disconnect your AI provider and clear recent context. |
@@ -154,7 +156,7 @@ This feature works in the extension’s **Workspace** for supported public Recru
 3. The applicant chooses **Set up Auto-apply** on a saved Recruitee posting. **All supported Recruitee employers** lets the same title filter work across companies. Leave the filter blank for all job titles or choose a single employer and title. Choose a résumé and any paired manager. **Enable and apply** queues the first job and asks Chrome for site access once. Existing single-employer settings take priority.
 4. Sync directly again. On the manager’s computer choose **Applications → Enable on this computer** and allow Chrome access to the selected sites. Each computer can now apply to matching jobs saved with Auto-apply selected. To save only, clear the checkbox or enter **Draft** in Stage. Existing drafts stay drafts until you queue them.
 
-Check **Applications** for missing details or a changed form. These device requests stay in Chrome. They do not generate Telegram questions. When an employer response is missing, check for a receipt before trying again.
+Check **Applications** for missing details or a changed form. Paired computers process saved jobs with Chrome running. Hosted discovery schedules and Telegram questions are separate. When an employer response is missing, check for a receipt before trying again.
 
 **Sync before switching computers.** Each device checks the attempts and receipts it knows about. Two offline copies can still send the same application before they sync. **Pause here** affects just this computer. **Stop for everyone** takes effect on the other computer once you sync. To remove a manager, use **Revoke device → Deliver stop** and connect directly. Wait for confirmation. The other device can still send until it receives the stop. It returns its delivery history on removal.
 
@@ -173,24 +175,28 @@ Use **Work** to connect browsers or choose an AI provider separately for each br
 
 ### Job boards in Telegram
 
-**One setting covers all supported scheduled searches.** New hosted profiles start with **Auto-apply** on. It can send eligible existing and future matches to employers using Ashby, Greenhouse, Workday and Recruitee. To turn it on, the owner chooses **Job boards → Auto-apply**. If the profile shows **Individual settings**, choose **Enable Auto-apply for my searches** once. There’s no separate approval for each employer or job.
+**New Telegram beta profiles start with Auto-apply on.** It can send eligible existing and future matches from supported Ashby, Greenhouse, Workday and Recruitee searches. In **Job boards**, choose **Auto-apply** to turn it back on. For **Individual settings**, choose **Enable Auto-apply for my searches**. Check the count of searches set to apply and each board’s status. Only a confirmed submission gets a receipt.
+
+**If a manager scheduled drafts**, the owner can include the current supported schedules together. In **Job boards**, choose **Include current manager searches** if Auto-apply is already on. Turning on profile Auto-apply also includes those schedules. To turn on your private alerts at the same time, choose **Enable Auto-apply and Telegram alerts** when offered, or send `/enable_auto` if you own one linked profile. You can leave alerts muted by choosing Auto-apply alone.
+
+The manager keeps the same permissions. A new or changed schedule from a draft-only manager prepares drafts until you include the current schedules again. Paused boards stay paused. A search-only site still needs a supported application form.
 
 Employers receive contact details, relevant answers and a résumé tailored from your current **Career history**. Your latest general résumé PDF is the fallback. An older rule keeps its original limits, such as an exact job title and location, a fixed PDF, a link preference or an end date. Check each board’s status to see which settings apply.
 
 - **Pause one board.** Choose **Pause Auto-apply** to keep searching without sending applications to that employer. Choose **Resume Auto-apply** to start sending eligible matches again. Editing a schedule leaves a paused board paused.
-- **Skip a job.** Open the job in **Applications → Update team → Skip application**. To save a new link without applying, choose **Save only** in the app or include **Draft** in Telegram.
+- **Skip a job.** Open the job in **Applications → Update team → Skip application**. To save a new link without applying, choose **Save only** in the app or include **Draft** in Telegram. For a queued Ashby or Greenhouse application, **Stop Auto-apply for this job** keeps it out of future scheduled delivery even if the schedule changes.
 - **Stop automatic submissions for this profile.** Choose **Save drafts only** or send `/auto_off`. Saved jobs stay in Applications. This does not withdraw anything an employer already received.
 
 1. **Already have a link?** Send a public posting directly to the [bot](https://t.me/EasyJobAppsBot). Add “Apply for Alex” to choose a profile. If you leave out the name, the bot uses your only linked applicant or shows buttons for the available profiles. Tap once within 15 minutes. A matching Recruitee link can trigger an immediate application when Auto-apply covers that 12-hour search and you can submit. Existing direct-link preferences still apply. Include “Draft” with the link to save it only. Forwarding a message opens a preview. **/drafts** shows recent results even with alerts off.
    - **Missing information?** Reply to the original question or send **/questions**. For a numbered list, send **/answer** on the first line of one message followed by an answer on each line, in order. If the questions changed, get a new list. For multiple applicants or hidden questions, answer individually. A reply applies to that job unless you explicitly ask to remember a personal answer.
 2. **Looking for openings?** Under **Job boards**, tap **+ Add board** and save a company careers page. Supported Workday, Greenhouse, Lever, Ashby and Recruitee pages have **Check for jobs**. Use a company’s Workday careers homepage without the individual job path. Workday receives your search words. Other sites are bookmarks.
    - Manual and scheduled checks share public listings across profiles. A fresh scan of the same board or filtered search starts at least two hours after the previous one. Similar filters can share results. A different role may need a separate scan on sites that only return filtered results.
-   - Check when results were scanned and whether they were reused. A partial scan can miss postings. The app displays up to 30 matches, so narrow the search if it reaches that limit.
+   - Manual previews show up to 30 matches. Scheduled preparation and ongoing Recruitee delivery can use all matches returned by the reader. Workday checks up to three pages of 20 listings. A partial scan can miss openings. If a check fails, look for the last saved results and the automatic retry time when available.
 3. **Schedule a search.** New schedules start with two daily scans. You can change the times, or clear the second time to scan once a day. Keep scans at least two hours apart, including overnight. By default, eligible applications go out after each scan. To wait, choose a delivery time. The app uses its next occurrence, even overnight. Use job keywords only. People with access to the profile can see the boards and filters.
    - **Ashby, Greenhouse and Workday.** Choose **Set daily schedule**. Every keyword must match. You can list acceptable locations separated by commas, such as `Remote, Boston`. Choose your time zone and scan times, then **Save daily schedule**. Workday also needs your [private login](#workday-auto-apply-in-telegram).
-   - **Saved Ashby jobs.** A pasted link alone won’t trigger immediate submission. Auto-apply can pick up an existing application when it matches the employer’s scheduled search. Missing answers appear in **Questions**. Look in **Applications** for a verification request or submission receipt.
-   - **Recruitee.** Enter keywords and choose **Check every 12 hours** or **Set daily schedule**. A blank filter scans only. A missed submission can go out when the computer reconnects.
-   - **Drafts and searches.** Lever supports searches and preparation. Finish Lever applications on the employer’s site. With **Save drafts only** selected, the owner or a manager can choose **Schedule drafts** on supported boards to save matching jobs in **Applications**. Searches created by a manager without submission access stay in draft mode.
+   - **Existing Ashby and Greenhouse drafts.** A later scheduled match can pick up an eligible draft created by a previous scheduled search or its initial preview. Pasting a link alone does not start immediate delivery on these sites. Missing answers appear in **Questions**. Check **Applications** for a verification request or receipt.
+   - **Recruitee.** Enter keywords and choose **Check every 12 hours** or **Set daily schedule**. A blank filter scans only. A missed submission can go out when the host reconnects. Supported forms can resume after a phone answer. Other employer questions may require finishing on the site. The current Recruitee integration in both the host and Chrome stops sending on February 10, 2027 UTC.
+   - **Drafts and searches.** Lever supports searches and preparation. Finish Lever applications on the employer’s site. With **Save drafts only** selected, the owner or a manager can choose **Schedule drafts** on supported boards to save matching jobs in **Applications**.
    - **Change a schedule.** Use **Edit schedule** or **Edit draft schedule** to change your search. Stop the current schedule before switching between draft preparation and scan-only checks. Jobs already saved stay in **Applications**.
 4. **Who handles the application?** Open **Applications** to see the assigned reviewer. If you have one manager, you can ask them to prepare the application there. If you have several, use **Assign manager** first. Use **Questions** for missing details. Auto-apply can resume after your last required answer. Use **Record submission** only when the employer confirms receipt.
 5. **Check progress.** Choose **Refresh results** in Job boards or send `/autoapply` for status and `/questions` for unanswered items. A connected owner with alerts and Auto-apply on can receive a daily count of open drafts. Alerts may include a short question. Telegram can see anything you send in chat.

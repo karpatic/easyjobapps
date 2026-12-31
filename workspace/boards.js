@@ -188,9 +188,9 @@ function scanSettings({ scan, zone, secondScan = '' }) {
     throw Error('Choose a time zone for the scan.')
   }
   if (secondScan !== '') {
-    const gap = minutes(secondScan) - minutes(scan)
+    const gap = Math.abs(minutes(secondScan) - minutes(scan))
     if (!Number.isFinite(gap) || gap < 120 || gap > 1320)
-      throw Error('Choose a second scan 2 to 22 hours after the first on the same day. Leave at least 2 hours before tomorrow’s first scan.')
+      throw Error('Leave at least two hours between scans, including overnight.')
   }
   return { zone, scan, ...(secondScan && { secondScan }) }
 }
@@ -282,14 +282,15 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       ${info.truncated === true ? '<p>Showing up to 30 matches. Narrow your search to see other jobs.</p>' : ''}`
   }
 
-  function results({ jobs, query, checked, failed, coverage }, scheduled = false) {
+  function results({ jobs, query, checked, failed, coverage, scanIssue, retryAt }, scheduled = false) {
     const status = failed ? 'Couldn’t check this board.' : jobs.length ?
       jobs.length + (jobs.length === 1 ? ' job found' : ' jobs found') :
       coverage?.complete === false ? 'No matches in the results available.' : 'No jobs found. Try a different search.'
     return `<div class="board-results">${scheduled ? '' : `<strong role="status">${status}</strong>
       <p>${query ? 'Filter · ' + h(query) : 'All jobs'} · ${h(checkedAt(checked))}</p>`}
       ${coverageNote(coverage)}
-      ${failed ? `<p>${jobs.length ? 'These matches are from a previous check.' : 'Open the board to browse jobs or try again later.'}</p>` : ''}
+      ${failed ? `<p>${h(scanIssue || 'The latest check did not finish.')}
+        ${jobs.length ? 'Showing earlier matches.' : ''}${retryAt ? ' Automatic retry ' + h(checkedAt(retryAt)) + '.' : ''}</p>` : ''}
       ${jobs.map((job) => `<article class="row between">
         <div><h3>${link(job.url, job.title || 'View posting')}</h3>
         <p>${h([job.company, job.location].filter(Boolean).join(' · '))}</p></div>
@@ -331,6 +332,8 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     const prep = row.prep
     const auto = view.mode === 'auto' && autoPrep(row)
     const hint = row.deliveryState === 'paused' ? 'This board stays paused. You can still search and save jobs.' :
+      view.role === 'manager' && !view.canSubmit && row.deliveryState === 'active' ?
+        'Changing this schedule puts it in draft mode. The applicant can include the new schedule in Auto-apply.' :
       searchMode() && auto ? 'Auto-apply sends eligible matches using these keywords and locations.' :
       auto ? 'Your current settings apply. Enable Auto-apply for your searches in Job boards to include this schedule.' :
       'Matching jobs are saved to Applications as drafts.'
@@ -410,7 +413,8 @@ export function boardView({ h, button, submit, field, modal, notice }) {
 
   function matchSummary({ checked, failed, jobs }, daily) {
     return `<summary>${daily ? (daily.secondScan ? 'Twice daily' : 'Daily') : 'Every 12 hours'} · ${checked ?
-      `${failed ? 'Check failed · ' : ''}${jobs.length}${jobs.length === 1 ? ' match' : ' matches'}
+      `${failed ? 'Check failed · ' : ''}${failed && !jobs.length ? 'Results unavailable' :
+        jobs.length + (jobs.length === 1 ? ' match' : ' matches') + (failed ? ' saved' : '')}
         <span>Last checked ${h(checkedAt(checked))}</span>` :
       'Waiting for first scan'}</summary>`
   }
@@ -421,13 +425,13 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     const auto = view.mode === 'auto' && autoPrep(row)
     const sending = searchMode() ? activeSearch(row) : workday?.enabled || greenhouse?.enabled
     return `<div class="board-alerts">
-        <strong>${auto ? 'Daily schedule' : 'Scheduled drafts'}</strong>
+        <strong>${auto || sending ? 'Daily schedule' : 'Scheduled drafts'}</strong>
         <p>${h(query)} · ${h(location || 'All locations')}</p>
         ${dailyTimes(prep, prep, sending)}
         <p>${h(created)} ${created === 1 ? 'application' : 'applications'} prepared in total.</p>
         ${canEdit || canStop ? `<div class="row board-actions">
-          ${canEdit ? btn('edit-prep', auto ? 'Edit schedule' : 'Edit draft schedule', id) : ''}
-          ${canStop ? btn('unprepare', auto ? 'Stop daily schedule' : 'Stop scheduled drafts', id) : ''}
+          ${canEdit ? btn('edit-prep', auto || sending ? 'Edit schedule' : 'Edit draft schedule', id) : ''}
+          ${canStop ? btn('unprepare', auto || sending ? 'Stop daily schedule' : 'Stop scheduled drafts', id) : ''}
         </div>` : ''}
       </div>
       <details class="board-watch">${matchSummary(prep, prep)}
@@ -506,12 +510,12 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     if (['unknown','sent','running','existing','verification','form','blocked'].includes(status))
       return '<p role="status">' + h(messages[status]) + '</p>'
     if (['queued','question','missing'].includes(status)) return `<div class="board-alerts"><strong>Auto-apply on</strong>
-      <p>${open || status !== 'queued' ? 'Waiting for answers in Questions. Auto-apply can resume when the missing details are saved.' : 'Queued for automatic submission.'}</p>
+      <p>${open ? 'Waiting for answers in Questions. Auto-apply can resume when the missing details are saved.' : 'Queued for automatic submission.'}</p>
       ${btn('greenhouse-disable','Stop Auto-apply for this job',id,'subtle')}</div>`
     if (!gh?.available) return '<p>' + provider + ' submission is unavailable. You can still save answers.</p>'
     if (view.mode !== 'auto') return '<p>Save drafts only is on. Change it in Job boards to enable Auto-apply.</p>'
     if (ashby) return '<p role="status">' + h(messages[status] ||
-      'Auto-apply can send this application when it matches an active Ashby search in Job boards.') + '</p>'
+      'Ashby Auto-apply covers matches saved by scheduled searches. Check Job boards for delivery status.') + '</p>'
     if (searchMode()) return status && messages[status] ? '<p role="status">' + h(messages[status]) + '</p>' : ''
     return `<div class="board-alerts">${status && messages[status] ? '<p>'+h(messages[status])+'</p>' : ''}
       ${btn('greenhouse','Apply to this job only',id,'subtle')}</div>`
@@ -553,6 +557,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     ['keywords', 'Add keywords'], ['login', 'Login needed'], ['profile', 'Complete your profile'],
     ['inactive', 'No active search'], ['scheduled', 'Scheduled'], ['unavailable', 'Auto-apply unavailable'],
     ['limited', 'Individual settings'], ['draft', 'Drafts only'], ['attention', 'Needs attention'],
+    ['manager', 'Manager schedule · drafts only'],
     ['question', 'Waiting for answers'], ['questions', 'Waiting for answers'], ['missing', 'Missing details'],
     ['blocked', 'Submission blocked'], ['verification', 'Verification required'], ['unknown', 'Check receipt'],
   ])
@@ -641,7 +646,9 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     const auto = view.mode === 'auto'
     const global = searchMode()
     const active = view.boards.filter(activeSearch).length
-    const count = active + (active === 1 ? ' active search' : ' active searches')
+    const total = view.boards.filter(scheduled).length
+    const count = active + ' of ' + total + (total === 1 ? ' search' : ' searches') + ' set to apply'
+    const include = global && view.boards.some(row => row.deliveryState === 'manager')
     const legacy = auto && !global
     return `<section class="card boards">
       <div class="row between"><h2>Application mode</h2>
@@ -651,8 +658,12 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       </div>` : `<span class="tag">${legacy ? 'Individual settings' : global ? 'Auto-apply' : 'Save drafts only'}</span>`}</div>
       ${!auto ? '<p>Automatic submissions are off. Saved jobs stay in Applications.</p>' :
         legacy ? '<p>Only previously approved jobs and searches can apply automatically.</p>' :
-        owner ? '<p><strong>Auto-apply is on · ' + count + '</strong></p>' : ''}
+        total && view.role !== 'viewer' ? '<p><strong>' + count + '</strong></p>' : ''}
       ${owner ? `<p>Auto-apply covers eligible existing and future matches from supported scheduled searches. Employers receive your contact details, saved answers and a résumé tailored from your current Career history or your latest general PDF. Existing rules keep their settings.</p>
+        ${!global || include ? '<p>This includes current schedules set up by a manager. Your manager’s permissions stay the same.</p>' : ''}
+        ${include ? btn('mode', 'Include current manager searches', 'auto', 'primary') : ''}
+        ${(!global || include) && view.alertsEnabled === false ?
+          btn('mode', 'Enable Auto-apply and Telegram alerts', 'auto-alerts', 'primary') : ''}
         <p>Pause a board here or skip a job in Applications under Update team. Choose Save only to keep a pasted job out of Auto-apply.</p>
         ${legacy ? `<div class="row board-actions">${btn('mode', 'Enable Auto-apply for my searches', 'auto', 'primary')}${btn('mode', 'Save drafts only', 'draft')}</div>` : ''}` : ''}
       ${owner ? view.rules.filter(rule => !global || ['pending','unknown','rejected'].includes(rule.state))
@@ -677,7 +688,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     <section class="card boards">
       <div class="row between"><h2>Saved boards</h2>${editor ? btn('new', '+ Add board') : ''}</div>
       ${editor && p.telegram?.enabled && deliveryEnabled ? `<div class="board-alerts">
-        ${p.telegram.alerts ? '<strong>Telegram alerts on</strong><p>Watch for new matches and questions. Reply to a question alert in Telegram or open Questions to answer privately.</p>' :
+        ${(view.alertsEnabled ?? p.telegram.alerts) ? '<strong>Telegram alerts on</strong><p>Watch for new matches and questions. Reply to a question alert in Telegram or open Questions to answer privately.</p>' :
           `<p>Get new matches and questions for ${h(p.name)} in Telegram.</p>${button('tg-notify', 'Turn on bot alerts')}`}
       </div>` : ''}
       ${editor ? `<p>Scheduled boards · ${view.boards.filter(scheduled).length}</p>
@@ -691,7 +702,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
   function help() {
     return modal('How to add a job', `<ol class="board-modal board-steps">
       <li><strong>Auto-apply.</strong> One profile setting covers existing and future matches from supported scheduled searches. Pause a single board to keep finding jobs without sending. Choose Save drafts only to stop automatic submissions.</li>
-      <li><strong>Ashby, Greenhouse and Workday.</strong> Auto-apply can send eligible matches after each scan or at a later time you choose. This includes saved Ashby jobs that match a scheduled search. For Workday, save your private login under Manage. The employer may save details while filling in the form.</li>
+      <li><strong>Ashby, Greenhouse and Workday.</strong> Auto-apply can send eligible matches after each scan or at a later time you choose. Matching drafts from earlier Ashby and Greenhouse schedules can continue. For Workday, save your private login under Manage. The employer may save details while filling in the form.</li>
       <li><strong>Recruitee.</strong> Enter keywords and check every 12 hours or schedule daily scans. Auto-apply runs after a scan unless you set a later time.</li>
       <li><strong>Fill in missing details.</strong> Open Questions or choose Turn on bot alerts and reply in Telegram. Finish unsupported forms on the employer’s site.</li>
       <li><strong>Send a link to the bot.</strong> Send a public posting and name the applicant if you manage several profiles. Eligible matches can apply automatically. Check /drafts and /questions for missing details.</li>
@@ -799,7 +810,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         const safe = publicLink(url)
         if (!safe) continue
         const row = { id, name, url: safe, connected: p.role === 'owner' && connected, canScan, canArm: canArm === true && p.canSubmit === true }
-        if (p.role === 'owner') {
+        if (p.role === 'owner' || (p.role === 'manager' && deliveryState === 'active')) {
           row.deliveryState = typeof deliveryState === 'string' ? deliveryState : ''
           row.deliveryDetail = typeof deliveryDetail === 'string' ? deliveryDetail : ''
         }
@@ -823,19 +834,28 @@ export function boardView({ h, button, submit, field, modal, notice }) {
           else {
             const { query, location, scan, secondScan, draft, zone, checked, failed, jobs, nextScan, nextDraft, created, canEdit, canStop } = prep
             row.prep = { query, location, scan, secondScan, draft, zone, checked, failed, jobs: listings(jobs), nextScan, nextDraft,
+              scanIssue: prep.scanIssue, retryAt: prep.retryAt,
               created, coverage: prep.coverage, canEdit: canEdit === true, canStop: canStop === true }
           }
         }
         boards.push(row)
       }
       view = { id: p.id, role: p.role, boards, mode: result.mode, canSubmit: p.canSubmit === true,
+        alertsEnabled: typeof result.alertsEnabled === 'boolean' ? result.alertsEnabled : undefined,
         autoSearches: result.autoSearches === true, greenhouse:result.greenhouse,
         links: Array.isArray(result.links) ? result.links : [],
         linkImport: result.linkImport === true, linkApply: result.linkApply === true }
       // Older hosts returned only the first Recruitee rule.
       view.rules = p.role !== 'owner' ? [] : Array.isArray(result.rules) ? result.rules : result.rule ? [result.rule] : []
+      if (p.role !== 'viewer') view.activeSearches = boards.filter(activeSearch).length
       if (body.op === 'mode' && body.mode === 'auto' && !searchMode())
         message = 'The host did not confirm Auto-apply for your searches. Check Application mode.'
+      else if (body.op === 'mode' && body.mode === 'auto') {
+        const total = boards.filter(scheduled).length
+        message = total ? boards.filter(activeSearch).length + ' of ' + total + ' set to apply. See Job boards for details.' :
+          'Auto-apply is on. Add a scheduled search in Job boards.'
+        if (body.enableAlerts) message += view.alertsEnabled ? ' Telegram alerts are on.' : ' Check your alerts in Sharing.'
+      }
       if (searchMode() && ['watch', 'prepare'].includes(body.op)) {
         const saved = boards.find(board => board.id === body.id)
         const status = deliveryLabels.get(saved?.deliveryState)
@@ -988,8 +1008,8 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         row.watch.schedule ? 'Daily scans stopped.' : '12-hour checks stopped.')
     }
     if (action === 'board-mode' && data.key === 'draft') return refresh({ op: 'mode', mode: 'draft' }, 'Automatic submissions are off.')
-    if (action === 'board-mode' && data.key === 'auto')
-      return refresh({ op: 'mode', mode: 'auto', autoSearches: true }, 'Auto-apply is on for your supported searches.')
+    if (action === 'board-mode' && ['auto','auto-alerts'].includes(data.key))
+      return refresh({ op: 'mode', mode: 'auto', autoSearches: true, ...(data.key === 'auto-alerts' && { enableAlerts: true }) })
     if (!row) throw Error('Check the selected board and try again.')
     if (action === 'board-manage') return manage(row)
     if (view.manage !== row.id) throw Error('Open the private settings for this board.')

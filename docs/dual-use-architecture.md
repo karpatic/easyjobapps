@@ -1,11 +1,11 @@
 # Static Website and Standalone Chrome Extension Architecture
 
-Free Job Apps is a standalone Chrome extension whose production `dist/` also powers the static website at `easyjobapps.com`. The previous login/account server, Stripe credits, `/llm` proxy, and application-server runtime have been removed.
+Free Job Apps has a standalone Chrome extension, a static website at `easyjobapps.com` and an optional hosted workspace at `app.easyjobapps.com`. The extension’s side panel works independently of the hosted service. The website publishes the built files from the `gh-pages` branch. The hosted workspace has its own release cycle.
 
 ## Build Output
 
 - Webpack builds the React app from `client/components/App_Index.js` into `dist/popup.js`. It bundles the Telegram and device application workers from `client/telegram_worker.js` into `dist/telegram.js`. The raw extension service worker loads the latter with `importScripts`.
-- `HtmlWebpackPlugin` writes `dist/index.html` with `<div id="root"></div>` and a `<script src="content_popup.js"></script>` bridge before the React bundle.
+- `HtmlWebpackPlugin` writes the public landing page from `static/index.html` to `dist/index.html`. The Chrome manifest opens `dist/popup.html`, which loads the `content_popup.js` bridge before the React bundle. The static site’s `dist/workspace/index.html` redirects to the hosted workspace.
 - `CopyWebpackPlugin` copies `client/components/app/content_popup.js`, `pdf.worker.mjs`, the favicon, and the browser-local PDF runtime into `dist/`. Copyleft source archives stay out of executable `dist/pdf` and are included under packaged `SOURCE/`.
 - `npm run build` runs Webpack in production mode, then `node output.js`.
 - `output.js` assembles `output/` from `manifest.json`, raw content scripts, the raw service worker, the allowlisted Workspace page and modules, `dist/`, icons, and top-level template assets in `rsc/`.
@@ -20,7 +20,16 @@ Choose **Workspace** beside the profile picker in the Chrome side panel. Chrome 
 
 **Link side panel profile** separately pairs a local Workspace owner with one local extension profile in this browser. A user can then append a single saved job by employer, title, description/notes and public posting URL. A link confers no submission authority. The adapter leaves the active selection, existing jobs and documents untouched. The link remains outside the sync log and does not travel with a profile copy.
 
-**Background Auto-apply** in the extension Workspace is separate from copying jobs to the panel. The applicant approves an employer, title filter, contact details, PDF and optional directly paired manager. An enabled computer reads the public opening and sends eligible Recruitee applications directly. The application log carries attempts and receipts between paired computers. Browser permissions and local pauses stay on each computer. See [setup and limits](workspace.md#apply-from-either-paired-computer-in-chrome).
+**Background Auto-apply** in the extension Workspace processes saved Recruitee jobs with Chrome running. The applicant can cover all supported Recruitee employers or choose one, set a title filter, choose a résumé and include a directly paired manager with submission access. Each enabled computer can apply independently. Attempts, receipts and permission changes travel during sync. Two disconnected devices can send before either sees the other’s receipt. Browser permissions and local pauses stay on each computer. See [setup and limits](workspace.md#apply-from-either-paired-computer-in-chrome).
+
+## Hosted workspace
+
+The Telegram Mini App, signed-in browser and installed web app share the hosted client and account permissions. The host runs scheduled searches, application workers and question routing even with the editor closed. A separate sender delivers private Telegram alerts. The standalone Chrome worker does not consume this hosted queue.
+
+- `workspace/boards.js` presents the host’s search and delivery states. `workspace/home.js` counts searches with active delivery rules. Application receipts track confirmed submissions separately. New Telegram beta profiles start with Auto-apply and owner alerts enabled. New daily schedules offer two scans and delivery after each scan.
+- The owner can include a draft-only manager’s current schedules together. The host records the schedule versions separately from the manager’s access. Later changes by that manager require a new owner instruction to include the changed schedules. Independent alert preferences, explicit pauses and narrower delivery rules still apply.
+- The host reuses public results for comparable searches over a two-hour interval and filters matches per applicant. Supported Ashby, Greenhouse and Workday searches use browser workers. Recruitee uses a public form API for a subset of postings. Lever supports search and preparation. See [provider coverage](workspace.md#job-boards-in-telegram).
+- `workspace/team.js` displays assigned questions and answer reuse choices. A supported application can resume after the last required answer. The host rechecks eligibility and records an attempt before sending. An uncertain result requires reconciliation before a retry.
 
 ## Runtime Detection
 
@@ -35,13 +44,13 @@ Choose **Workspace** beside the profile picker in the Chrome side panel. Chrome 
 - `client/components/app/App_Apply.js`: main apply/document workflow after bootstrap.
 - `client/components/app/apply/App_Apply_Upload_Post.js`: Load Job, manual job upload, Apply button, and extension response handlers.
 - `client/components/app/apply/App_Apply_Tab_Settings.js`: local settings, including the OpenAI API key and profile bio.
-- `client/components/app/content_popup.js`: side-panel bridge loaded by `dist/index.html`.
+- `client/components/app/content_popup.js`: side-panel bridge loaded by `dist/popup.html`.
 - `client/components/content.js`: root content script loaded into matched pages.
 - `client/components/content/content_getForms.js`: extracts job descriptions and form structures.
 - `client/components/content/content_fillForms.js`: shared form answers, attachments and field review.
 - `client/components/content/content_linkedin.js` handles LinkedIn Easy Apply navigation.
 - `ApplicationAssistant.js` displays unresolved fields. `client/application_advice.js` requests optional drafts. `shared/application_fields.js` limits suggestions to ordinary fields.
-- `ModelChoices.js` saves the selected profile's model priorities. The panel, content scripts and Telegram worker use `shared/model_choices.js` for ordered retries on OpenAI requests.
+- `ModelChoices.js` saves the selected profile’s model priorities. The panel, content scripts and Telegram worker use `shared/model_choices.js` for ordered retries on the chosen provider.
 - `client/components/service-worker.js`: Manifest V3 background service worker.
 - `client/local_pdf.js`: fresh-worker Pandoc template expansion and SwiftLaTeX PDF compilation.
 - `client/table.js`: small IndexedDB-backed SQL-like table adapter used by local shared routes.
@@ -95,7 +104,7 @@ The service worker validates the URL against the standalone boundary, performs t
 - React state changes write the same records through `window.setChromeStorage`.
 - Optional Telegram chat uses one dedicated personal bot per profile in Chrome 120+. The hosted @EasyJobAppsBot identity is reserved for the Mini App. Existing Chrome pairings with that bot stay dormant and retain their history. An expiring link pairs a single private account. The worker long-polls Telegram directly and resumes from a per-profile queue and offset in extension IndexedDB. It can reply with the panel closed. Chrome and the computer must stay awake. The bot token stays out of folder sync and content-script messages. Browser and Telegram histories are separate. Review edits in the panel. Old hosted relay identifiers are ignored.
 - Local shared routes use IndexedDB through `client/table.js`.
-- AI calls require `userData.openaikey[0].text` and go to OpenAI directly.
+- Side-panel AI calls go directly to OpenAI or the profile’s chosen OpenAI-compatible endpoint. Chrome checks access to custom origins. Hosted Telegram AI has separate per-account settings and credentials.
 - PDF generation is browser-local. Pandoc expands the existing YAML/Markdown templates in one worker and SwiftLaTeX compiles the resulting LaTeX in a fresh second worker. No compiler input or output crosses the network.
 - Only Workspace uses optional host accounts. The original side panel continues to operate locally. The former billing, credit balance, Stripe checkout, server `/llm` proxy and production API remain removed.
 

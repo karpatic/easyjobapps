@@ -1,6 +1,6 @@
 # Free Job Apps
 
-Free Job Apps helps you prepare applications in your browser or work with a manager in the private Telegram beta. Use the Chrome extension to load job descriptions, draft resumes and cover letters, generate PDFs locally and fill supported forms. This is a preview. Job boards change often, and form filling can miss answers or file uploads.
+Free Job Apps can search employer boards, tailor a résumé and submit eligible applications from the [hosted workspace](https://app.easyjobapps.com/workspace/). The private beta works in Telegram, a browser or an installed web app. The standalone Chrome extension can also load job descriptions, draft résumés and cover letters, generate PDFs locally and fill supported forms. Coverage varies by employer.
 
 **On LinkedIn, Apply can submit a real application after a 20-second delay, even when Continuous Mode is off.** Try Manually Load with a sample job first. Review everything the AI writes and verify attachments yourself.
 
@@ -16,7 +16,9 @@ The private beta requires an existing linked Telegram profile and internet acces
 
 In **Profile → Career history**, keep work, projects, education, awards and languages in one place. Add one accomplishment per line. People with access to this profile can read the notes. Notes stay out of tailored PDFs.
 
-**New hosted profiles start with Auto-apply on.** It covers eligible existing and future matches from all supported scheduled searches. If your profile uses individual settings, choose **Job boards → Enable Auto-apply for my searches** once. Existing rules keep their scope and fixed PDF selections. You don’t need to approve each employer or job.
+**New Telegram beta profiles start with Auto-apply and owner alerts on.** Add a scheduled search in **Job boards**. Check **Home** or send `/status` to see how many searches can apply. A search can find jobs even when the employer’s form needs your help. Check **Applications** for submission receipts.
+
+**If a manager set up your searches**, send `/enable_auto` from your own private bot chat to include current supported schedules and turn on your alerts. This command works when you own one linked profile. You can also select the applicant in **Job boards** and choose **Enable Auto-apply for my searches** or **Include current manager searches**. Your manager keeps the same permissions. New or changed schedules from a draft-only manager stay in draft mode until you include them. Existing pauses, narrower rules and fixed PDFs stay in place.
 
 **What employers receive.** Auto-apply sends your contact details, relevant answers and a résumé. It uses the job title and description to select entries from your current career history, keeping accomplishments with their employers. Your latest general PDF is the fallback. Check **Applications** to see which résumé went out.
 
@@ -30,7 +32,7 @@ Open [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) in Telegram and tap **Open a
 - **Control Auto-apply.** Check each board’s status in **Job boards** or send `/autoapply`. Choose **Pause Auto-apply** on one board to keep searching without sending. Skip a job in **Applications → Update team**. Choose **Save drafts only** or send `/auto_off` to stop automatic submissions for the profile.
 - **Workday Auto-apply is an early preview.** Save the private login for the employer’s Workday site under **Manage**. Reply to supported questions to resume without a new review. Workday may save fields before submission. Verification and unsupported forms need your help. [Check requirements](docs/workspace.md#workday-auto-apply-in-telegram).
 - **Find an employer’s board for free.** Use **Find employer board** for a supported public job link. The [public rules](https://app.easyjobapps.com/workspace/board-handlers.json) contain only site names and path patterns. The extension uses a packaged copy. You can also [download the public Python readers and offline tests](https://app.easyjobapps.com/workspace/board-readers.zip) without an account.
-- **Get alerts.** Turn on bot alerts for new matches and questions. Use Telegram’s **Reply** on a question alert while the question is open or answer in **Questions**. [See alert and chat commands](docs/workspace.md#telegram-alerts-and-ai-chat).
+- **Get alerts.** Each person controls their own alerts in **Sharing**. Send `/questions` or open **Questions** for missing details, even with alerts muted. Auto-apply can resume eligible jobs after the final answer. [See alert and chat commands](docs/workspace.md#telegram-alerts-and-ai-chat).
 - **Chat with your own AI provider.** Under **Sharing → Telegram AI**, enter your provider’s HTTPS base URL ending in `/v1`, model ID and personal key. The host encrypts the key. Your provider receives ordinary chat messages and up to three recent exchanges. Temporary context expires after 30 minutes of inactivity. Replies to question alerts stay out of AI chat. Ask “What’s good?” for a progress report or “What do you know about me?” for a private profile summary. Use `/personalize` to review and optionally include a career summary in AI requests.
 - **Invite a manager.** Choose **Sharing → Invite a manager**. Send the link or show the QR code privately. The first person to accept within ten minutes can edit that profile, see its history, download documents and prepare drafts. You retain ownership and can revoke access.
 
@@ -172,7 +174,7 @@ npm run test:yaml
 
 Commit source and tests. Keep generated builds, personal data and credentials out of commits. Build releases from a clean checkout. If you have a clone from before the history cleanup, clone again and reapply only reviewed changes. Merging the old history would restore files that were removed for privacy.
 
-Keep source on `main`. For a website release, run `npm ci` and `npm run package` on the build machine. Review the finished `dist/` directory, then push its contents, including `CNAME` and `.nojekyll`, to the root of `gh-pages`. GitHub Pages publishes that branch automatically at [easyjobapps.com](https://easyjobapps.com/).
+Keep source on `main`. Build releases locally on the project’s build machine with `npm ci` and `npm run package`. For an authorized website release, push the reviewed contents of `dist/`, including `CNAME` and `.nojekyll`, to the root of `gh-pages`. GitHub Pages publishes that branch automatically at [easyjobapps.com](https://easyjobapps.com/). The hosted workspace deploys separately.
 
 For a new preview, increment the numeric Chrome manifest version, set `version_name` to `X.Y.Z-preview.YYYYMMDD` and use that name in the download page's ZIP query string. Use one preview per package version per day. Tag the release with `v` followed by that name and attach `freejobapps-chrome-extension-X.Y.Z.zip`. A stable `vX.Y.Z` follows its previews. The checker considers the first 30 releases and skips drafts and releases without a matching ZIP.
 

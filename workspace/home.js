@@ -68,12 +68,19 @@ export function dashboard({ h, button }) {
     if (feed.error) return 'Search status unavailable'
     if (!feed.boards) return 'Checking searches…'
     if (feed.mode === 'draft') return 'Save drafts only'
-    if (feed.mode === 'auto' && feed.autoSearches) return 'Auto-apply on'
+    if (feed.mode === 'auto' && feed.autoSearches) {
+      const total = feed.boards.filter(b => b.watch || b.prep).length
+      if (total && Number.isInteger(feed.activeSearches)) {
+        if (!feed.activeSearches) return 'No searches set to apply'
+        return 'Auto-apply on · ' + feed.activeSearches + ' of ' + total + ' searches'
+      }
+      return 'Auto-apply on'
+    }
     if (rulesFor(feed).some(rule => rule.state === 'armed') || feed.boards.some(b => b.workday?.enabled || b.greenhouse?.enabled) ||
         Object.values(feed.greenhouse?.jobs || {}).some(j => ['queued','running','question'].includes(j.status))) return 'Auto-apply on · Individual settings'
     if (rulesFor(feed).some(rule => rule.state === 'pending')) return 'Application in progress'
+    if (p.role === 'owner' && feed.boards.some(b => b.watch || b.prep)) return 'Searches scheduled · no active delivery'
     if (p.role !== 'owner') return 'Shared applications'
-    if (feed.boards.some(b => b.watch || b.prep)) return 'Scheduled search'
     return 'Set up your search'
   }
 
@@ -157,6 +164,10 @@ export function dashboard({ h, button }) {
     const info = scan ? 'Next search · ' + scan : searches.length ? searches.length + ' scheduled' :
       first.length ? 'Last submission · ' + when(first.at(-1).time,now) : 'Your first submission will appear here.'
     const mode = status(p,feed,device)
+    const include = feed?.boards?.some(b => b.deliveryState === 'manager')
+    const individual = feed?.mode === 'auto' && !feed.autoSearches
+    const offer = p.role === 'owner' && p.canSubmit && searches.length && (include || individual)
+    const muted = feed?.alertsEnabled === false
     return `<div class="dashboard">
       <section class="flight"><div class="status-line${mode.startsWith('Auto-apply on') ? ' active' : ''}">${h(mode)}</div>
         <h1>${h(heading)}</h1><p>${h(info)}</p>
@@ -173,6 +184,13 @@ export function dashboard({ h, button }) {
           `<button data-action="page" data-key="Profile"><b>${Object.keys(s.documents).length}</b>Documents</button>`}
       </div>
       <div class="home-main">
+        ${offer ? `<section class="home-box"><h2>Apply from your saved searches</h2>
+          <p>Apply for ${h(p.name)} using supported searches, including current manager schedules. Employers receive your contact details, answers and résumé for eligible matches. Pauses and individual rules stay in place.</p>
+          ${muted ? button('board-mode','Enable Auto-apply and Telegram alerts','auto-alerts','primary') : ''}
+          ${button('board-mode',muted ? 'Enable Auto-apply only' : 'Include current searches','auto',muted ? 'home-text' : 'primary')}
+        </section>` : muted && feed.autoSearches ? `<section class="home-box">
+          <p>Telegram alerts are off. Get your open questions and new matches in private chat.</p>
+          ${button('tg-notify','Turn on bot alerts')}</section>` : ''}
         ${q ? question(q,s.applications[q.job],questions.length,p.role==='owner') : ''}
         ${approvals ? button('page','Review Telegram requests · ' + approvals,'Sharing') : ''}
         ${setup ? `<section class="home-box"><h2>Get ready to apply</h2>
