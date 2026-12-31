@@ -1,6 +1,7 @@
 // console.log("gptroutes.js: Loaded"); 
 import { documentLayout } from './document_layout.js'
 import { db } from './db.js'
+import { getResumeCareer } from './gpt_db.js'
 import { callChatGPT } from './gpt_call.js'
 import { static_resource_endpoint } from './endpoints.js'
 import { sanitizeYamlListItems } from './yaml_sanitizer.js'
@@ -14,6 +15,7 @@ const generatePrompt = (content) => {
     resumeText,
     jobDescription,
     bio,
+    career,
     templateContent,
     instructions, 
     error = false,
@@ -92,6 +94,10 @@ const generatePrompt = (content) => {
     role: 'user',
     content: `<ApplicantsBio>${bio}</ApplicantsBio>`,
   }
+  if (career) {
+    system_message.content += '\n' + career.instruction
+    user_messageThree.content += '\n<CareerHistory>' + JSON.stringify(career.facts) + '</CareerHistory>'
+  }
 
   let assistant_messageFour = {
     role: 'assistant',
@@ -164,6 +170,7 @@ async function refine_yaml(body) {
     resumeText,
     jobDescription,
     bio, 
+    career: type === 'resume' ? await getResumeCareer(user_id) : null,
     templateContent,
     instructions,
     error,

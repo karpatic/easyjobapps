@@ -14,6 +14,10 @@ The private beta requires an existing linked Telegram profile and internet acces
 
 ## Private Telegram beta
 
+In **Profile → Career history**, keep work, projects, education, awards and languages in one place. Add one accomplishment per line. People with access to this profile can read the notes. Notes stay out of tailored PDFs.
+
+In **Applications**, open a job and choose **Tailor résumé**. The hosted workspace uses the job title and description to select relevant entries and keeps each accomplishment with its employer. It saves a separate PDF for that job in Documents. After changing the history, choose **Refresh résumé** on the job. The general PDF, past submissions and existing automatic submission approvals stay unchanged. **Application worksheet** is the separate review copy with job notes and answers.
+
 Open [@EasyJobAppsBot](https://t.me/EasyJobAppsBot) in Telegram and tap **Open app**. Approved applicants create their own account once. Returning users sign in automatically.
 
 - **Update your profile.** Send `/profile` for help changing your bio, saving a job board or adding a résumé PDF. Telegram sees what you send. [See the confirmation steps](docs/workspace.md#update-your-profile-in-telegram).

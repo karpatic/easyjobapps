@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { runInNewContext } from 'node:vm'
 import test from 'node:test'
 import { isExtension, readProfile, readProfiles, writeProfile } from '../workspace/extension.js'
 import { ACTIVE_PROFILE_KEY, PROFILES_KEY, scopedProfileStorageKey } from '../client/profile_storage.js'
@@ -183,6 +185,52 @@ test('copy creates an independent local applicant, preserves originals and never
   for (const field of ['fields', 'skills', 'documents']) assert.deepEqual(after[field], copy[field])
   assert.deepEqual(Object.values(after.applications), Object.values(copy.applications))
   assert.doesNotMatch(JSON.stringify(after), /must stay local|private/)
+})
+
+test('career entries survive a bio edit and only resume prompts get selected fields', async (t) => {
+  const { data, store } = setup(t)
+  const fields = {
+    bio: 'Example applicant',
+    'careerItem:1': JSON.stringify({ type: 'work', title: 'Tutor', organization: 'Example School',
+      dates: '2021', details: 'Taught algebra\nWrote exercises', notes: 'Private memo', extra: 'Unknown property' }),
+    'careerItem:2': JSON.stringify({ type: 'award', title: 'Math prize', notes: 'Second memo' }),
+    'careerItem:3': 'Unreadable entry',
+  }
+  const { id } = await writeProfile('Synthetic tutor', { fields })
+  const table = JSON.parse(data.userinfo)
+  const bio = table.records.find(row => row.user_id === id && row.label === 'bio')
+  assert.equal(bio.text, fields.bio)
+  assert.doesNotMatch(JSON.stringify(store), /Tutor|memo/)
+  bio.text = 'Edited bio'
+  data.userinfo = JSON.stringify(table)
+  assert.deepEqual((await readProfile(id)).fields, { ...fields, bio: bio.text })
+
+  const { getResumeCareer } = await import('../shared/gpt_db.js')
+  const { default: refine } = await import('../shared/gpt_refine_yaml.js')
+  const career = await getResumeCareer(id)
+  assert.equal(await getResumeCareer('a'), null)
+  assert.deepEqual(career.facts[0].achievements, ['Taught algebra', 'Wrote exercises'])
+  const prompts = []
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    prompts.push(JSON.parse(options.body).messages)
+    return { json: async () => ({ choices: [{ message: { content: '---\nname: Example\n---' } }] }) }
+  })
+  const doc = { template: 'Advanced', latexText: 'Layout', text: 'Example' }
+  const editorData = { resume: doc, coverletter: doc }
+  for (const type of ['resume', 'coverletter']) {
+    await refine({ type, user_id: id, editorData, oaikey: 'synthetic' })
+  }
+  const pageResume = runInNewContext(readFileSync('client/components/content/content_fillForms.js', 'utf8') + '\nresumeYaml', {
+    window: { editorData, userData: { bio: [bio] }, jobPost: { text: 'Teacher' } },
+    FreeJobModels: globalThis.FreeJobModels, callChatGPT: async post => prompts.push(post),
+  })
+  await pageResume('Layout', career)
+  for (const prompt of [prompts[0], prompts[2]]) {
+    assert.match(JSON.stringify(prompt), /Taught algebra/)
+    assert.match(JSON.stringify(prompt), /Math prize/)
+  }
+  assert.doesNotMatch(JSON.stringify(prompts[1]), /Taught algebra|Math prize|career history/i)
+  assert.doesNotMatch(JSON.stringify(prompts), /memo|Unknown property|Unreadable entry|careerItem/)
 })
 
 test('reject credential-bearing free text and roll back either IndexedDB or Chrome storage failure', async (t) => {

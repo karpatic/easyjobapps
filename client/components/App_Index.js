@@ -24,6 +24,7 @@ import {
   switchLocalProfile,
 } from '../profile_storage.js'
 import { deleteProfileRecords } from '../../shared/profile_db.js'
+import { getResumeCareer } from '../../shared/gpt_db.js'
 
 const LOCAL_USERNAME = 'local'
 
@@ -284,6 +285,13 @@ function App({ initialProfileState, storage }) {
     window.setPostData = setPostData
     window.reloadApp = reloadApp
     window.catalogApplicantInfoForActiveProfile = catalogApplicantInfoForActiveProfile
+    window.resumeCareerForActiveProfile = async ({ profileId, profileSession }) => {
+      const current = () => profileId === activeProfileRef.current?.id &&
+        (profileSession == null || profileSession === profileSessionRef.current)
+      if (!current()) return null
+      const career = await getResumeCareer(profileId)
+      return current() ? career : null
+    }
     const profileChatRuntime = createProfileChatRuntime({
       storage,
       route,
@@ -308,6 +316,7 @@ function App({ initialProfileState, storage }) {
       if (window.profileChatRuntime === profileChatRuntime) delete window.profileChatRuntime
       if (window.catalogApplicantInfoForActiveProfile === catalogApplicantInfoForActiveProfile) delete window.catalogApplicantInfoForActiveProfile
       if (profileChatRuntimeRef.current === profileChatRuntime) profileChatRuntimeRef.current = null
+      delete window.resumeCareerForActiveProfile
       delete window.applyProfileToContent
       delete window.generateProfileDocument
     }

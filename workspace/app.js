@@ -609,15 +609,95 @@ function panelLink(p) {
          ${button('choose-panel', 'Link side panel profile', p.id)}`
   }</section>`
 }
+const careerPrefix = 'careerItem:'
+const careerTypes = { work: 'Work', project: 'Project', award: 'Award', education: 'Education', language: 'Language', other: 'Other' }
+const careerGroups = { work: 'Work experience', project: 'Projects', award: 'Awards', education: 'Education', language: 'Languages', other: 'Other' }
+const careerText = ['title', 'organization', 'dates', 'details', 'notes']
+const careerNotesHint = 'Visible to everyone with profile access. Left off tailored résumés.'
+function careerItem(value) {
+  try {
+    const item = JSON.parse(value)
+    if (typeof item?.type !== 'string' || !Object.hasOwn(careerTypes, item.type)) return null
+    if (careerText.some(k => typeof (item[k] ?? '') !== 'string')) return null
+    return item
+  } catch {
+    return null
+  }
+}
+function careerEntry(key, item, lock) {
+  if (!item) return '<p>This career entry couldn’t be read.</p>'
+  const meta = [item.organization, item.dates].filter(Boolean).join(' · ')
+  const lines = (item.details || '').split(/\r?\n/).filter(line => line.trim())
+  return `<details class="job-detail career-entry"><summary>
+    <span><strong>${h(item.title)}</strong>${meta ? `<span>${h(meta)}</span>` : ''}</span>${icon('down')}</summary>
+    <div class="job-content">
+    ${lines.length ? `<ul>${lines.map(line => `<li>${h(line)}</li>`).join('')}</ul>` : ''}
+    ${item.notes ? `<div class="career-notes"><b>Profile notes</b><p class="lines">${h(item.notes)}</p></div>` : ''}
+    ${!lines.length && !item.notes ? '<p>No accomplishments or notes yet.</p>' : ''}
+    ${lock ? '' : `<div class="row">${button('career', 'Edit', key)}${button('remove-career', 'Remove', key, 'danger')}</div>`}
+    </div></details>`
+}
+function careerHistory(fields, lock) {
+  // Numbered imports come first. Keep manually added entries in log order.
+  const numbered = [], manual = []
+  for (const key of Object.keys(fields)) {
+    if (!key.startsWith(careerPrefix)) continue
+    if (/^\d+$/.test(key.slice(careerPrefix.length))) numbered.push(key)
+    else manual.push(key)
+  }
+  const keys = [...numbered.sort(), ...manual]
+  const groups = Object.fromEntries(Object.keys(careerGroups).map(type => [type, []]))
+  for (const key of keys) {
+    const item = careerItem(fields[key])
+    groups[item?.type || 'other'].push(careerEntry(key, item, lock))
+  }
+  return `<section class="card career"><div class="row between"><h2>Career history</h2>
+    ${lock ? 'Read only' : button('career', 'Add entry', '', 'primary')}</div>
+    ${lock ? (keys.length ? '' : '<p>No entries yet.</p>') : `<p>${keys.length ? '' : 'Add work, projects, awards, education or languages. '}
+      Open a job in <b>Applications</b> and choose <b>Tailor résumé</b> to use this history.</p>`}
+    ${Object.entries(groups).map(([type, rows]) => rows.length ? `<details class="career-group">
+      <summary>${careerGroups[type]}<span>${rows.length}</span>${icon('down')}</summary>
+      ${rows.join('')}</details>` : '').join('')}</section>`
+}
+function careerEditor(p, key) {
+  if (p.role === 'viewer') throw Error('This profile is read only.')
+  const item = key ? careerItem(materialize(p.log).fields[key]) : { type: 'work' }
+  if (!item || (key && !key.startsWith(careerPrefix))) throw Error('This entry is no longer available.')
+  modal(key ? 'Edit career entry' : 'Add career entry', `<form class="stack career-editor" data-action="save-career" data-profile="${h(p.id)}">
+    <input type="hidden" name="key" value="${h(key)}">
+    <label>Type<select name="type">${Object.entries(careerTypes).map(([type, label]) =>
+      `<option value="${type}"${type === item.type ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+    ${field('Title or name', 'title', item.title, 'required')}
+    ${field('Organization', 'organization', item.organization)}
+    ${field('Dates', 'dates', item.dates, 'placeholder="2022 to present"')}
+    ${textarea('Accomplishments · one per line', 'details', item.details, 'rows="4"')}
+    <div>${textarea('Profile notes', 'notes', item.notes, 'rows="2" aria-describedby="career-notes-hint"')}
+      <p id="career-notes-hint">${careerNotesHint}</p></div>
+    ${submit('Save entry')}</form>`)
+}
+function profileExtras(fields, lock) {
+  const extra = [], templates = []
+  for (const k of Object.keys(fields)) {
+    if (Object.hasOwn(standard, k) || k.startsWith(careerPrefix)) continue
+    const template = /^(?:Resume|Résumé|Cover letter) · /i.test(k)
+    const collapse = template || fields[k].length > 420
+    const editor = textarea(collapse ? (template ? 'Template text' : 'Field value') : k,
+      'extra:' + h(k), fields[k], lock ? 'readonly' : '') + (lock ? '' : button('remove', 'Remove field', k, 'subtle'))
+    const row = collapse ? `<details class="profile-text"><summary>${h(k)}</summary>${editor}</details>` : `<div>${editor}</div>`
+    if (template) templates.push(row)
+    else extra.push(row)
+  }
+  return extra.join('') + (templates.length ? `<div><h3>Original templates</h3>${templates.join('')}</div>` : '')
+}
 function profileView(p, s) {
   const lock = p.role === 'viewer',
     attr = lock ? 'readonly' : ''
-  const extra = Object.keys(s.fields).filter((k) => !Object.hasOwn(standard, k))
   const link = hosted(p) && state.auth?.telegramEnabled
   return `<div class="profile-tools">${['Sharing','Work','Sync history'].map(t => button('page',t,t)).join('')}</div>
     ${link ? `<div class="telegram-entry">
       <span>${p.telegram?.enabled ? 'Connected to Telegram' : 'Telegram for ' + h(p.name)}</span>
       ${button('page', p.telegram?.enabled ? 'Manage Telegram' : 'Link to Telegram', 'Sharing', 'small')}</div>` : ''}
+    ${careerHistory(s.fields, lock)}
     <section class="card"><div class="row between"><h2>Applicant details</h2>${lock ? 'Read only' : button('field', 'Add field')}</div>
  <form data-action="details" class="stack"><div class="grid">${Object.keys(standard)
    .filter((k) => k !== 'bio')
@@ -625,7 +705,7 @@ function profileView(p, s) {
    .join('')}</div>
  <p>Applications use your current employer and title together when the form accepts your current role.</p>
  ${textarea(standard.bio, 'bio', s.fields.bio, attr)}
- ${extra.map((k) => `<div>${textarea(k, 'extra:' + k.replace(/[&<>"']/g, (c) => h(c)), s.fields[k], attr)}${lock ? '' : button('remove', 'Remove field', k, 'subtle')}</div>`).join('')}
+ ${profileExtras(s.fields, lock)}
  ${lock ? '' : submit('Save details')}</form></section>
  <section class="card"><h2>Skills</h2><div class="row skills">${
    Object.entries(s.skills)
@@ -749,6 +829,12 @@ function jobApproval(p, id, application, team) {
   return withBoards(p) && p.role === 'owner' && p.canSubmit && team
     ? boardUI.jobApproval?.(p, id, application, team) || '' : ''
 }
+function resumeFiles(s, job) {
+  // Keep the general PDF first for search approvals. Only promote the copy for this exact job.
+  const rank = id => id === 'tailored:' + job && job ? -1 : id.startsWith('tailored:') ? 1 : 0
+  return Object.entries(s.documents).filter(([id]) => !id.startsWith('draft-'))
+    .sort(([a], [b]) => rank(a) - rank(b))
+}
 function jobs(p, s, team, uid) {
   const locked = p.role === 'viewer'
   const panel = ext && p.mode === 'local' && p.role === 'owner' && p.preferences?.extension
@@ -768,6 +854,7 @@ function jobs(p, s, team, uid) {
    list.slice(0,jobLimit)
      .map(({id, a}) => {
        const editable = canHandle(p, id)
+       const tailored = s.documents['tailored:' + id]
        const onHold = withTeam(p) && (!team || paused(team, id))
        const record = submitted.get(id)
        const opened = focusJob?.profile === p.id && focusJob.id === id
@@ -782,6 +869,13 @@ function jobs(p, s, team, uid) {
        <span><strong>${h(a.title || 'Saved posting')}</strong><span>${h(a.company)}</span></span>
        <span class="activity-state ${record ? 'success' : question || outcome?.state === 'unknown' ? 'attention' : ''}">${h(label)}</span>${icon('down')}</summary>
        <div class="job-content"><p>${record ? 'Submission recorded · ' + h(Number.isFinite(record.time) ? format(record.time) : record.at) : h(outcome?.message || 'No submission recorded')}</p>
+ ${hosted(p) && state.auth.browserEnabled && editable && !record ? `<div class="resume-tools">
+   <strong>${tailored ? h(tailored.name) : 'Résumé for this job'}</strong>
+   <p>${tailored ? 'Saved in Documents. Refresh it after editing your career history.' :
+    'Choose relevant experience from your career history and save a separate PDF for this job.'}</p>
+   <div class="row">${button('tailor', tailored ? 'Refresh résumé' : 'Tailor résumé', id)}
+   ${tailored ? button('download', 'Download PDF', 'tailored:' + id, 'subtle') : ''}</div>
+ </div>` : ''}
  ${!record ? jobApproval(p,id,a,team) : ''}
  ${!record && board && team ? boardUI.nextStep(team, id, uid) : ''}
  ${team ? teamUI.jobLine(team, id, uid, !!record, state.auth.postingsEnabled && a.url, delivery) : ''}
@@ -793,7 +887,7 @@ function jobs(p, s, team, uid) {
  ${panel && a.url && !record ? button('panel-job', 'Save to ' + panel.label + ' in side panel', JSON.stringify([p.id, panel.linkId, id])) : ''}
  ${p.canSubmit && editable && !record && !onHold ? (a.url ? button('handoff', board ? 'View original posting' : 'Review for submission', id) : '') + button('record', 'Record submission', id) : ''}
  ${withBoards(p) && p.role === 'owner' && p.canSubmit && !record && !onHold && /^https:\/\/[a-z0-9-]+\.recruitee\.com\/o\//i.test(a.url) ? button('delivery-select', 'Check eligibility', id) : ''}
- ${hosted(p) && state.auth.browserEnabled && editable && !onHold ? button('hostdraft', 'Create hosted draft PDF', id) : ''}</div>
+ ${hosted(p) && state.auth.browserEnabled && editable && !onHold ? button('hostdraft', 'Application worksheet', id) : ''}</div>
  </div></details>`
      }).join('') || '<p>No jobs in this view yet.</p>'
  }
@@ -828,9 +922,15 @@ function historyView(p) {
      .slice(-historyLimit)
      .reverse()
      .map((c) => {
+       const career = c.collection === 'fields' && c.key.startsWith(careerPrefix)
+       const item = career && c.kind !== 'remove' && careerItem(c.value)
+       const label = career ? 'Career history' + (item ? ' · ' + item.title : '') : c.collection + ' · ' + c.key
        const desc =
          c.kind === 'remove'
            ? 'Removed'
+           : career
+             ? item ? [careerTypes[item.type], item.organization, item.dates, item.details,
+               item.notes && 'Profile notes · ' + item.notes].filter(Boolean).join('\n') : 'Unreadable career entry'
            : c.collection === 'documents'
              ? c.value.name
              : typeof c.value === 'string'
@@ -841,7 +941,7 @@ function historyView(p) {
          (c.device === state.device ? 'This device' : '') ||
          p.links.find((l) => l.id === c.actor)?.label ||
          'Account ' + c.actor.slice(0, 8)
-       return `<article><small>${h(who)} · ${format(c.clock[0])}</small><h3>${h(c.collection)} · ${h(c.key)}</h3><p class="lines">${h(desc.slice(0, 500))}</p>${p.role === 'viewer' || (c.collection === 'applications' && !canHandle(p,c.key)) || ['submissions', 'settings'].includes(c.collection) ? '' : button('restore', 'Restore this version', c.id)}</article>`
+       return `<article><small>${h(who)} · ${format(c.clock[0])}</small><h3>${h(label)}</h3><p class="lines">${h(desc.slice(0, 500))}</p>${p.role === 'viewer' || (c.collection === 'applications' && !canHandle(p,c.key)) || ['submissions', 'settings'].includes(c.collection) ? '' : button('restore', 'Restore this version', c.id)}</article>`
      })
      .join('') || '<p>Saved changes will appear here.</p>'
  }
@@ -1170,7 +1270,7 @@ async function delivery(action, data, p, s, call) {
   if (action === 'delivery-select') {
     const { mode } = await call({ op: 'list' })
     if (mode !== 'auto') return modal('Save drafts only', '<p>Nothing will be sent. To apply here, choose Auto-apply in Job boards, then return to this job.</p>')
-    const docs = Object.entries(s.documents).filter(([key]) => !key.startsWith('draft-'))
+    const docs = resumeFiles(s, job)
     if (!docs.length) throw Error('Add your résumé PDF under Profile first.')
     return modal('Choose your résumé', `<form class="stack" data-action="delivery-review">${hidden('key', job)}
       <p>${h(p.name)} · ${h(s.applications[job].title)}</p>
@@ -1254,7 +1354,7 @@ async function run(action, data, origin) {
       await syncHosted(state, p)
       if (openPosting(p, data.url)) return notice('Opened the saved application for ' + p.name + '.')
     }
-    const savedPdfs = Object.entries(s.documents).filter(([id]) => !id.startsWith('draft-'))
+    const savedPdfs = resumeFiles(s, action === 'board-greenhouse' ? data.key : null)
       .map(([id, pdf]) => ({ id, name: pdf.name }))
     const boardCall = async (body) => {
       if (body.op === 'workday-enable' || body.op === 'greenhouse-enable') {
@@ -1444,6 +1544,30 @@ async function run(action, data, origin) {
       break
     case 'create':
       return createProfile(data.label, data.mode)
+    case 'save-career': {
+      if (origin.dataset.profile !== p.id) throw Error('The selected profile changed.')
+      const current = key && key.startsWith(careerPrefix) && careerItem(s.fields[key])
+      if (key && !current) throw Error('This entry is no longer available.')
+      // Keep edits synced from another device for inputs left untouched here.
+      const type = origin.elements.namedItem('type')
+      const item = { type: current && type.selectedOptions[0].defaultSelected ? current.type : data.type }
+      for (const name of careerText) {
+        const input = origin.elements.namedItem(name)
+        item[name] = current && input.value === input.defaultValue ? current[name] ?? '' : data[name].trim()
+      }
+      if (!item.title) throw Error('Enter a title or name.')
+      if (JSON.stringify(item) !== s.fields[key]) change('fields', key || careerPrefix + crypto.randomUUID(), JSON.stringify(item))
+      notice('Career entry saved.')
+      break
+    }
+    case 'remove-career': {
+      const item = key.startsWith(careerPrefix) && careerItem(s.fields[key])
+      if (!item) throw Error('This entry is no longer available.')
+      confirmAction('Remove “' + item.title + '” from career history?')
+      change('fields', key)
+      notice('Career entry removed.')
+      break
+    }
     case 'details':
       for (const [name, value] of Object.entries(data)) {
         const k = name.startsWith('extra:') ? name.slice(6) : name
@@ -1566,6 +1690,18 @@ async function run(action, data, origin) {
         at: new Date().toISOString(),
         title: s.applications[key].title,
       })
+      break
+    }
+    case 'tailor': {
+      if (!Object.keys(s.fields).some(k => k.startsWith(careerPrefix) && careerItem(s.fields[k])))
+        return modal('Add your career history', '<p>In Profile, add a role or project first. Include one accomplishment per line.</p>' + button('career-profile', 'Go to Profile', '', 'primary'))
+      notice('Choosing experience for this job and making your résumé…')
+      if (p.pending.length) await syncHosted(state, p)
+      const { resume } = await call('draft', { job: key, purpose: 'resume' })
+      if (!resume || current()?.id !== p.id) throw Error('The app changed. Refresh and try again.')
+      change('documents', 'tailored:' + key, resume)
+      focusJob = {profile:p.id, id:key}
+      notice('Résumé saved for this job. Your original PDF is unchanged.')
       break
     }
     case 'hostdraft': {
@@ -1766,7 +1902,7 @@ async function run(action, data, origin) {
     case 'export':
       if (p.role !== 'owner') throw Error('Only owners can copy to the extension.')
       confirmAction(
-        'Create a separate extension profile with current contact details, bio, editable templates and job data and PDF copies? The independent copy remains even if sharing stops. The existing profile stays unchanged.',
+        'Create a separate extension profile with contact details, bio, career history and notes, editable templates, jobs and PDFs? The copy remains even if sharing stops.',
       )
       notice('Created ' + (await writeProfile(p.name, s)).label + ' in the extension.')
       break
@@ -1987,6 +2123,13 @@ async function action(name, data = {}, origin) {
       if (name !== 'open-job') window.scrollTo(0,0)
       return
     }
+    if (name === 'career-profile') {
+      dialog.close()
+      tab = 'Profile'
+      render()
+      return app.querySelector('.career')?.scrollIntoView({block:'start'})
+    }
+    if (name === 'career') return careerEditor(p, data.key)
     if (['new', 'join', 'account', 'job', 'field', 'pair', 'invite', 'direct'].includes(name))
       return modalAction(name, data.key, p, p && materialize(p.log))
     if (['team-compose','team-reply','team-choose','team-events','team-edit-saved'].includes(name))

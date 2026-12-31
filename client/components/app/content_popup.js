@@ -30,6 +30,9 @@ async function handleMessage(req) {
   else if (action === 'handleAutoApply') {
     window?.handleAutoApplyResponse(req.data)
   }
+  else if (action === 'resumeCareer') {
+    return { career: await window.resumeCareerForActiveProfile?.(data) }
+  }
   else if (action === 'compileLocalPdf') {
     if (typeof window.compileLocalPdf !== 'function') {
       throw new Error('The local PDF compiler is still loading. Keep the side panel open and try again.')

@@ -610,7 +610,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
           ${dailyTimes(row.prep,row.prep,true)}<p>One new matching job per day until you stop or change the schedule. Existing drafts stay unchanged.</p>`}
       <label>Résumé PDF<select name="document" required>
       ${documents.length > 1 ? '<option value="">Choose a résumé</option>' : ''}
-      ${documents.map(d => `<option value="${h(d.id)}">${h(d.name)}</option>`).join('')}</select></label>
+      ${documents.map(d => `<option value="${h(d.id)}"${job && d.id === 'tailored:' + job ? ' selected' : ''}>${h(d.name)}</option>`).join('')}</select></label>
       ${field('First name','firstName',names[0] || '', 'required maxlength="80"')}
       ${field('Last name','lastName',names.slice(1).join(' '), 'required maxlength="80"')}
       <p>${h(email)} · Greenhouse receives your contact details, PDF and relevant answers while filling the form. Verification or unsupported fields can require your help.</p>

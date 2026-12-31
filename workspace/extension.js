@@ -189,6 +189,12 @@ function snapshot(ext, data, id) {
     result.fields.bio = bio.slice(prefix.length)
   } else if (bio) result.fields = splitBio(bio)
 
+  // Editing the panel bio must never remove any independent career entries.
+  const career = rows.find((row) => row.label === 'workspaceCareer')?.text
+  for (const [key, text] of Object.entries(career || {})) {
+    if (key.startsWith('careerItem:')) result.fields[key] = text
+  }
+
   for (const row of rows) {
     if (!Object.hasOwn(prefixes, row.label)) continue
     let content = row.text
@@ -289,9 +295,14 @@ function appendCopy(ext, data, id, source) {
     db.appendRecord(data[table], [...Object.keys(row), 'user_id'], [...Object.values(row), id])
   const info = (label, title, text) => insert('userinfo', { label, title, text })
   const contact = { fields: {}, skills: source.skills }
+  const career = {}
   const editorData = {}
   for (const [key, text] of Object.entries(source.fields)) {
     if (key === 'bio') continue
+    if (key.startsWith('careerItem:')) {
+      career[key] = text
+      continue
+    }
     const type = Object.keys(prefixes).find((type) => key.startsWith(prefixes[type]))
     if (!type) {
       contact.fields[key] = text
@@ -306,6 +317,7 @@ function appendCopy(ext, data, id, source) {
   }
   const prefix = contactBlock(contact)
   if (prefix) info('workspaceContact', 'Contact', contact)
+  if (Object.keys(career).length) info('workspaceCareer', 'Career history', career)
   info('bio', 'bio', prefix + (source.fields.bio || ''))
   // PDFs stay separate from templates. Copying a profile never attaches a file to a form.
   data.documents = source.documents
