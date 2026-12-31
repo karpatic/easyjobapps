@@ -300,7 +300,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
   const scheduled = (board) => board.watch || board.prep
   const searchMode = () => view.mode === 'auto' && view.autoSearches === true
   const autoPrep = row => view.canSubmit && (row.workday || row.greenhouse || workdayBoard(row.url) ||
-    /^https:\/\/(?:job-)?boards\.greenhouse\.io\//.test(row.url))
+    /^https:\/\/(?:(?:job-)?boards\.greenhouse\.io|jobs\.ashbyhq\.com)\//i.test(row.url))
   const armed = (row) => view.rules.find(rule => rule.id === row.id && rule.state === 'armed')
 
   function timeZoneSelect(schedule) {
@@ -424,7 +424,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         <strong>${auto ? 'Daily schedule' : 'Scheduled drafts'}</strong>
         <p>${h(query)} · ${h(location || 'All locations')}</p>
         ${dailyTimes(prep, prep, sending)}
-        <p>${h(created)} ${created === 1 ? 'draft' : 'drafts'} saved in total.</p>
+        <p>${h(created)} ${created === 1 ? 'application' : 'applications'} prepared in total.</p>
         ${canEdit || canStop ? `<div class="row board-actions">
           ${canEdit ? btn('edit-prep', auto ? 'Edit schedule' : 'Edit draft schedule', id) : ''}
           ${canStop ? btn('unprepare', auto ? 'Stop daily schedule' : 'Stop scheduled drafts', id) : ''}
@@ -480,14 +480,19 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     return match && 'https://job-boards.greenhouse.io/' + match[1] + '/jobs/' + match[2]
   }
   function jobApproval(p, id, application, team) {
-    if (!matches(p) || p.role !== 'owner' || !p.canSubmit || !ghLink(application?.url) ||
-        application.status !== 'Draft' || team.jobs?.[id]?.status === 'skipped') return ''
+    if (!matches(p) || p.role !== 'owner' || !p.canSubmit ||
+        application?.status !== 'Draft' || team.jobs?.[id]?.status === 'skipped') return ''
     const gh = view.greenhouse
-    const status = gh?.jobs?.[id]?.status
+    const delivery = gh?.jobs?.[id]
+    const ashby = delivery?.provider === 'ashby' ||
+      /^https:\/\/jobs\.ashbyhq\.com\/[\w-]+\/[a-f0-9-]{36}$/i.test(postingLink(application.url || ''))
+    if (!ashby && !ghLink(application.url)) return ''
+    const provider = ashby ? 'Ashby' : 'Greenhouse'
+    const status = delivery?.status
     const open = team.questions.some(q => q.job === id && q.answer == null)
     const messages = {
       unknown: 'Submission unconfirmed. Check the employer’s records before trying again.',
-      sent: 'Greenhouse confirmed submission.',
+      sent: provider + ' confirmed submission.',
       running: 'Completing the employer’s form…',
       verification: 'Verification required. Continue on the employer’s website.',
       existing: 'An application already exists. Check with the employer.',
@@ -503,8 +508,10 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     if (['queued','question','missing'].includes(status)) return `<div class="board-alerts"><strong>Auto-apply on</strong>
       <p>${open || status !== 'queued' ? 'Waiting for answers in Questions. Auto-apply can resume when the missing details are saved.' : 'Queued for automatic submission.'}</p>
       ${btn('greenhouse-disable','Stop Auto-apply for this job',id,'subtle')}</div>`
-    if (!gh?.available) return '<p>Greenhouse submission is unavailable. You can still save answers.</p>'
+    if (!gh?.available) return '<p>' + provider + ' submission is unavailable. You can still save answers.</p>'
     if (view.mode !== 'auto') return '<p>Save drafts only is on. Change it in Job boards to enable Auto-apply.</p>'
+    if (ashby) return '<p role="status">' + h(messages[status] ||
+      'Auto-apply can send this application when it matches an active Ashby search in Job boards.') + '</p>'
     if (searchMode()) return status && messages[status] ? '<p role="status">' + h(messages[status]) + '</p>' : ''
     return `<div class="board-alerts">${status && messages[status] ? '<p>'+h(messages[status])+'</p>' : ''}
       ${btn('greenhouse','Apply to this job only',id,'subtle')}</div>`
@@ -512,7 +519,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
 
   function greenPanel(row, owner) {
     if (!owner || !row.greenhouse?.enabled) return ''
-    return `<div class="board-alerts"><strong>Greenhouse Auto-apply · On</strong>
+    return `<div class="board-alerts"><strong>${row.greenhouse.provider === 'ashby' ? 'Ashby' : 'Greenhouse'} Auto-apply · On</strong>
       <p>Missing answers go to Questions.</p>
       ${btn('greenhouse-stop','Stop automatic submissions',row.id,'danger')}</div>`
   }
@@ -684,7 +691,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
   function help() {
     return modal('How to add a job', `<ol class="board-modal board-steps">
       <li><strong>Auto-apply.</strong> One profile setting covers existing and future matches from supported scheduled searches. Pause a single board to keep finding jobs without sending. Choose Save drafts only to stop automatic submissions.</li>
-      <li><strong>Workday and Greenhouse.</strong> Auto-apply can send eligible matches after each scan or at a later time you choose. For Workday, save your private login under Manage. The employer may save details while filling in the form.</li>
+      <li><strong>Ashby, Greenhouse and Workday.</strong> Auto-apply can send eligible matches after each scan or at a later time you choose. This includes saved Ashby jobs that match a scheduled search. For Workday, save your private login under Manage. The employer may save details while filling in the form.</li>
       <li><strong>Recruitee.</strong> Enter keywords and check every 12 hours or schedule daily scans. Auto-apply runs after a scan unless you set a later time.</li>
       <li><strong>Fill in missing details.</strong> Open Questions or choose Turn on bot alerts and reply in Telegram. Finish unsupported forms on the employer’s site.</li>
       <li><strong>Send a link to the bot.</strong> Send a public posting and name the applicant if you manage several profiles. Eligible matches can apply automatically. Check /drafts and /questions for missing details.</li>
@@ -807,7 +814,10 @@ export function boardView({ h, button, submit, field, modal, notice }) {
             version: typeof version === 'string' ? version : null }
         }
         // Older hosts omit prep entirely. Only an explicit null invites creation.
-        if (p.role === 'owner' && greenhouse) row.greenhouse = { available:greenhouse.available === true, enabled:greenhouse.enabled === true, tailor:greenhouse.tailor === true }
+        if (p.role === 'owner' && greenhouse) row.greenhouse = {
+          provider:greenhouse.provider === 'ashby' ? 'ashby' : 'greenhouse',
+          available:greenhouse.available === true, enabled:greenhouse.enabled === true, tailor:greenhouse.tailor === true
+        }
         if (canScan && !watch && prep !== undefined && p.role !== 'viewer') {
           if (prep === null) row.prep = null
           else {
