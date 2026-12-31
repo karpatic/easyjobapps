@@ -35,7 +35,7 @@ test('career history supplies a fallback on a paired computer without a manual a
   assert.doesNotMatch(doc, /Private information/)
 })
 
-function setup(resumeMode) {
+function setup(resumeMode,scope) {
   const owner = { device: crypto.randomUUID() }, other = { device: crypto.randomUUID() }
   const p = localProfile('Applicant')
   const { ticket, link } = pair(p, 'Manager', 'manager', true)
@@ -50,13 +50,29 @@ function setup(resumeMode) {
   edit(owner,p,'fields','email','applicant@example.invalid')
   edit(owner,p,'documents','doc',{name:'resume.pdf', mime:'application/pdf', data:'JVBERi0xLjQK'})
   edit(owner,p,'applications','j',job)
-  approve(owner,p,snapshot(p),{job:'j',pdf:'doc',title:'Engineer',delegate,resumeMode})
+  approve(owner,p,snapshot(p),{job:'j',pdf:'doc',title:'Engineer',delegate,resumeMode,scope})
   syncToPeer()
   const [grant] = grants(other,q,snapshot(q))
   assert.equal(grant.enabled,false)
   q.devices = {[grant.id]:true}
   return {owner,other,p,q,grant,link,syncToPeer,syncToOwner}
 }
+
+test('one Recruitee setting spans employers and preserves the actual posting origin on both computers', () => {
+  const {owner,other,p,q,grant,syncToOwner} = setup('auto','recruitee')
+  const another = {...job, company:'Other', url:'https://other.recruitee.com/o/engineer'}
+  edit(other,q,'applications','another',another)
+  queue(other,q,'another',grant.id)
+  syncToOwner()
+  for (const [state,profile] of [[other,q],[owner,p]]) {
+    assert.equal(pending(state,profile,snapshot(profile),'another').grant.origin, 'https://other.recruitee.com')
+    assert.equal(pending(state,profile,snapshot(profile),'j').grant.origin, 'https://example.recruitee.com')
+  }
+  edit(other,q,'applications','elsewhere',{...another,url:'https://other.example.org/o/engineer'})
+  assert.throws(() => queue(other,q,'elsewhere',grant.id))
+  edit(other,q,'applications','other-title',{...another,title:'Designer'})
+  assert.throws(() => queue(other,q,'other-title',grant.id))
+})
 
 test('new approvals follow career changes but file-only and legacy approvals never substitute a résumé', () => {
   for (const mode of ['auto','file','legacy']) {

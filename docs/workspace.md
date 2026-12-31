@@ -151,8 +151,8 @@ This feature works in the extension’s **Workspace** for supported public Recru
 
 1. The applicant saves their name, email and career history or résumé PDF in a device profile. New permissions default to tailoring on the applying computer. The saved PDF is the fallback if no suitable match can be printed. For a second computer, pair a **Manager** with permission to start and record submissions. Leave the relay blank.
 2. The manager uses **Work → Name this browser**. Connect directly to share that name with the applicant.
-3. The applicant saves a Recruitee posting in **Applications**, chooses **Set up Auto-apply**, checks the employer, job title filter, PDF and paired computer, then selects **Enable and apply**. This queues that job for submission. Allow Chrome access to the employer when prompted.
-4. Sync directly again. On the manager’s computer choose **Applications → Enable on this computer** and allow the same employer. Each computer can now apply to matching jobs saved with Auto-apply selected. To save only, clear the checkbox or enter **Draft** in Stage. Existing drafts stay drafts until you queue them.
+3. The applicant chooses **Set up Auto-apply** on a saved Recruitee posting. **All supported Recruitee employers** lets the same title filter work across companies. Leave the filter blank for all job titles or choose a single employer and title. Choose a résumé and any paired manager. **Enable and apply** queues the first job and asks Chrome for site access once. Existing single-employer settings take priority.
+4. Sync directly again. On the manager’s computer choose **Applications → Enable on this computer** and allow Chrome access to the selected sites. Each computer can now apply to matching jobs saved with Auto-apply selected. To save only, clear the checkbox or enter **Draft** in Stage. Existing drafts stay drafts until you queue them.
 
 Check **Applications** for missing details or a changed form. These device requests stay in Chrome. They do not generate Telegram questions. When an employer response is missing, check for a receipt before trying again.
 

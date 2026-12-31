@@ -5,6 +5,7 @@ import { edit } from './sync.js'
 import { destination } from './device-recruitee.js'
 
 const grantKey = origin => 'apply:grant:' + origin
+export const recruiteeSites = 'https://*.recruitee.com'
 const requestKey = job => 'apply:request:' + job
 const attemptPrefix = 'apply:attempt:'
 const clean = text => (text || '').trim().replace(/\s+/g, ' ').toLowerCase()
@@ -28,10 +29,6 @@ export function delegates(p, s) {
   return options
 }
 
-function matches(g, a) {
-  return a && destination(a.url)?.origin === g.origin && clean(a.company) === g.company &&
-    clean(a.title).includes(g.title)
-}
 function authority(state, p, g) {
   if (writing(p)) return g.owner === state.device
   if (p.mode !== 'peer' || p.role !== 'manager' || !p.canSubmit) return false
@@ -51,8 +48,10 @@ export function grants(state, p, s) {
   for (const [k, value] of Object.entries(s.settings)) {
     if (!k.startsWith('apply:grant:')) continue
     const g = parse(value), op = latest(p,'settings',k)
-    if (!g || typeof g.title !== 'string' || !g.title || typeof g.company !== 'string' || !g.company ||
-        destination(g.origin + '/o/example')?.origin !== g.origin || k !== grantKey(g.origin) ||
+    const shared = g?.origin === recruiteeSites && g.scope === 'recruitee' && g.company === ''
+    if (!g || typeof g.title !== 'string' ||
+        (!shared && (!g.title || typeof g.company !== 'string' || !g.company ||
+         destination(g.origin + '/o/example')?.origin !== g.origin)) || k !== grantKey(g.origin) ||
         op.kind !== 'set' || op.value !== value || g.owner !== op.actor || op.actor !== op.device ||
         !authority(state,p,g)) continue
     result.push({ ...g, id: op.id, valid: pinned(p,s,g), enabled: p.devices?.[op.id] === true })
@@ -64,19 +63,22 @@ export function approve(state, p, s, data) {
   if (!writing(p)) error('Only the applicant can authorize Auto-apply.')
   const a = s.applications[data.job], target = destination(a?.url)
   const pdf = data.pdf, title = clean(data.title)
+  const shared = data.scope === 'recruitee'
   const delegate = delegates(p,s).find(d => d.key === data.delegate)
-  if (!target || !title || !clean(a.company) || !clean(a.title).includes(title) ||
+  if (!target || (!shared && !title) || !clean(a.company) || !clean(a.title) || !clean(a.title).includes(title) ||
       !Object.hasOwn(s.documents,pdf) || !s.fields.name?.trim() || !s.fields.email?.trim() ||
       (data.delegate && !delegate)) error('Check the posting, applicant details, résumé and paired device.')
   const grant = {
-    origin: target.origin, owner: state.device, title, company: clean(a.company),
+    origin: shared ? recruiteeSites : target.origin, owner: state.device, title,
+    company: shared ? '' : clean(a.company), scope: shared ? 'recruitee' : 'employer',
     pdf, document: latest(p,'documents',pdf).id, name: latest(p,'fields','name').id,
     email: latest(p,'fields','email').id, link: delegate?.link, device: delegate?.device,
     registration: delegate?.key, tailor: data.resumeMode !== 'file',
   }
-  if (s.settings[grantKey(target.origin)]) error('Stop the existing permission for this employer first.')
-  edit(state,p,'settings',grantKey(target.origin),JSON.stringify(grant))
-  const op = latest(p,'settings',grantKey(target.origin))
+  if (s.settings[grantKey(target.origin)] || s.settings[grantKey(grant.origin)])
+    error('This Auto-apply setting already exists. Check Applications.')
+  edit(state,p,'settings',grantKey(grant.origin),JSON.stringify(grant))
+  const op = latest(p,'settings',grantKey(grant.origin))
   p.devices ??= {}
   p.devices[op.id] = true
   queue(state,p,data.job,op.id)
@@ -129,7 +131,18 @@ export function prior(p,s,key,url,offer) {
 }
 
 export function matching(state,p,s,job) {
-  return grants(state,p,s).find(g => g.valid && matches(g,job))
+  const target = destination(job?.url)
+  if (!target || !clean(job.company) || !clean(job.title)) return
+  // A narrower rule wins even when paused, invalid or unavailable to this peer.
+  const specific = Object.hasOwn(s.settings,grantKey(target.origin))
+  const g = grants(state,p,s).find(r => r.origin === (specific ? target.origin : recruiteeSites))
+  if (!g?.valid || !clean(job.title).includes(g.title) || (specific && clean(job.company) !== g.company)) return
+  if (!specific) {
+    const stopped = latest(p,'settings',grantKey(target.origin))
+    if (stopped?.kind === 'remove' && p.log.indexOf(stopped) > p.log.indexOf(latest(p,'settings',grantKey(recruiteeSites)))) return
+  }
+  // The worker checks the exact site and records receipts by actual employer.
+  return specific ? g : { ...g, origin: target.origin }
 }
 const jobVersion = (p,key) => p.log.findLast(c => c.collection === 'applications' && c.key === key &&
   (c.kind === 'remove' || ['url','company','title','status'].some(k => Object.hasOwn(c.value,k))))?.id

@@ -1,7 +1,7 @@
 // Imported by the packaged extension only. Hosted profiles have their own rules.
 import { materialize } from './merge.js'
 import { edit } from './sync.js'
-import { grants, delegates, matching, pending, prior, approve, queue, stop } from './device-apply.js'
+import { grants, delegates, matching, pending, prior, approve, queue, stop, recruiteeSites } from './device-apply.js'
 import { destination } from './device-recruitee.js'
 import { careerFile } from '../client/career_pdf.js'
 import { careerFacts } from '../shared/career.js'
@@ -23,8 +23,9 @@ export function controls({ h, field, submit, button, modal, notice }) {
       const label = g.valid ? g.enabled ? 'Active here' : 'Off here' : 'Applicant or PDF changed. Ask the owner to renew.'
       const delegate = p.links.find(l => l.id === g.link)
       const key = token(p,'',g.id)
-      return '<article><strong>' + h(g.company) + ' · ' + h(g.title) + '</strong><p>' +
-        h(g.origin) + ' · ' + (g.tailor === true ? 'Tailor from career history or use ' : 'Always use ') +
+      const shared = g.origin === recruiteeSites
+      return '<article><strong>' + (shared ? 'Recruitee' : h(g.company)) + ' · ' + h(g.title || 'All titles') + '</strong><p>' +
+        (shared ? 'Supported employers' : h(g.origin)) + ' · ' + (g.tailor === true ? 'Tailor from career history or use ' : 'Always use ') +
         h(s.documents[g.pdf]?.name) + (delegate ? ' · ' + h(delegate.label) : '') +
         '</p><p>' + label + '</p><div class="row">' +
         (g.valid ? button(g.enabled ? 'device-off' : 'device-on',g.enabled ? 'Pause here' : 'Enable on this computer',key) : '') +
@@ -32,7 +33,7 @@ export function controls({ h, field, submit, button, modal, notice }) {
     }).join('')
     return '<section class="card"><h2>Background Auto-apply</h2>' +
       (list || (p.role === 'owner'
-        ? '<p>Save a Recruitee job. Choose Set up Auto-apply there to approve the employer, job titles and résumé once.</p>'
+        ? '<p>Choose Set up Auto-apply on a saved Recruitee job. One setting can cover future jobs across employers.</p>'
         : '<p>Name this browser in Work and sync directly with the owner so they can include you in Auto-apply.</p>')) +
       '<p>Chrome can continue with the panel closed. Paired computers exchange receipts and stops when they sync. Until then, both can send the same application.</p></section>'
   }
@@ -54,8 +55,9 @@ export function controls({ h, field, submit, button, modal, notice }) {
     }
     const g = matching(state,p,s,job)
     if (g) return g.enabled ? button('device-queue','Apply in background',token(p,id,g.id),'primary')
-      : '<p>Enable this employer on this computer to start.</p>'
-    if (grants(state,p,s).some(r => r.origin === target.origin)) return '<p>Outside the current permission.</p>'
+      : '<p>Auto-apply is paused on this computer.</p>'
+    if (grants(state,p,s).some(r => r.origin === target.origin || r.origin === recruiteeSites))
+      return '<p>Check the job title filter and profile details in Background Auto-apply.</p>'
     return p.role === 'owner' ? button('device-form','Set up Auto-apply',token(p,id)) : ''
   }
 
@@ -88,7 +90,7 @@ export function controls({ h, field, submit, button, modal, notice }) {
     return { p,s,g,job,target }
   }
 
-  // Ask for exactly one employer origin while the click still has user activation.
+  // Chrome only accepts optional site access requests during a user gesture.
   async function before(state,action,data) {
     const {p,s,g,job,target} = read(state,data.key)
     if (action === 'device-form') {
@@ -98,14 +100,19 @@ export function controls({ h, field, submit, button, modal, notice }) {
       const general = files.some(([id]) => !id.startsWith('tailored:'))
       const automatic = !general && defaultResume(s)
       const docs = (automatic ? '<option value="">Create from Career history</option>' : '') +
-        files.map(([id,pdf]) => '<option value="' + h(id) + '">' + h(pdf.name) + '</option>').join('')
+        files.map(([id,pdf]) => '<option value="' + h(id) + '">' + h(pdf.name) +
+          (id.startsWith('tailored:') ? ' (job-specific)' : '') + '</option>').join('')
       if (!docs || !s.fields.name || !s.fields.email)
         throw Error('Save the full name, email and résumé PDF in Profile first.')
       const devices = delegates(p,s).map(d => '<option value="' + h(d.key) + '">' + h(d.label) + '</option>').join('')
       modal('Auto-apply for ' + p.name,
         '<form class="stack" data-action="device-approve"><input type="hidden" name="key" value="' + h(data.key) + '">' +
-        '<p>Send this application for ' + h(a.title) + ' at ' + h(a.company) + ' and future matching jobs saved for Auto-apply on ' + h(target.origin) + '.</p>' +
-        field('Job title must contain','title',a.title,'required maxlength="240"') +
+        '<p>Send this application for ' + h(a.title) + ' at ' + h(a.company) + ' and future matching jobs saved for Auto-apply.</p>' +
+        '<label>Where to apply<select name="scope"><option value="recruitee">All supported Recruitee employers</option>' +
+        '<option value="employer">Only ' + h(a.company) + '</option></select></label>' +
+        '<p>Chrome asks once for access to the sites you choose. Existing employer settings take priority.</p>' +
+        field('Job title must contain','title','','maxlength="240"') +
+        '<p>Leave blank for all titles you save for Auto-apply. If you choose one employer, the default is this job title.</p>' +
         '<label>Résumé PDF<select name="pdf">' + docs + '</select></label>' +
         '<label>For each opening<select name="resumeMode"><option value="auto">Tailor from career history</option>' +
         '<option value="file">Always send the selected PDF</option></select></label>' +
@@ -119,8 +126,8 @@ export function controls({ h, field, submit, button, modal, notice }) {
       return true
     }
     if (action === 'device-approve' || action === 'device-on' || action === 'device-refresh') {
-      const origin = g?.origin || target.origin
-      if (!await chrome.permissions.request({origins:[origin + '/*']})) throw Error('Chrome needs access to that employer.')
+      const origin = g?.origin || (data.scope === 'recruitee' ? recruiteeSites : target.origin)
+      if (!await chrome.permissions.request({origins:[origin + '/*']})) throw Error('Chrome needs access to the selected sites.')
     }
     return false
   }
@@ -136,7 +143,8 @@ export function controls({ h, field, submit, button, modal, notice }) {
           pdf = 'career:' + crypto.randomUUID()
           edit(state,p,'documents',pdf,doc)
         }
-        approve(state,p,materialize(p.log),{...data,job,pdf})
+        const title = data.scope === 'employer' && !data.title?.trim() ? s.applications[job].title : data.title
+        approve(state,p,materialize(p.log),{...data,title,job,pdf})
         return notice('Auto-apply enabled for ' + p.name + '.')
       }
       case 'device-stop':
