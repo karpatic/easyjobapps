@@ -363,11 +363,11 @@ export function boardView({ h, button, submit, field, modal, notice }) {
   function editPreparation(row, query) {
     view.editPrep = row.id
     const prep = row.prep
-    const auto = view.mode === 'auto' && row.workday?.available
+    const auto = view.mode === 'auto' && (row.workday?.available || row.greenhouse?.available)
     return modal(auto ? 'Daily schedule' : 'Scheduled drafts', `<form class="board-modal board-schedule stack" data-action="board-prepare">
       ${keyField(row.id)}
       <div><strong>${h(row.name)}</strong>
-        <p>${auto ? 'Save your search, then enable Workday Auto-apply to submit up to one matching application per day. Until then, we’ll save drafts.' :
+        <p>${auto ? 'Save this search, then choose a résumé and enable Auto-apply for up to one eligible match each day.' :
           'Each day, save up to one new matching job to Applications. A schedule alone never submits an application.'}</p></div>
       <div>${field('Job keywords', 'query', prep?.query ?? query, 'type="search" required maxlength="100" placeholder="Technical writer" autocomplete="off"')}
         <p>Every word must match. Use job keywords only.</p></div>
@@ -375,7 +375,7 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         <p>Separate places with commas. Any one can match. Leave blank for all locations.</p></div>
       ${timeZoneSelect(prep)}
       ${field('Scan every day at', 'scan', prep?.scan || '09:00', 'type="time" required')}
-      <div>${field(auto ? 'Apply or save draft at' : 'Save draft at', 'draft', prep?.draft || '09:15', 'type="time" required')}
+      <div>${field(auto ? 'Auto-apply at' : 'Save draft at', 'draft', prep?.draft || '09:15', 'type="time" required')}
         <p>Choose a time at least 5 minutes after the scan on the same day.</p></div>
       ${submit(auto ? 'Save daily schedule' : 'Save draft schedule')}
     </form>`)
