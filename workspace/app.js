@@ -1142,7 +1142,7 @@ async function teamAction(action, data, p, call) {
   if (!withTeam(p)) throw Error('Choose an active hosted profile.')
   const name = action.slice('team-'.length)
   if (name === 'prepare') {
-    if (!withBoards(p) || p.role !== 'owner') throw Error('Only the applicant can ask their manager to prepare a draft.')
+    if (!withBoards(p) || p.role !== 'owner') throw Error('Only the applicant can request help from their manager.')
     const [job, manager] = JSON.parse(data.key)
     await syncHosted(state, p)
     const snapshot = materialize(p.log)
@@ -1273,7 +1273,7 @@ async function delivery(action, data, p, s, call) {
   if (action === 'delivery-select') {
     const { mode, autoSearches } = await call({ op: 'list' })
     if (mode === 'auto' && autoSearches) return notice('Auto-apply handles eligible search matches. Check Job boards for details.')
-    if (mode !== 'auto') return modal('Save drafts only', '<p>Nothing will be sent. To apply here, choose Auto-apply in Job boards, then return to this job.</p>')
+    if (mode !== 'auto') return modal('Save drafts only', '<p>Nothing will be sent. You can turn on Auto-apply for supported scheduled searches in Job boards.</p>')
     const docs = resumeFiles(s, job)
     if (!docs.length) throw Error('Add your résumé PDF under Profile first.')
     return modal('Choose your résumé', `<form class="stack" data-action="delivery-review">${hidden('key', job)}
@@ -1358,7 +1358,7 @@ async function run(action, data, origin) {
       await syncHosted(state, p)
       if (openPosting(p, data.url)) return notice('Opened the saved application for ' + p.name + '.')
     }
-    const setup = ['board-greenhouse','board-greenhouse-search','board-workday-setup','board-preapprove'].includes(action)
+    const setup = action === 'board-greenhouse'
     const enabling = action === 'board-mode' && data.key === 'auto'
     if ((setup || enabling) && p.role === 'owner' && p.canSubmit && p.pending.length) await syncHosted(state, p)
     const profile = setup ? materialize(p.log) : s
@@ -1376,7 +1376,7 @@ async function run(action, data, origin) {
     const savedPdfs = resumeFiles(ready, action === 'board-greenhouse' ? data.key : null)
       .map(([id, pdf]) => ({ id, name: pdf.name }))
     const boardCall = async (body) => {
-      if (body.op === 'workday-enable' || body.op === 'greenhouse-enable') {
+      if (body.op === 'greenhouse-enable') {
         if (p.role !== 'owner' || !p.canSubmit || p.pending.length || !Object.hasOwn(s.documents, body.document))
           throw Error('Sync your profile and résumé first.')
         const bytes = Uint8Array.from(atob(s.documents[body.document].data), c => c.charCodeAt(0))
@@ -1384,16 +1384,7 @@ async function run(action, data, origin) {
         const digest = Array.from(new Uint8Array(hash), x => x.toString(16).padStart(2, '0')).join('')
         return call('boards', { ...body, digest, email: (s.fields.email || '').trim() })
       }
-      if (!['plan', 'arm'].includes(body.op)) return call('boards', body)
-      if (p.role !== 'owner' || !p.canSubmit || p.pending.length || !Object.hasOwn(s.documents, body.doc))
-        throw Error('Sync the owner’s profile and saved résumé first.')
-      const response = await call('boards', body)
-      if (body.op === 'plan') {
-        await checkPdf(s, body.doc, response)
-        if (['name', 'email', 'phone'].some((key) => (s.fields[key] || '').trim() !== response[key]))
-          throw Error('Your contact details changed. Sync your profile and review again.')
-      }
-      return response
+      return call('boards', body)
     }
     return boardUI.run(action, data, p, boardCall, async (job) => {
       if (p.role === 'viewer') throw Error('This profile is read only.')
@@ -2107,7 +2098,7 @@ async function action(name, data = {}, origin) {
     }
     if (dirty && !dialog.open && !origin && name !== 'more') {
       if (name === 'board-greenhouse' && app.querySelector('form[data-action="team-answers"]'))
-        return notice('Save your answers first, then enable Auto-apply in Applications.')
+        return notice('Save your answers before starting a separate application.')
       confirmAction('Discard the unsaved form changes?')
       render()
     }

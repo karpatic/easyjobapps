@@ -46,13 +46,16 @@ export function jobLabel(a,receipt,route,blocked,uid,link,delivery) {
   if (route?.status === 'skipped') return 'Paused'
   if (link?.state === 'unknown' || delivery === 'unknown') return 'Check receipt'
   if (blocked) return blocked.assignee === uid ? 'Needs you' : 'Waiting'
-  if (delivery === 'queued' || delivery === 'question') return 'Queued'
+  if (delivery === 'question' || delivery === 'missing') return 'Needs answers'
+  if (delivery === 'verification') return 'Verification needed'
+  if (delivery === 'form' || delivery === 'blocked') return 'Blocked'
+  if (delivery === 'queued') return 'Queued'
   if (delivery === 'running') return 'Applying'
   if (delivery === 'sent') return 'Submitted'
   if (delivery === 'paused') return 'Paused'
   if (delivery) return 'Check job'
   const state = {checking:'Checking',queued:'Queued',rejected:'Declined',waiting:'Waiting',
-    failed:'Check job',paused:'Paused',saved:'Saved',sent:'Submitted'}
+    failed:'Check job',blocked:'Blocked',question:'Needs answers',missing:'Needs answers',paused:'Paused',saved:'Saved',sent:'Submitted'}
   return state[link?.state] || a.status || 'Saved'
 }
 
@@ -67,7 +70,7 @@ export function dashboard({ h, button }) {
     if (feed.mode === 'draft') return 'Save drafts only'
     if (feed.mode === 'auto' && feed.autoSearches) return 'Auto-apply on'
     if (rulesFor(feed).some(rule => rule.state === 'armed') || feed.boards.some(b => b.workday?.enabled || b.greenhouse?.enabled) ||
-        Object.values(feed.greenhouse?.jobs || {}).some(j => ['queued','running','question'].includes(j.status))) return 'Auto-apply on'
+        Object.values(feed.greenhouse?.jobs || {}).some(j => ['queued','running','question'].includes(j.status))) return 'Auto-apply on · Individual settings'
     if (rulesFor(feed).some(rule => rule.state === 'pending')) return 'Application in progress'
     if (p.role !== 'owner') return 'Shared applications'
     if (feed.boards.some(b => b.watch || b.prep)) return 'Scheduled search'
@@ -111,8 +114,7 @@ export function dashboard({ h, button }) {
       <p>${!ready ? (feed.error ? 'Can’t reach your boards. Your link stays here.' : 'Fetching permissions…') :
         enabled && feed.autoSearches ? 'Apply checks this job against your searches. Eligible matches can go to the employer automatically. Save only skips this job.' :
         needsSetup ? 'Enable Auto-apply for your searches in Job boards. Existing individual settings still apply.' :
-        enabled ? 'Approved Recruitee matches can go out now. Workday uses schedules.' +
-          (feed.greenhouse?.available ? ' Approve a Greenhouse job in Applications.' : '') :
+        enabled ? 'Eligible Recruitee matches can go out now. Existing individual settings still apply.' :
         feed.mode === 'draft' ? 'Draft mode is on. No application will be sent.' :
         !p.canSubmit ? 'You can save jobs for this applicant.' :
         'Preview a posting or set up Auto-apply in Job boards.'}</p>

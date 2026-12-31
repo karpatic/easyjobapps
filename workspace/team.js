@@ -226,7 +226,7 @@ export function teamView({ h, button, submit, textarea, field, format }) {
     return `<div class="row between">
       <h2>${mine ? 'Needs you · ' + mine : 'Questions'}</h2>${button('page','Applications','Applications','small')}</div>
       ${mine ? `<form data-action="team-answers" class="inline-answer answer-batch stack" autocomplete="off">
-        <p>Answer ${mine > 10 ? 'up to 10 at a time' : 'what you can'}. Leave the rest blank. The applicant and assigned manager can see replies. Approved applications can resume when ready.</p>
+        <p>Answer ${mine > 10 ? 'up to 10 at a time' : 'what you can'}. Leave the rest blank. The applicant and assigned manager can see replies. Auto-apply can resume when the missing answers are in.</p>
         ${cards}
         <div class="save-answers"><span role="status">Choose or enter an answer</span><button type="submit" class="primary" disabled>Save answers</button></div>
       </form>` : cards || '<p>You’re caught up.</p>'}
@@ -277,7 +277,7 @@ export function teamView({ h, button, submit, textarea, field, format }) {
       return modal('Answer question', `<form class="stack" data-action="team-answer">
         ${hidden('id', key)}<h3>${title(snapshot.applications[q.job])}</h3><p class="lines">${h(q.prompt)}</p>
         ${answerFields(q, uid === owner.id, h)}
-        <p>The applicant and assigned manager can see your answer. An approved application can resume once all required answers are in.</p>
+        <p>The applicant and assigned manager can see your answer. Auto-apply can resume once all required answers are in.</p>
         ${submit('Save answer')}</form>`)
     }
     const job = snapshot.applications[key]

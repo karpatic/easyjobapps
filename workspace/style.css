@@ -792,9 +792,6 @@ dialog form[data-action="team-event"] button {
   min-height: 46px;
   min-width: 0;
 }
-.board-slot-time {
-  margin-top: 12px;
-}
 .board-schedule p {
   margin-top: 8px;
   font-size: 13px;

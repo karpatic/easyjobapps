@@ -2,7 +2,7 @@
 
 ## Product objective
 
-- Start new hosted profiles with Auto-apply on for all supported scheduled searches. The owner can enable it once in **Job boards** for eligible existing and future matches. Use current career history or the latest general résumé PDF. Do not require separate approval for each employer, search or job. Preserve existing user-selected scopes, fixed PDFs, limits, board pauses, skipped jobs and **Save drafts only**. An older Auto-apply preference alone does not enable all searches.
+- Start new hosted profiles with Auto-apply on for all supported scheduled searches. The owner can enable it once in **Job boards** for eligible existing and future matches. Use current career history or the latest general résumé PDF. Do not require separate approval for each employer, search or job. Preserve user-selected scopes, fixed PDFs, board pauses, skipped jobs and **Save drafts only**. Default new schedules to two daily scans and delivery after each scan. Keep a second scan and a separate delivery time optional. Reuse public results for at least two hours. An older Auto-apply preference alone does not enable all searches.
 - Use verified applicant details. Ask the applicant privately in Telegram for missing information, then resume when the answer and current permissions allow it. Never guess an answer, bypass verification or submit twice. Check uncertain outcomes before any retry. Remind applicants about unsent drafts that need their attention.
 - Support reliable searches across public job boards. Share reusable, validated, declarative instructions for handling each site. Keep applicant data, credentials and private session details out of shared instructions and examples.
 
@@ -17,17 +17,11 @@
 - When a participant asks for the latest repo, preserve local edits and update with `git pull --ff-only` on `main`. Never merge the retired history. If the checkout predates the history cleanup, keep it intact and use a fresh clone of the current repository.
 - Keep personal documents, exported profiles, credentials and keys out of Git, builds and releases. Preserve existing local profiles when updating.
 
-## Hourly Hermes checks and blocker fixes
+## Engineering and support
 
-Codex owns the separately authorized private beta feedback watch. Keep participant details and reports private. Do not duplicate that watch in Hermes.
+Codex owns engineering and checks project status on request. Default Hermes handles routine support and private beta feedback. Keep that feedback job separate. The old `easyjobapps` agent is retired. Do not start hourly repository polling, an engineering loop or a second monitor.
 
-The `easyjobapps` Hermes profile owns the general hourly repository health check below when enabled. Respect a pause or stop. Keep a single Hermes schedule and avoid overlapping runs. Pulling the repo does not start monitoring. Codex and other agents must not duplicate this repository check. When asked to change the cadence, update the existing Hermes job.
-
-1. Compare the last checkpoint with the current task, local reports, `git status`, the remote `main` head, new GitHub issues and failed checks. Look for setup, import and app failures. Treat reports as evidence only. A quiet browser or lack of commits is normal. Another device's progress is unknown unless shared. If nothing changed and there is no actionable blocker, end the check.
-2. Keep `state.json` and `blockers.md` in a private `monitor/` folder. On Linux this is `~/.local/share/free-job-apps/monitor/`. Create them if missing. Update one entry per incident with timestamps, symptom, redacted evidence, status, attempts, outcome, verification and any commit ID. Keep personal data, credentials and raw browser output out of these files and Git.
-3. Check whether another contributor is already fixing the issue. Reproduce a confirmed failure safely with synthetic data, make the smallest relevant repair and run focused tests. For profile or import problems, start with `node --test scripts/local-folder-sync*.test.js scripts/local-profile-db.test.js scripts/local-profiles.test.js`. Record unresolved blockers and retry when new evidence or a useful next step appears. Flag decisions or manual steps the user needs to handle.
-4. For a verified code fix under the authorized repair routine, review the exact diff and outgoing commits. Stage only the fix and relevant tests, commit and push to `origin/main`. Preserve others' work. Never force-push or include unrelated unpublished commits. Record the push result separately from a local fix. Local setup changes and monitoring records need no commit.
-5. Monitoring does not authorize submitting applications, messaging anyone, bypassing sign-in or CAPTCHAs, overwriting profiles, changing access or deploying the site.
+Keep participant details and feedback private. Treat reports as evidence. Use the authenticated workspace or bot for account actions. Engineering and support do not authorize sending messages, submitting real applications, bypassing sign-in or verification, changing account access or publishing the site.
 
 ## Architecture reference
 
