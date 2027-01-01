@@ -76,11 +76,15 @@ Choose **Ask a question** and check the topic. Auto-detection uses the wording, 
 
 | Topic or update | Who gets it |
 |---|---|
-| Work history, eligibility, salary or personal details | Applicant (profile owner) |
+| Work history, eligibility, salary or personal details | Applicant by default, or their chosen manager for employer questions |
 | Resume choice, application decisions, review, browser problems or an unrecognized topic | Person handling that job |
 | Interview invitation | Both |
 
 Open **Questions** to answer or choose **Ask** followed by the other person’s name to pass it over. Only the current recipient can reply. Only the owner and assigned manager can read the conversation. Keep private answers out of shared job notes and **Documents**.
+
+**Let a manager answer for you.** In **Questions → Personal questions**, choose **Let [name] answer**. Your open personal questions and future employer questions for jobs that person handles go to them. **Answer myself** brings outstanding automatically delegated questions back to you. Use **Ask** for a single handoff. Refresh `/questions` after a change. The manager’s answers can fill matching fields on that application. Team decisions and requests for help stay in the workspace. Managers cannot save reusable answers for you. This setting leaves Auto-apply, alerts and submission permissions unchanged.
+
+On supported Greenhouse forms, the worker fills the application date at delivery when the form asks for today’s date in MM/DD/YY. An older date question can remain visible until the eligible scheduled draft joins the delivery queue. Personal start dates still need a real answer.
 
 An open question holds that job while other jobs continue. Fill in the answers you know and choose **Save answers**. After the last required reply, Auto-apply can resume an eligible application without a separate review. If a form asks again, check the requested format or choices and reply to the new question. Use **Update team** to flag a problem, request help, report an interview or skip a job. **Resume application** reopens unanswered questions.
 

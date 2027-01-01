@@ -1179,6 +1179,17 @@ async function teamAction(action, data, p, call) {
     return
   }
   if (p.pending?.length) await syncHosted(state, p)
+  if (name === 'delegate' || name === 'take-back') {
+    const currentTeam = teamFor(p)
+    const manager = currentTeam?.members.find(m => m.role === 'manager' && m.id === data.key)
+    if (p.role !== 'owner' || !manager || !Array.isArray(currentTeam.questionManagers))
+      throw Error('Sync to check who can answer questions for this profile.')
+    const delegate = name === 'delegate'
+    const team = await call('redirect', { manager: manager.id, delegate })
+    setTeam(p, team)
+    return notice(delegate ? manager.name + ' will answer personal questions for jobs they handle.' :
+      'You’ll answer personal questions for jobs handled by ' + manager.name + '.')
+  }
   if (name === 'redirect') confirmAction('Pass this question to the other person?')
   if (name === 'forget') confirmAction('Remove this saved answer? Past replies will remain.')
   if (name === 'event' && data.kind === 'skip') confirmAction('Skip this job and pause its questions?')

@@ -187,6 +187,28 @@ export function teamView({ h, button, submit, textarea, field, format }) {
       </article>`).join('')}</section>`
   }
 
+  function questionManagers(team, uid) {
+    if (!Array.isArray(team.questionManagers)) return ''
+    const owner = team.members.find(m => m.role === 'owner')
+    const managers = team.members.filter(m => m.role === 'manager')
+    if (!owner || !managers.length) return ''
+    if (owner.id !== uid) {
+      const active = team.questionManagers.includes(uid)
+      if (!active && !team.questions.some(q => q.assignee === uid && q.answer == null &&
+          applicant.has(q.kind) && team.jobs[q.job]?.status !== 'skipped')) return ''
+      return `<section class="card"><h3>${active ? 'You handle personal questions for jobs you manage' : 'Personal questions'}</h3>
+        <p>Your replies can go on that job’s employer form and won’t be reused for other jobs. Team decisions and requests for help stay within the team. Choose <strong>Ask ${h(owner.name)}</strong> to pass a question back.</p></section>`
+    }
+    return `<section class="card"><h3>Personal questions</h3>
+      <p>Let a manager answer open personal questions and future employer questions for jobs they handle. Their answers can go on those forms. Team decisions and requests for help stay within the team.</p>
+      ${managers.map(m => {
+        const active = team.questionManagers.includes(m.id)
+        return `<div class="line"><span>${h(m.name)} · ${active ? 'Answers for you' : 'You answer'}</span>
+          ${active ? btn('take-back', 'Answer myself', m.id) : btn('delegate', 'Let ' + m.name + ' answer', m.id, 'primary')}</div>`
+      }).join('')}
+      <p>Alert settings and submission rights stay the same. Use <strong>Ask</strong> to pass a single question back.</p></section>`
+  }
+
   function inbox(team, uid, snapshot, approval = () => '') {
     if (!team) return '<section class="card"><h2>Questions</h2><p>Connect and sync to see this profile’s questions.</p></section>'
     const mine = needsYou(team, uid)
@@ -226,6 +248,7 @@ export function teamView({ h, button, submit, textarea, field, format }) {
     }).join('')
     return `<div class="row between">
       <h2>${mine ? 'Needs you · ' + mine : 'Questions'}</h2>${button('page','Applications','Applications','small')}</div>
+      ${questionManagers(team, uid)}
       ${mine ? `<form data-action="team-answers" class="inline-answer answer-batch stack" autocomplete="off">
         <p>Answer what you can. Leave the rest blank. The applicant and assigned manager can see replies. Auto-apply can resume when the missing answers are in.</p>
         ${cards}
@@ -299,7 +322,7 @@ export function teamView({ h, button, submit, textarea, field, format }) {
     if (action === 'team-choose') {
       return modal('Assign manager', `<form class="stack" data-action="team-assign">${label}
        <label>Who’s applying?<select name="manager">${team.members.map((m) => `<option value="${h(m.id)}" ${m.id === manager.id ? 'selected' : ''}>${h(m.name)} · ${m.role === 'owner' ? 'Owner' : 'Manager'}</option>`).join('')}</select></label>
-       <p>The assigned person can see previous answers. They handle application decisions, reviews and problems. Personal questions go to ${h(owner.name)}.</p>
+       <p>The assigned person can see previous answers. They handle application decisions, reviews and problems. ${Array.isArray(team.questionManagers) ? 'Choose who answers personal questions in Questions.' : 'Personal questions go to ' + h(owner.name) + '.'}</p>
        ${submit('Save assignment')}</form>`)
     }
     if (action === 'team-events') {
