@@ -80,7 +80,7 @@ Choose **Ask a question** and check the topic. Auto-detection uses the wording, 
 | Resume choice, application decisions, review, browser problems or an unrecognized topic | Person handling that job |
 | Interview invitation | Both |
 
-Open **Questions** to answer or choose **Ask** followed by the other person’s name to pass it over. Only the current recipient can reply. Only the owner and assigned manager can read the conversation. Keep private answers out of shared job notes and **Documents**.
+Open **Applications → Questions** to answer or choose **Ask** followed by the other person’s name to pass it over. Only the current recipient can reply. Only the owner and assigned manager can read the conversation. Keep private answers out of shared job notes and **Documents**.
 
 **Let a manager answer for you.** In **Questions → Personal questions**, choose **Let [name] answer**. Your open personal questions and future employer questions for jobs that person handles go to them. **Answer myself** brings outstanding automatically delegated questions back to you. Use **Ask** for a single handoff. Refresh `/questions` after a change. The manager’s answers can fill matching fields on that application. Team decisions and requests for help stay in the workspace. Managers cannot save reusable answers for you. This setting leaves Auto-apply, alerts and submission permissions unchanged.
 
@@ -162,6 +162,8 @@ This feature works in the extension’s **Workspace** for supported public Recru
 
 Check **Applications** for missing details or a changed form. Paired computers process saved jobs with Chrome running. Hosted discovery schedules and Telegram questions are separate. When an employer response is missing, check for a receipt before trying again.
 
+**Company settings.** In **Applications → Background Auto-apply**, the applicant can pause a Recruitee employer or limit how often to apply. Sync to share changes and receipts. Offline computers can exceed a shared limit before their next sync.
+
 **Sync before switching computers.** Each device checks the attempts and receipts it knows about. Two offline copies can still send the same application before they sync. **Pause here** affects just this computer. **Stop for everyone** takes effect on the other computer once you sync. To remove a manager, use **Revoke device → Deliver stop** and connect directly. Wait for confirmation. The other device can still send until it receives the stop. It returns its delivery history on removal.
 
 ## Day-to-day use
@@ -187,7 +189,9 @@ The manager keeps the same permissions. A new or changed schedule from a draft-o
 
 Employers receive contact details, relevant answers and a résumé tailored from your current **Career history**. Your latest general résumé PDF is the fallback. An older rule keeps its original limits, such as an exact job title and location, a fixed PDF, a link preference or an end date. Check each board’s status to see which settings apply.
 
-- **Pause one board.** Choose **Pause Auto-apply** to keep searching without sending applications to that employer. Choose **Resume Auto-apply** to start sending eligible matches again. Editing a schedule leaves a paused board paused.
+- **Hold a company.** Open **Applications → Jobs → Company holds & limits** or open a saved job and choose **Don’t auto-apply** for that employer. Searches continue. The hold covers boards with the same employer identifier. Add separate entries for different identifiers. When the private browser is available, **Review and apply once** can submit a single held Greenhouse or Ashby job without lifting the hold.
+- **Limit applications per company.** Choose **Set default limit** and enter a number of applications and days. Each employer gets its own rolling window. Recorded manual submissions and unconfirmed sends count toward the limit. You can set a different limit on an individual company. Clear both numbers on that company to use the default again.
+- **Pause one board.** Choose **Pause Auto-apply** to keep searching without sending through that board. Resuming the board preserves company holds and limits. Editing a schedule leaves a paused board paused.
 - **Skip a job.** Open the job in **Applications → Update team → Skip application**. To save a new link without applying, choose **Save only** in the app or include **Draft** in Telegram. For a queued Ashby or Greenhouse application, **Stop Auto-apply for this job** keeps it out of future scheduled delivery even if the schedule changes.
 - **Stop automatic submissions for this profile.** Choose **Save drafts only** or send `/auto_off`. Saved jobs stay in Applications. This does not withdraw anything an employer already received.
 
