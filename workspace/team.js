@@ -246,8 +246,7 @@ export function teamView({ h, button, submit, textarea, field, format }) {
           `<article><strong>Waiting for ${h(team.members.find(m => m.id === q.assignee)?.name || 'a reply')}</strong><p class="lines">${h(q.prompt)}</p></article>`).join('')}
       </section>`
     }).join('')
-    return `<div class="row between">
-      <h2>${mine ? 'Needs you · ' + mine : 'Questions'}</h2>${button('page','Applications','Applications','small')}</div>
+    return `${mine ? '<h2>Questions for you · ' + mine + '</h2>' : ''}
       ${questionManagers(team, uid)}
       ${mine ? `<form data-action="team-answers" class="inline-answer answer-batch stack" autocomplete="off">
         <p>Answer what you can. Leave the rest blank. The applicant and assigned manager can see replies. Auto-apply can resume when the missing answers are in.</p>

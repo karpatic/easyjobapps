@@ -1,5 +1,5 @@
 import { bindInstall, takeBrowserLink } from './install.js'
-import { dashboard, mark, icon, navigation, timeline, jobLabel } from './home.js'
+import { dashboard, mark, icon, navigation, applicationTabs, timeline, jobLabel } from './home.js'
 import { load, save, blank } from './store.js'
 import { materialize, skillKey } from './merge.js'
 import {
@@ -341,7 +341,7 @@ function header(p) {
     ${state.auth?.canCreate === false ? '' : button('new','+ New','','small')}</div>
     <nav aria-label="Applicants">${state.profiles.map(x =>
     `<button type="button" data-action="select" data-key="${h(x.id)}" class="profile ${x.id === p?.id ? 'selected' : ''}"><span class="avatar">${h(x.name.slice(0,1).toUpperCase())}</span><span>${h(x.name)}<em>${h(roleLabel(x))}</em></span>${railBadge(x)}</button>`).join('')}</nav>
-    ${p ? `<div class="shortcuts">${titles(p).filter(t => !['Home','Applications','Profile'].includes(t)).map(t=>button('page',t,t)).join('')}</div>` : ''}
+    ${p ? `<div class="shortcuts">${titles(p).filter(t => !['Home','Job boards','Applications','Profile'].includes(t)).map(t=>button('page',t,t)).join('')}</div>` : ''}
     <div class="account-list"><button type="button" data-install hidden>Install app</button>
       ${button('join','Join a profile') }${ext ? button('import','Import from extension') : ''}
       ${button('account',account?.name || 'Sign in or register')}
@@ -349,7 +349,7 @@ function header(p) {
     </div></aside></details>`
   return `<div class="topbar"><div class="top-inner">
     <div class="wordmark">${mark} Free Job Apps</div>
-    ${p ? navigation(tab) : ''}${switcher}</div></div>`
+    ${p ? navigation(tab,withBoards(p),unread(p)) : ''}${switcher}</div></div>`
 }
 // Keep the editor and its write lock available while fetching the dashboard.
 // The in-memory context is deliberately discarded on account or applicant change.
@@ -511,6 +511,7 @@ function render(restoredJobs) {
   const previous = document.activeElement
   const editingLink = previous?.matches?.('form[data-action="quick-link"] input')
   const priorList = app.querySelector('.job-list')
+  const companiesOpen = app.querySelector('.company-controls[open]')?.dataset.profile === state?.active
   const expanded = restoredJobs ?? (priorList && priorList.dataset.profile === state?.active && !focusJob ?
     new Set([...priorList.querySelectorAll('details[data-job][open]')].map(el=>el.dataset.job)) : null)
   const menuOpen = !!app.querySelector('details.switcher[open]')
@@ -533,15 +534,15 @@ function render(restoredJobs) {
   const uid = state.auth?.account.id
   const waiting = p && unread(p)
   const approvals = p && pendingApprovals(p)
+  const applications = tab === 'Applications' || tab === 'Questions'
   const feed = ctx && (boardUI.catalog(p) || {error:ctx.error})
   const composer = tab === 'Job boards' && ctx && overview.linkBox(p,feed,ctx.value,ctx.request)
   const main = p
     ? `<div class="context">
-      <div><strong>${tab === 'Home' ? h(p.name) : h(tab)}</strong>
+      <div><strong>${tab === 'Home' ? h(p.name) : applications ? 'Applications' : h(tab)}</strong>
         <span>${tab === 'Home' ? h(roleLabel(p)) : h(p.name)}${p.owner && p.role !== 'owner' ? ' · Owner ' + h(p.owner) : ''}</span></div>
-      ${tab === 'Home' ? (withTeam(p) ? button('page',waiting ? 'Questions · ' + waiting : 'Questions','Questions','home-text') : '') : button('page','Home','Home','home-text')}
     </div>
-    ${tab !== 'Home' && waiting && tab !== 'Questions' ? button('page','Needs you · ' + waiting,'Questions','small') : ''}
+    ${applications && withTeam(p) ? applicationTabs(tab,waiting) : ''}
     ${tab !== 'Home' && approvals && tab !== 'Sharing' ? button('page','Review Telegram requests · ' + approvals,'Sharing','small') : ''}
     ${pendingJob && withBoards(p) ? button('pick-applicant', 'Choose applicant for Telegram link') : ''}
     <div class="stack page-content">${tab === 'Home' ?
@@ -562,6 +563,7 @@ function render(restoredJobs) {
  <div class="card"><h2>On a trusted host</h2><p>Use one account across devices. Invite people as managers or viewers and control access.</p>${button('account', state.auth ? 'Manage account' : 'Sign in or register')}</div></section>`}`
   installedNav?.record(p)
   app.innerHTML = header(p) + `<main class="workspace-page"><div id="sync-status" role="status"></div>${main}</main>`
+  if (companiesOpen) app.querySelector('.company-controls')?.setAttribute('open','')
   if (expanded) for (const el of app.querySelectorAll('details[data-job]')) {
     if (expanded.has(el.dataset.job)) el.open = true
   }
@@ -573,7 +575,7 @@ function render(restoredJobs) {
     input.focus({preventScroll:true})
     input.setSelectionRange(previous.selectionStart,previous.selectionEnd)
   }
-  if (ctx && ['Home','Job boards','Applications','Questions'].includes(tab) && (!feed.boards || tab === 'Home'))
+  if (ctx && (['Home','Applications','Questions'].includes(tab) || (tab === 'Job boards' && !feed.boards)))
     setTimeout(() => updateCatalog(ctx), 0)
   if (focusJob) {
     const card = app.querySelector('[data-open-posting]')
@@ -849,7 +851,8 @@ function jobs(p, s, team, uid) {
     const i = list.findIndex(x => x.id === focus)
     if (i > 0) list.unshift(...list.splice(i,1))
   }
-  return `${deviceApply?.summary(state,p,s) || ''}<section class="card job-list" data-profile="${h(p.id)}"><div class="row between"><h2>Applications</h2>${locked ? '' : button('job','+ Add job','','primary')}</div>
+  return `${deviceApply?.summary(state,p,s) || ''}${boardUI.applicationControls(p)}
+ <section class="card job-list" data-profile="${h(p.id)}"><div class="row between"><h2>Saved jobs</h2>${locked ? '' : button('job','+ Add job','','primary')}</div>
  <div class="job-filters" role="group" aria-label="Show applications">${[['all','All'],['open','Open'],['sent','Submitted']].map(([value,label]) =>
     `<button data-action="filter-jobs" data-key="${value}" aria-pressed="${jobFilter === value}">${label}</button>`).join('')}</div>
  ${
@@ -872,7 +875,7 @@ function jobs(p, s, team, uid) {
        <span class="activity-state ${record ? 'success' : question || outcome?.state === 'unknown' ? 'attention' : ''}">${h(label)}</span>${icon('down')}</summary>
        <div class="job-content"><p>${record ? 'Submission recorded · ' + h(Number.isFinite(record.time) ? format(record.time) : record.at) : h(outcome?.message || 'No submission recorded')}</p>
  ${record?.resume ? `<p>${record.resumeMode === 'tailored' ? 'Tailored résumé' : 'Saved résumé'} · ${h(record.resume)}</p>` : ''}
- ${!record ? jobApproval(p,id,a,team) : ''}
+ ${boardUI.jobCompany(p,id,a,record ? '' : jobApproval(p,id,a,team))}
  ${hosted(p) && state.auth.browserEnabled && editable && !record ? `<details class="resume-tools">
    <summary>Résumé copy · Optional</summary>
    <p>${tailored ? h(tailored.name) + ' is in Documents.' : 'Save a copy for your records.'}
@@ -2145,8 +2148,13 @@ async function action(name, data = {}, origin) {
       jobFilter = name === 'filter-jobs' && ['open','sent'].includes(data.key) ? data.key : 'all'
       jobLimit = 15
       historyLimit = 30
+      const enteringBoards = next === 'Job boards' && tab !== next
       tab = next
       render()
+      if (enteringBoards && catalog && boardUI.catalog(p)) {
+        const ctx = catalog
+        setTimeout(() => updateCatalog(ctx,true),0)
+      }
       if (name !== 'open-job') window.scrollTo(0,0)
       return
     }
@@ -2449,7 +2457,7 @@ channel.onmessage = async (e) => {
 window.addEventListener('online', () => {
   schedule()
   wakeDevice()
-  if (catalog && (tab === 'Home' || (tab === 'Job boards' && !boardUI.catalog(current()))))
+  if (catalog && (['Home','Applications','Questions'].includes(tab) || (tab === 'Job boards' && !boardUI.catalog(current()))))
     updateCatalog(catalog,true)
 })
 if (telegramSession)
@@ -2528,7 +2536,7 @@ async function start() {
     navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => notice(webLogin ? 'App installation is unavailable in this browser.' : 'Offline loading unavailable in this browser.'))
   setInterval(background, 30000)
   setInterval(() => {
-    if (tab === 'Home' && !document.hidden && navigator.onLine && catalog) updateCatalog(catalog)
+    if (['Home','Applications','Questions'].includes(tab) && !document.hidden && navigator.onLine && catalog) updateCatalog(catalog)
   }, 45000)
   wakeDevice()
   schedule()

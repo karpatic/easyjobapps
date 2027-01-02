@@ -540,12 +540,14 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       return '<p role="status">' + h(messages[status]) + '</p>'
     const stop = queuedDelivery(status) ? btn('greenhouse-disable','Stop Auto-apply for this job',id,'subtle') : ''
     if (posting?.block && view.mode === 'auto') return `<div class="board-alerts">
-      <strong>${posting.block === 'limited' ? 'Company limit reached' : 'Auto-apply paused'}</strong>
-      <p>${open ? 'This job still needs answers in Questions. ' : ''}Approving this job leaves your automatic settings unchanged.</p>
-      ${gh?.available ? btn('greenhouse','Review and apply once',id,'subtle') : '<p>' + provider + ' submission is unavailable.</p>'}
+      <strong>${posting.block === 'limited' ? 'Company limit reached' : posting.block === 'board' ? 'Board paused' : 'Auto-apply paused'}</strong>
+      ${open ? '<p>This job still needs answers in Questions.</p>' : ''}
+      ${gh?.available ? '<p>Applying once keeps the hold or limit in place.</p>' + btn('greenhouse','Review and apply once',id,'subtle') :
+        '<p>The private browser is offline. You can still view the original posting and apply manually.</p>'}
       ${stop}</div>`
     if (stop) return `<div class="board-alerts"><strong>${delivery.scheduled === false ? 'Approved for this job only' : 'Auto-apply on'}</strong>
-      <p>${open ? 'Waiting for answers in Questions. Auto-apply can resume when the missing details are saved.' : 'Queued for automatic submission.'}</p>
+      <p>${open ? 'Waiting for answers in Questions. Auto-apply can resume when the missing details are saved.' :
+        gh.available === false ? 'Queued. Waiting for the private browser to come online.' : 'Queued for automatic submission.'}</p>
       ${stop}</div>`
     if (!posting) return ''
     if (!gh?.available) return '<p>' + provider + ' submission is unavailable. You can still save answers.</p>'
@@ -590,13 +592,68 @@ export function boardView({ h, button, submit, field, modal, notice }) {
   const limitLabel = ({ limit, days }) => limit + (limit === 1 ? ' application' : ' applications') +
     ' in ' + days + (days === 1 ? ' day' : ' days')
 
-  function companyPanel() {
+  function applicationControls(p) {
+    if (!matches(p) || p.role !== 'owner' || !view.companyRules) return ''
+    const rules = view.companyRules
+    const paused = rules.companies.filter(c => c.paused)
+    const limits = rules.companies.filter(c => c.limit).length
+    const summary = [paused.length === 1 ? paused[0].name + ' on hold' : paused.length ? paused.length + ' on hold' : '',
+      rules.default.limit ? limitLabel(rules.default) + ' per company' : '',
+      limits ? limits + (limits === 1 ? ' custom limit' : ' custom limits') : ''].filter(Boolean)
+    return `<details class="card boards company-controls" data-profile="${h(p.id)}">
+      <summary>Company holds &amp; limits<small>${h(summary.join(' · ') || 'Choose who to skip or how often to apply')}</small></summary>
+      ${companyPanel(true)}</details>`
+  }
+
+  // Use the posting's tenant first. A portal such as Ashby hosts many employers.
+  function employer(rules, application) {
+    if (!rules || !application) return
+    const url = postingLink(application.url)
+    let identifier = ''
+    if (url) {
+      const { hostname, pathname } = new URL(url)
+      const host = handlerHost(hostname)
+      if (host.startsWith(':tenant.')) identifier = hostname.split('.')[0]
+      else if (['ashby','greenhouse','lever'].some(provider => boardDomains.get(provider).includes(host))) {
+        const slug = pathname.split('/')[1]
+        if (boardSegments.get(':board').test(slug) && slug !== 'embed') identifier = slug
+      }
+    }
+    const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+    const name = application.company?.trim() || ''
+    const key = normalize(identifier || name)
+    if (!key) return
+    let rule = rules.companies.find(c => c.key === key)
+    if (!rule && !identifier) {
+      const matches = rules.companies.filter(c => normalize(c.name) === key)
+      if (matches.length === 1) rule = matches[0]
+    }
+    return { rule, name:rule?.name || (normalize(name) === key ? name : identifier || name) }
+  }
+
+  function jobCompany(p, id, application, approval) {
+    if (!matches(p) || p.role !== 'owner') return approval
+    const target = employer(view.companyRules,application)
+    if (!target) return approval
+    const {rule, name} = target
+    const cap = rule?.limit ? rule : view.companyRules.default
+    const state = rule?.paused ? `<strong>Auto-apply is off for all ${h(name)} jobs</strong>
+      <p>Searches continue. You can still apply individually.</p>` : ''
+    const limit = cap.limit ? `<p>${h(name)} · ${h(limitLabel(cap))}${rule ? ' · ' + h(rule.used) + ' used' : ''}
+      ${rule?.block === 'limited' ? ' · Next opening ' + h(checkedAt(rule.retryAt)) : ''}</p>` : ''
+    const controls = `<div class="row">
+      ${rule?.paused ? '' : btn('company-hold','Don’t auto-apply to ' + name,id)}
+      ${btn('company-job',rule?.paused ? 'Edit hold & limits' : cap.limit ? 'Edit company limit' : 'Set company limit',id,'subtle')}
+    </div>`
+    return `<div class="job-company">${state}${limit}${controls}${approval}</div>`
+  }
+
+  function companyPanel(compact = false) {
     const rules = view.companyRules
     if (!rules) return ''
     const exceptions = rules.companies.filter(c => c.paused || c.limit || c.block)
-    return `<section class="card boards">
-      <div class="row between"><h2>Company controls</h2>${btn('company', 'Add company')}</div>
-      <p>Hold Auto-apply for specific employers and keep their openings available for review.</p>
+    const content = `<div class="row between">${compact ? '' : '<h2>Company controls</h2>'}${btn('company', 'Add company')}</div>
+      <p>Skip automatic applications to specific employers. Their jobs stay available for review.</p>
       <div class="row between"><strong>${rules.default.limit ? h(limitLabel(rules.default)) + ' per company' :
         'No default limit'}</strong>${btn('company-default', rules.default.limit ? 'Edit default limit' : 'Set default limit')}</div>
       ${exceptions.map(c => {
@@ -607,11 +664,11 @@ export function boardView({ h, button, submit, field, modal, notice }) {
           ${cap.limit ? '<p>' + h(limitLabel(cap)) + ' · ' + h(c.used) + ' used' +
             (c.block === 'limited' ? ' · Next opening ' + h(checkedAt(c.retryAt)) : '') + '</p>' : ''}
         </div>`
-      }).join('')}
-    </section>`
+      }).join('')}`
+    return compact ? content : `<section class="card boards">${content}</section>`
   }
 
-  function companySetup(key, general) {
+  function companySetup(key, general, preset = '', hold = false) {
     const rules = view.companyRules
     const item = general ? rules?.default : rules?.companies.find(c => c.key === key)
     if (!rules || (key && !item)) throw Error('Refresh Job boards and choose a company.')
@@ -621,10 +678,12 @@ export function boardView({ h, button, submit, field, modal, notice }) {
         ${keyField(key || '')}<input type="hidden" name="scope" value="${general ? 'default' : 'company'}">
         ${general ? '<p>This limit applies separately to each employer unless you set a different limit for that company.</p>' : `
           ${item ? `<strong>${h(item.name)}</strong><p>Board identifier · ${h(key)}</p>` :
-            field('Company name or board identifier', 'name', '', 'required maxlength="100" placeholder="OpenAI"')}
-          <p>Matches the employer’s board identifier across sites, ignoring case, spaces and punctuation. For different identifiers, add each one.</p>
-          <label class="check"><input type="checkbox" name="paused"${item?.paused ? ' checked' : ''}> Hold Auto-apply for this company</label>
-          <p>Searches continue. You can still choose individual jobs to apply for.</p>`}
+            field('Company name or board identifier', 'name', preset, 'required maxlength="100" placeholder="Company name"')}
+          <label class="check"><input type="checkbox" name="paused"${item?.paused || hold ? ' checked' : ''}> Don’t auto-apply to ${h(item?.name || 'this company')}</label>
+          <p>${item?.paused ? 'Clear the checkbox and save to lift the company hold. Eligible queued jobs can resume.' :
+            'Searches continue while the company is on hold. You can still choose individual jobs.'}</p>
+          <p>Applies across sites using the same board identifier. Add separate entries for different identifiers.</p>`}
+        <strong>${general ? 'Limit for each company' : 'Limit for this company'}</strong>
         <div class="row">${field('Applications', 'limit', item?.limit, numeric)}${field('Days', 'days', item?.days, numeric)}</div>
         <p>Each recorded application counts for the number of days you choose. This includes manual applications and unconfirmed sends.</p>
         <p>${general ? 'Clear both fields for no default limit.' :
@@ -1058,6 +1117,16 @@ export function boardView({ h, button, submit, field, modal, notice }) {
       return refresh({ op: 'save', name: data.name.trim(), url: requireLink(data.url) }, 'Board saved.')
     }
     if (p.role !== 'owner') throw Error('Only the profile owner can change board settings.')
+    if (action === 'board-company-hold' || action === 'board-company-job') {
+      const target = employer(view.companyRules,applications[data.key])
+      if (!target) throw Error('Refresh Applications to check this employer.')
+      const hold = action === 'board-company-hold'
+      if (hold && target.rule) {
+        return refresh({op:'company-rule',scope:'company',key:target.rule.key,paused:true,holdOnly:true,
+          limit:target.rule.limit,days:target.rule.days},target.name + ' is on hold. Searches continue.')
+      }
+      return companySetup(target.rule?.key || '',false,target.name,hold)
+    }
     if (action === 'board-company' || action === 'board-company-default')
       return companySetup(data.key, action === 'board-company-default')
     if (action === 'board-company-save') {
@@ -1154,5 +1223,5 @@ export function boardView({ h, button, submit, field, modal, notice }) {
     throw Error('Check the board settings and try again.')
   }
   const catalog = p => matches(p) && view.boards ? view : null
-  return { show, run, clear, prefill, nextStep, catalog, jobApproval }
+  return { show, run, clear, prefill, nextStep, catalog, jobApproval, applicationControls, jobCompany }
 }

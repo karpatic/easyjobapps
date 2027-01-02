@@ -1065,7 +1065,9 @@ body { background: #f5f8f5; color: #103c34; --green: #066a52; --line: #dae5df; -
 .wordmark { color: #073d34; font-size: 20px; font-weight: 770; letter-spacing: -.055em; white-space: nowrap; }
 .fja-mark { width: 34px; height: 34px; }
 .fja-icon { flex: none; width: 19px; height: 19px; }
-.main-nav button { min-height: 44px; padding-inline: 16px; border: 0; color: var(--muted); }
+.main-nav button { position: relative; white-space: nowrap; min-height: 44px; padding-inline: 13px; border: 0; color: var(--muted); }
+.nav-count { position: absolute; top: 0; right: 0; min-width: 18px; padding: 2px 4px; border-radius: 14px;
+  font-size: 11px; line-height: 14px; color: var(--pine); background: var(--gold); }
 .main-nav button[aria-current] { color: var(--green); background: #e5f5ee; }
 .main-nav button:hover, .home-text:hover { color: #034f3e; background: #eaf4ed; }
 .switcher { position: relative; padding: 0; min-width: 0; }
@@ -1084,6 +1086,20 @@ body { background: #f5f8f5; color: #103c34; --green: #066a52; --line: #dae5df; -
 .context > div { flex-wrap: wrap; gap: 2px 13px; }
 .context strong { font-size: 25px; letter-spacing: -.055em; line-height: 1.14; }
 .context span { font-size: 13px; color: var(--muted); }
+.application-tabs { display: flex; gap: 4px; background: #e4eee8; border-radius: 13px; padding: 4px; margin-bottom: 16px; }
+.application-tabs button { flex: 1; border: none; background: transparent; color: var(--muted); min-height: 42px; }
+.application-tabs button[aria-current] { background: white; color: var(--green); box-shadow: 0 1px 4px #163c3014; }
+.application-tabs .queue-count { margin-left: 5px; }
+.company-controls { padding: 14px 18px; }
+.company-controls summary { color: var(--pine); font-weight: 680; }
+.company-controls summary small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px;
+  font-weight: 450; letter-spacing: normal; text-transform: none; }
+.company-controls[open] summary { padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.job-company { display: grid; min-width: 0; gap: 8px; padding: 14px; background: var(--light); border-radius: 12px; }
+.job-company strong { font-size: 14px; }
+.job-company p { margin: 0; font-size: 13px; }
+.job-company .board-alerts { border-top: 1px solid var(--line); border-radius: 0; margin: 0; padding: 10px 0 0; }
+.job-company button { font-size: 13px; overflow-wrap: anywhere; }
 .home-text { flex: none; border: none; color: var(--green); background: transparent; min-height: 42px; padding: 7px; }
 .sync-line { justify-content: center; flex-wrap: wrap; margin-top: 22px; font-size: 13px; color: var(--muted); }
 #notice { z-index: 12; width: max-content; }
@@ -1160,10 +1176,14 @@ button:disabled, [aria-busy=true] { opacity: .62; cursor: wait; }
 .history[open] > summary { margin-bottom: 12px; }
 @media (max-width: 910px) {
   .flight::before { background-size: auto 90%; background-position: right -30px bottom; mask-image: linear-gradient(90deg, transparent 38%, black 63%); }
-  .main-nav button { padding-inline: 10px; }
+  .main-nav button { padding-inline: 6px; gap: 5px; }
+  .main-nav { gap: 4px; }
   .switch-name { max-width: 10ch; }
   .top-inner, #app > .workspace-page { padding-inline: 18px; }
   .activity { gap: 8px; }
+}
+@media (min-width: 761px) and (max-width: 960px) {
+  .main-nav button { flex-direction: column; font-size: 12px; gap: 3px; }
 }
 @media (max-width: 760px) {
   .top-inner { padding: max(8px,env(safe-area-inset-top)) 15px 8px; }
@@ -1173,6 +1193,8 @@ button:disabled, [aria-busy=true] { opacity: .62; cursor: wait; }
     padding: 5px 10px calc(5px + env(safe-area-inset-bottom)); gap: 4px; }
   .main-nav button { flex: 1 1 0; min-width: 0; padding: 6px 0; flex-direction: column; font-size: 12px; gap: 3px; border-radius: 12px; }
   .main-nav .fja-icon { width: 21px; height: 21px; }
+  .main-nav .nav-count { top: 1px; left: calc(50% + 8px); right: auto; }
+  .main-nav button[data-key="Applications"] { flex-grow: 1.2; }
   #app > .workspace-page { max-width: 600px; padding: 10px 14px calc(90px + env(safe-area-inset-bottom)); }
   .context { margin-bottom: 9px; }
   .context strong { font-size: 21px; }
@@ -1200,6 +1222,7 @@ button:disabled, [aria-busy=true] { opacity: .62; cursor: wait; }
   .page-content button:not(.tag) { min-height: 44px; }
 }
 @media(max-width: 370px) {
+  .main-nav button { font-size: 11px; }
   .switch-name { max-width: 6ch; }
   .wordmark { font-size: 16px; }
   .context > div { display: grid; }

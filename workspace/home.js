@@ -4,6 +4,7 @@ import { answerFields } from './team.js'
 
 const paths = {
   Home: 'M3 10 12 3l9 7v10h-6v-7H9v7H3Z',
+  'Job boards': 'M10 17a7 7 0 1 1 0-14 7 7 0 0 1 0 14ZM15 15l6 6',
   Applications: 'M4 6h16a1 1 0 0 1 1 1v12H3V7a1 1 0 0 1 1-1ZM9 6V3h6v3M3 11q9 4 18 0M12 12v3',
   Profile: 'M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0',
   arrow: 'M4 12h15m-6-7 7 7-7 7',
@@ -19,12 +20,20 @@ export function icon(name) {
 }
 export const mark = '<svg class="fja-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#08654f"/><path d="M5 14 27 5l-7 22-6-9 9-9-12 8Z" fill="white"/><path d="M11 17v7l3-6 9-9Z" fill="#9be4c4"/></svg>'
 
-export function navigation(tab) {
-  const primary = ['Home','Applications','Profile']
-  const selected = primary.includes(tab) ? tab : ['Job boards','Questions'].includes(tab) ? 'Home' : 'Profile'
+export function navigation(tab, hasBoards = false, waiting = 0) {
+  const primary = ['Home', ...(hasBoards ? ['Job boards'] : []), 'Applications', 'Profile']
+  const selected = tab === 'Questions' ? 'Applications' : primary.includes(tab) ? tab : 'Profile'
+  const badge = waiting ? `<span class="nav-count" aria-label="${waiting} questions for you">${waiting}</span>` : ''
   return `<nav class="main-nav" aria-label="Profile pages">${primary.map(t =>
-    `<button type="button" data-action="page" data-key="${t}"${t === selected ? ' aria-current="page"' : ''}>${icon(t)}${t}</button>`
+    `<button type="button" data-action="page" data-key="${t}"${t === selected ? ' aria-current="page"' : ''}>${icon(t)}${t}${t === 'Applications' ? badge : ''}</button>`
   ).join('')}</nav>`
+}
+
+export function applicationTabs(tab, waiting) {
+  return `<nav class="application-tabs" aria-label="Applications">
+    <button type="button" data-action="page" data-key="Applications"${tab === 'Applications' ? ' aria-current="page"' : ''}>Jobs</button>
+    <button type="button" data-action="page" data-key="Questions"${tab === 'Questions' ? ' aria-current="page"' : ''}>Questions${waiting ? ` <span class="queue-count">${waiting}</span>` : ''}</button>
+  </nav>`
 }
 
 const sameDay = (ms, now) => new Date(ms).toDateString() === now.toDateString()
@@ -45,7 +54,9 @@ export function jobLabel(a,receipt,route,blocked,uid,link,delivery,companyBlock)
   if (receipt) return 'Submitted'
   if (route?.status === 'skipped') return 'Paused'
   if (link?.state === 'unknown' || delivery === 'unknown') return 'Check receipt'
-  if (companyBlock) return companyBlock === 'limited' ? 'At limit' : 'On hold'
+  if (companyBlock === 'limited') return 'At limit'
+  if (companyBlock === 'board') return 'Board paused'
+  if (companyBlock === 'paused') return 'Company hold'
   if (blocked) return blocked.assignee === uid ? 'Needs you' : 'Waiting'
   if (delivery === 'question' || delivery === 'missing') return 'Needs answers'
   if (delivery === 'verification') return 'Verification needed'
@@ -184,7 +195,7 @@ export function dashboard({ h, button }) {
       <div class="metrics">
         <button data-action="filter-jobs" data-key="sent"><b>${receipts.size}</b>Submitted</button>
         <button data-action="filter-jobs" data-key="open"><b>${open}</b>Open jobs</button>
-        ${team ? `<button data-action="page" data-key="Questions"><b>${questions.length}</b>Needs you</button>` :
+        ${team ? `<button data-action="page" data-key="Questions"><b>${questions.length}</b>Questions for you</button>` :
           `<button data-action="page" data-key="Profile"><b>${Object.keys(s.documents).length}</b>Documents</button>`}
       </div>
       <div class="home-main">
