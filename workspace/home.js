@@ -41,10 +41,11 @@ export function timeline(p,s,receipts) {
   }).sort((a,b) => b.time-a.time)
 }
 
-export function jobLabel(a,receipt,route,blocked,uid,link,delivery) {
+export function jobLabel(a,receipt,route,blocked,uid,link,delivery,companyBlock) {
   if (receipt) return 'Submitted'
   if (route?.status === 'skipped') return 'Paused'
   if (link?.state === 'unknown' || delivery === 'unknown') return 'Check receipt'
+  if (companyBlock) return companyBlock === 'limited' ? 'At limit' : 'On hold'
   if (blocked) return blocked.assignee === uid ? 'Needs you' : 'Waiting'
   if (delivery === 'question' || delivery === 'missing') return 'Needs answers'
   if (delivery === 'verification') return 'Verification needed'
@@ -76,8 +77,10 @@ export function dashboard({ h, button }) {
       }
       return 'Auto-apply on'
     }
-    if (rulesFor(feed).some(rule => rule.state === 'armed') || feed.boards.some(b => b.workday?.enabled || b.greenhouse?.enabled) ||
-        Object.values(feed.greenhouse?.jobs || {}).some(j => ['queued','running','question'].includes(j.status))) return 'Auto-apply on · Individual settings'
+    if (rulesFor(feed).some(rule => rule.state === 'armed' && !feed.boards.find(b => b.id === rule.id)?.companyBlock) ||
+        feed.boards.some(b => !b.companyBlock && (b.workday?.enabled || b.greenhouse?.enabled)) ||
+        Object.values(feed.greenhouse?.jobs || {}).some(j => !j.companyBlock && ['queued','running','question'].includes(j.status)))
+      return 'Auto-apply on · Individual settings'
     if (rulesFor(feed).some(rule => rule.state === 'pending')) return 'Application in progress'
     if (p.role === 'owner' && feed.boards.some(b => b.watch || b.prep)) return 'Searches scheduled · no active delivery'
     if (p.role !== 'owner') return 'Shared applications'
@@ -153,7 +156,8 @@ export function dashboard({ h, button }) {
       const route = team?.jobs[id]
       const blocked = questions.find(x => x.job === id) || team?.questions.find(x => x.job === id && x.answer == null && route?.status !== 'skipped')
       const link = recent.get(id)
-      const label = jobLabel(a,receipt,route,blocked,uid,link,feed?.greenhouse?.jobs?.[id]?.status)
+      const delivery = feed?.greenhouse?.jobs?.[id]
+      const label = jobLabel(a,receipt,route,blocked,uid,link,delivery?.status,delivery?.companyBlock)
       const title = a.title || 'Saved posting'
       return `<button type="button" class="activity" data-action="open-job" data-key="${h(id)}">
         <span class="company-mark" aria-hidden="true">${h((a.company || title).slice(0,1).toUpperCase())}</span>

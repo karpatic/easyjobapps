@@ -8,6 +8,7 @@ const grantKey = origin => 'apply:grant:' + origin
 export const recruiteeSites = 'https://*.recruitee.com'
 const requestKey = job => 'apply:request:' + job
 const attemptPrefix = 'apply:attempt:'
+const policyKey = 'apply:companies'
 const clean = text => (text || '').trim().replace(/\s+/g, ' ').toLowerCase()
 const parse = text => {
   try { return JSON.parse(text) } catch { return null }
@@ -16,6 +17,36 @@ const latest = (p, collection, key) => p.log.findLast(c => c.collection === coll
 const writing = p => p.mode === 'local' && p.role === 'owner' && p.canSubmit
 const manager = l => l && !l.disabled && !l.mail && l.role === 'manager' && l.canSubmit
 const error = text => { throw Error(text) }
+
+// Rules belong to the applicant. The existing settings log only permits
+// peers to report requests and outcomes, never to change these rules.
+export function companyKey(site) {
+  if (typeof site !== 'string') return ''
+  const value = clean(site)
+  const tenant = /^[a-z0-9-]+$/.test(value) ? value :
+    /^(?:https?:\/\/)?([a-z0-9-]+)\.recruitee\.com(?:[/?#].*)?$/.exec(value)?.[1]
+  if (!tenant || !destination('https://' + tenant + '.recruitee.com/o/example')) return ''
+  return tenant.replace(/-/g,'')
+}
+
+export function companyRules(s) {
+  return new Map(Object.entries(parse(s.settings[policyKey]) || {}))
+}
+
+export function setCompanyRule(state,p,s,company,data) {
+  if (!writing(p)) error('Only the applicant can change company settings.')
+  if (typeof company !== 'string' || !/^[a-z0-9]*$/.test(company)) error('Choose a Recruitee company.')
+  const limit = data.limit == null || data.limit === '' ? null : Number(data.limit)
+  const days = data.days == null || data.days === '' ? null : Number(data.days)
+  if ((limit != null || days != null) && ![limit,days].every(n => Number.isSafeInteger(n) && n > 0))
+    error('Enter a positive whole number for both applications and days, or clear both.')
+  const paused = !!company && !!data.paused
+  const rules = companyRules(s)
+  if (paused || limit) rules.set(company,{paused,limit,days})
+  else rules.delete(company)
+  const value = rules.size ? JSON.stringify(Object.fromEntries(rules)) : undefined
+  if (s.settings[policyKey] !== value) edit(state,p,'settings',policyKey,value)
+}
 
 export function delegates(p, s) {
   if (!writing(p)) return []
@@ -116,10 +147,65 @@ function deliveryHistory(p,s) {
       if (a[field]) starts.set(field + ':' + a[field],c.id)
     }
   }
-  const value = {log:p.log,sent,starts,career:JSON.stringify(career)}
+  const value = {log:p.log,sent,starts,career:JSON.stringify(career),rules:companyRules(s)}
   indexed.set(s,value)
   return value
 }
+
+function companyHistory(p,s) {
+  // Manual receipts may only contain a job ID. Resolve its posting as of
+  // the receipt so editing or deleting a job later cannot reset the count.
+  const urls = new Map(), companies = new Map()
+  for (const c of p.log) {
+    if (c.collection === 'applications') {
+      if (c.kind === 'remove') urls.delete(c.key)
+      else if (Object.hasOwn(c.value,'url')) urls.set(c.key,c.value.url)
+      continue
+    }
+    const receipt = c.collection === 'submissions'
+    if (!receipt && (c.collection !== 'settings' || !c.key.startsWith(attemptPrefix) ||
+        s.settings['apply:declined:' + c.id])) continue
+    const event = receipt ? c.value : parse(c.value)
+    if (typeof event?.job !== 'string') continue
+    const url = event.url || urls.get(event.job)
+    const company = companyKey(url)
+    if (!company || !url.includes('.')) continue
+    if (!companies.has(company)) companies.set(company,new Map())
+    const aliases = companies.get(company)
+    // A reservation, a later receipt and a paired report can describe one
+    // posting. Use its latest timestamp once, including unconfirmed sends.
+    const keys = ['job:' + event.job,'url:' + url.split(/[?#]/)[0].replace(/\/+$/,'')]
+    if (typeof event.offer === 'string' && event.offer) keys.push('offer:' + event.offer)
+    const entry = keys.map(k => aliases.get(k)).find(Boolean) || {at:0}
+    const time = typeof event.at === 'string' ? Date.parse(event.at) : NaN
+    entry.at = Math.max(entry.at,Number.isFinite(time) ? time : c.clock[0])
+    for (const k of keys) aliases.set(k,entry)
+  }
+  for (const [company,aliases] of companies)
+    companies.set(company,[...new Set(aliases.values())].map(entry => entry.at).sort((a,b) => a-b))
+  return companies
+}
+
+export function companyHold(p,s,url) {
+  if (!s.settings[policyKey]) return
+  const history = deliveryHistory(p,s)
+  const company = companyKey(url)
+  if (!company) return
+  const rule = history.rules.get(company)
+  if (rule?.paused) return {reason:'Auto-apply is paused for this company.'}
+  const cap = rule?.limit ? rule : history.rules.get('')
+  if (!cap?.limit) return
+  history.companies ??= companyHistory(p,s)
+  const events = history.companies.get(company)
+  if (!events || events.length < cap.limit) return
+  const due = events[events.length - cap.limit] + cap.days * 86400000
+  if (due > Date.now()) {
+    const when = new Date(due)
+    return {due,reason:'Company limit reached.' + (Number.isFinite(+when)
+      ? ' Next slot opens ' + when.toLocaleString() + '.' : '')}
+  }
+}
+
 export function prior(p,s,key,url,offer) {
   const {sent,starts} = deliveryHistory(p,s)
   const ids = ['job:' + key, 'url:' + url]
@@ -177,13 +263,14 @@ export function pending(state,p,s,key) {
   // A new owner approval can follow career edits. Older permissions are
   // always file-only. Keep the revision out of persistent wait records.
   const career = grant.tailor === true ? deliveryHistory(p,s).career : null
-  return { profile: p.id, key, grant, job, id: op.id, stamp, career, wait, reason }
+  return { profile: p.id, key, grant, job, id: op.id, stamp, career, wait, reason,
+    hold:companyHold(p,s,job.url) }
 }
 
 export function reserve(state,p,item,offer) {
   const s = materialize(p.log)
   const current = pending(state,p,s,item.key)
-  if (!current?.grant.enabled || current.stamp !== item.stamp || current.career !== item.career ||
+  if (!current?.grant.enabled || current.hold || current.stamp !== item.stamp || current.career !== item.career ||
       prior(p,s,item.key,item.job.url,offer)) return
   const key = attemptPrefix + crypto.randomUUID()
   edit(state,p,'settings',key,JSON.stringify({

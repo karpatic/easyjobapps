@@ -28,6 +28,11 @@ function next(state) {
     for (const key of Object.keys(s.applications)) {
       const item = pending(state,p,s,key)
       if (!item?.grant.enabled || item.reason) continue
+      if (item.hold) {
+        // Retain the request. A rolling window can open without a sync.
+        if (item.hold.due) retry = true
+        continue
+      }
       if (item.wait && item.wait.status !== 'retry') continue
       if (item.wait?.due > Date.now()) {
         retry = true
@@ -64,7 +69,7 @@ async function runOne() {
     if (!p) return
     const s = materialize(p.log)
     const current = pending(state,p,s,item.key)
-    if (!current?.grant.enabled || current.stamp !== item.stamp || current.career !== item.career || current.reason) return
+    if (!current?.grant.enabled || current.hold || current.stamp !== item.stamp || current.career !== item.career || current.reason) return
     if (s.documents[current.grant.pdf]?.data !== pdf?.data ||
         ['name','email','phone'].some(field => s.fields[field] !== contact[field])) return
     const waits = p.deviceWaits ??= {}

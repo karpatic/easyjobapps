@@ -866,7 +866,7 @@ function jobs(p, s, team, uid) {
        const outcome = catalog?.request?.job === id ? catalog.request : feed?.links.find(r => r.job === id)
        const blocked = question || team?.questions.find(q => q.job === id && q.answer == null)
        const delivery = feed?.greenhouse?.jobs?.[id]?.status
-       const label = jobLabel(a,record,team?.jobs[id],blocked,uid,outcome,delivery)
+       const label = jobLabel(a,record,team?.jobs[id],blocked,uid,outcome,delivery,feed?.greenhouse?.jobs?.[id]?.companyBlock)
        return `<details class="job-detail" data-job="${h(id)}"${opened ? ' open data-open-posting' : ''}><summary>
        <span><strong>${h(a.title || 'Saved posting')}</strong><span>${h(a.company)}</span></span>
        <span class="activity-state ${record ? 'success' : question || outcome?.state === 'unknown' ? 'attention' : ''}">${h(label)}</span>${icon('down')}</summary>
@@ -1206,8 +1206,10 @@ async function teamAction(action, data, p, call) {
     const remaining = needsYou(team, state.auth.account.id)
     const jobs = new Set(team.questions.filter(q => answers.some(a => a.id === q.id)).map(q => q.job))
     const waiting = team.questions.some(q => jobs.has(q.job) && q.answer == null)
-    const scheduled = [...jobs].some(id => ['queued','running','question'].includes(
-      boardUI.catalog(p)?.greenhouse?.jobs?.[id]?.status))
+    const scheduled = [...jobs].some(id => {
+      const delivery = boardUI.catalog(p)?.greenhouse?.jobs?.[id]
+      return !delivery?.companyBlock && ['queued','running','question'].includes(delivery?.status)
+    })
     const saved = answers.length === 1 ? 'Answer saved.' : answers.length + ' answers saved.'
     notice(saved + (remaining ? ' ' + remaining + ' left for you.' : waiting ? ' Waiting for other replies.' :
       scheduled ? ' Auto-apply will continue.' : ' Check Applications for submission status.'))
